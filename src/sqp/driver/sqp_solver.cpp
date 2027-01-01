@@ -25,11 +25,8 @@
 #include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
-// THE ONE TRANSLATION UNIT THAT COMPLETES THE SINK TYPES.
-// `sqp_solver.h` forward-declares `ConsoleTraceSink` and
-// `FanOutTraceSink` and holds them through `unique_ptr`s; this file builds
-// them, resets them and defines `~SqpSolver`, so it is the file that needs them
-// complete.
+// The trace sinks of the solver are held by unique_ptr and built, replaced and destroyed in this
+// file, which therefore needs their types complete (console_trace_sink.h).
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/callback_rows.h>
@@ -64,11 +61,7 @@ SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
     is_restoration_sub_driver_ = true;
 }
 
-// OUT OF LINE FOR THE FORWARD-DECLARED SINKS. Defaulted, and
-// deliberately here rather than in the header: the two `unique_ptr` members'
-// deleters are instantiated at this point, where both types are complete, so no
-// consumer of `sqp/sqp_solver.h` has to see `trace/console_trace_sink.h`
-// (or the `fmt/color.h` it pulls) to destroy a driver.
+// Here and not in the header, because the types of the two trace sinks are complete here only.
 SqpSolverImpl::~SqpSolverImpl() = default;
 
 void SqpSolverImpl::set_options(SqpOptions o) {
@@ -77,56 +70,35 @@ void SqpSolverImpl::set_options(SqpOptions o) {
             "SqpSolver::set_options: a solve is in flight on this driver; options may only be "
             "replaced between calls");
     }
-    // (1) VALIDATE FIRST. A throw here has touched nothing.
+    // First everything that can throw, so that a refusal leaves the solver as it was: the test of
+    // the options, then the new engine.
     validate(o);
 
-    // (2) BUILD THE REPLACEMENT INTO A TEMPORARY. A throw here -- QpEngine's
-    // constructor allocates a BorderState -- leaves the live engine and the live
-    // options exactly as they were. The experimental configuration is resolved here.
     SqpExperimental fresh_experimental = resolve_sqp_experimental(o.experimental);
     auto fresh = std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads,
                                             o.linear.dense_policy, fresh_experimental.qp);
     fresh->set_dump(qp_dump_config(o, dump_solver_id_));
     if (ledger_ != nullptr) {
         fresh->attach_ledger(ledger_, label_prefix_ + "_qp");
-        // The record labels are a per-DRIVER sequence. Carrying the counter is
-        // what keeps them counting across the rebuild instead of restarting at
-        // `<prefix>_qp_0` beside the one already in the ledger.
+        // The records are numbered by the engine's solves; the new engine goes on counting.
         fresh->adopt_solve_counter(engine_->solve_counter());
     }
 
-    // (3) COMMIT. Nothing below can throw.
+    // From here on nothing throws.
     engine_ = std::move(fresh);
-    experimental_ = fresh_experimental; // a plain struct of scalars: cannot throw
-    // All FOUR lazy engines below hold their own COPY of the QpOptions taken at
-    // first use, so dropping them is both necessary (a stale copy would outlive
-    // the replacement) and sufficient (there is no other cached option state on
-    // them). The four are the two tier engines, the elastic ladder's own tier
-    // instance and the cap retry's walk engine. `ipqp_trace_` stays on the driver and
-    // re-applies at the next first-use construction.
+    experimental_ = fresh_experimental;
+    // Each engine has its own copy of the options, so all that were built for the old ones go. They
+    // are built again at their next use.
     ssn_engine_.reset();
     ipqp_engine_.reset();
     elastic_ipqp_engine_.reset();
-    // AND THE CAP-RETRY'S OWN WALK ENGINE, on exactly the same
-    // terms: it holds a COPY of the QpOptions taken at first use, with one
-    // field -- max_iter -- deliberately different, so a stale copy would
-    // outlive the replacement and would retry at the OLD tolerances. The cap it
-    // was built at is reset with it so the next first use re-derives one.
     cap_retry_engine_.reset();
     cap_retry_engine_cap_ = 0;
     algebra_retry_engine_.reset();
     kernel_engine_.reset();
     kernel_rung_engine_.reset();
-    // NOEXCEPT BY CONSTRUCTION, which is why it is safe here AFTER the engine
-    // swap rather than fused with it: SqpOptions is an
-    // aggregate of scalars, enums, QpOptions and std::function/std::vector
-    // members, every one of whose move assignments is itself noexcept, so this
-    // cannot throw and leave the new engine standing beside the old options.
-    // That is not a hope -- tests/solver/test_options.cpp static_asserts
-    // std::is_nothrow_move_assignable_v<SqpOptions>, so a future field whose
-    // move assignment CAN throw is a compile error there rather than a silent
-    // hole here; when that day comes, move this assignment above the swap and
-    // commit both together.
+    // SqpOptions is moved without an exception; a static_assert in tests/solver/test_options.cpp
+    // holds that. If it could throw, this line would have to come before the engine is replaced.
     opts_ = std::move(o);
 }
 
@@ -144,10 +116,7 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
 }
 
 SqpResult SqpSolverImpl::solve(const NlpModel &model) {
-    // The shared clock on THIS overload too (the boundary is
-    // stated per public entry). It has no argument refusal of its own, so the
-    // clock starts first and the start_point() read it delegates through is
-    // inside it.
+    // Here the clock includes the call of start_point().
     const auto entry = std::chrono::steady_clock::now();
     SqpResult out = solve(model, model.start_point());
     out.wall_seconds =
@@ -155,17 +124,9 @@ SqpResult SqpSolverImpl::solve(const NlpModel &model) {
     return out;
 }
 
-// The two model-taking overloads are wrappers. Each validates the model's box,
-// borrows it into an assembly that lives exactly as long as the call, and delegates
-// to its assembly-taking twin: the same argument checks fire in the same order
-// with the same messages, and the solve they run is the same solve.
-//
-// The assembly is built per call, deliberately. Laying it walks the model's three
-// derivative patterns once (model/nlp_model_assembly.h) -- real work, outside
-// the timed region below because it is setup, and paid per solve rather than
-// per major. A caller who solves the same model repeatedly and does not want
-// to pay it can hold its own NlpModelAssembly and call the assembly-taking
-// overload directly, which is the whole reason that overload is public.
+// The overloads with a model build an assembly for each call, which reads the patterns of the
+// model's three derivatives. A caller who solves one model many times can keep an assembly and use
+// the other overloads.
 SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0) {
     return solve(model, x0, SolveBudget{});
 }
@@ -192,20 +153,12 @@ SqpResult SqpSolverImpl::solve(NlpModelAssembly &nlp_assembly, const Vec &x0,
     return solve_from_entry(nlp_assembly, x0, warm, budget, std::nullopt);
 }
 
-// --- THE PAYLOAD OVERLOADS: the shared protocol ---------------
-//
-// The hand-over checks run HERE, in the caller's frame, for the reason the
-// staging call ran them: they are the refusals a caller can act on without
-// knowing which problem the value will meet, and a caller standing at this
-// entry is the last frame that still holds the value it built. Everything that
-// needs a PROBLEM -- the block lengths and the declaration stamp -- waits for
-// consume_payload, below the seam lay.
+// A caller's warm start is tested in two places. What can be said without a problem is tested
+// first, in solve_from_entry; sizes and declaration are tested in consume_payload, when the seam
+// exists.
 
 SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, const WarmStart &warm,
                                SolveBudget budget) {
-    // THE MODEL'S OWN DEFECT FIRST, before the payload is looked at and before
-    // the assembly lay: a model that cannot describe a problem is not worth a
-    // derivative-pattern walk, and its diagnostic is the more actionable one.
     return solve_on_model(model, x0, warm, budget);
 }
 
@@ -214,21 +167,8 @@ SqpResult SqpSolverImpl::solve(NlpModelAssembly &nlp_assembly, const Vec &x0, co
     return solve_from_entry(nlp_assembly, x0, warm, budget, std::nullopt);
 }
 
-// THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
-// Each of them instantiates the two console `unique_ptr` members'
-// deleters -- a constructor for its own unwind path, the destructor for the
-// obvious reason -- and this is the translation unit where those types are
-// complete.
-// VALIDATION BEFORE CONSTRUCTION.
-// Both constructors above take their options THROUGH this function, in the
-// `opts_` mem-initializer, and `opts_` is declared before `engine_` -- so the
-// whole SqpOptions value is accepted before the first engine exists. Before
-// this round the call sat in the constructor BODY, which ran after
-// `make_unique<QpEngine>(opts.qp, opts.common.threads)`; since that applies
-// that count to a `SymmetricFactor`, a negative `common.threads` was refused by
-// the FACTOR's validator ("SymmetricFactor: num_threads must be >= 0 ...")
-// rather than by `validate` ("SqpSolver: common.threads (-1) must
-// be >= 0 ..."). Same refusal, wrong message, and A10 asks for this one.
+// Called while `opts_` is initialized, before the first engine exists: a bad option is refused
+// here, and not by an engine with a message about its own argument.
 const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
     validate(opts);
     return opts;
@@ -237,19 +177,11 @@ const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
 template <class... Rest>
 SqpResult SqpSolverImpl::solve_on_model(const NlpModel &model, Rest &&...rest) {
     require_declared_box(model);
-    // THE SHARED CLOCK, at THIS public entry and immediately after the
-    // argument check above. The assembly lay below is real
-    // work -- it walks the model's three derivative patterns -- and it is work
-    // this call takes on, so it belongs inside the boundary the shared
-    // `wall_seconds` states. The assembly-taking overload sets the field too;
-    // this assignment overwrites it with the wider, truer measurement, which
-    // is the whole reason the boundary is stated per overload.
+    // The clock starts before the assembly is built, which is work of this call. It replaces the
+    // shorter time that the inner call has measured.
     const auto entry = std::chrono::steady_clock::now();
     NlpModelAssembly nlp_assembly{borrow_model(model), opts_.common.infinite_bound};
-    // THE OUTER STAMP IS CARRIED DOWN: the
-    // delegate used to take a stamp of its OWN, below the assembly lay, and
-    // IterationEvent::elapsed_seconds then omitted the lay while
-    // SqpResult::wall_seconds included it -- two boundaries for one call.
+    // The start goes along for IterationEvent::elapsed_seconds.
     SqpResult out = solve_from_entry(nlp_assembly, std::forward<Rest>(rest)..., entry);
     out.wall_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
@@ -259,8 +191,8 @@ SqpResult SqpSolverImpl::solve_on_model(const NlpModel &model, Rest &&...rest) {
 SqpResult
 SqpSolverImpl::solve_from_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, SolveBudget budget,
                                 std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // A COLD SOLVE: this entry has no warm-start source to consult. The tier seed is still cleared,
-    // for the reason the native overload below states.
+    // Without a warm start. What an earlier solve has staged for the interior-point engine is
+    // dropped.
     return solve_at_entry(nlp_assembly, x0, budget, outer_entry, [&](const AssemblyEvalSeam &) {
         ipqp_staged_seed_.reset();
         payload_polish_ignored_ = 0;
@@ -272,9 +204,8 @@ SqpResult
 SqpSolverImpl::solve_from_entry(NlpModelAssembly &nlp_assembly, const Vec &x0,
                                 const detail::SqpWarmState &warm, SolveBudget budget,
                                 std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE NATIVE ROUTE BUILDS NO TIER SEED, so it must still CLEAR one: a previous solve that armed
-    // one and never entered the tier would otherwise seed this solve's first subproblem. Same
-    // reason the payload route's own consume clears it first.
+    // No start for the interior-point engine is made from a SqpWarmState. One that an earlier solve
+    // has staged and not used is dropped.
     ipqp_staged_seed_.reset();
     payload_polish_ignored_ = 0;
     return solve_at_entry(
@@ -286,19 +217,14 @@ SqpResult
 SqpSolverImpl::solve_from_entry(NlpModelAssembly &nlp_assembly, const Vec &x0,
                                 const WarmStart &warm, SolveBudget budget,
                                 std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE HAND-OVER CHECKS, in the order the staging call ran them and with
-    // the same messages, less the entry name: the core's own consistency (with
-    // the multipliers-only seed named), finiteness on every core block, and the
-    // known extension decoded and checked against the core beside it. They run
-    // HERE rather than in the public wrapper so that a model-taking caller
-    // meets them in the order it always did -- after its own box refusal and
-    // after the assembly lay.
+    // Here and not in the public overload, so that a defect of the model is reported before one of
+    // the warm start.
     require_consistent_core(warm);
     require_finite_core(warm);
     validate_staged_polish(warm);
 
-    // THE PAYLOAD'S ONE INGEST, after the lay so the dimensions and the key are this solve's. It
-    // also owns the tier-seed reset and the polish-ignored count for this call.
+    // consume_payload also drops what an earlier solve has staged and sets the count of unused
+    // polish blocks.
     return solve_at_entry(nlp_assembly, x0, budget, outer_entry, [&](const AssemblyEvalSeam &seam) {
         return consume_payload(seam, nlp_assembly, x0, warm);
     });
@@ -309,37 +235,27 @@ SqpResult
 SqpSolverImpl::solve_at_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, SolveBudget budget,
                               std::optional<std::chrono::steady_clock::time_point> outer_entry,
                               const MakeWarm &make_warm) {
-    // THE SHARED CLOCK'S START: after the entry's own argument refusals, and before the seam lay,
-    // so that everything this call takes on is inside -- the seam lay, the warm ingest, solve_impl,
-    // the ledger record and the export snapshot. It is a DIFFERENT boundary from `t0` below, which
-    // is this engine's older measurement and survives as timing.engine_seconds.
-    //
-    // OR THE OUTER ENTRY'S OWN STAMP, when a model-taking overload delegated here: that call's
-    // boundary opened before its assembly lay, and one public call has one boundary.
+    // From the seam to the exported warm start. With a model the clock has started earlier, before
+    // the assembly was built. timing.engine_seconds is a shorter time.
     const auto entry = outer_entry.value_or(std::chrono::steady_clock::now());
-    // THE SAME INSTANT, for IterationEvent::elapsed_seconds: one stamp serves the shared wall
-    // clock and the per-iteration clock alike.
+    // For IterationEvent::elapsed_seconds.
     entry_time_ = entry;
     event_count_ = 0;
-    // A DEFERRAL LEFT STANDING BY A CALLBACK THAT THREW is applied here, before anything reads the
-    // callable -- and so is one parked by a SINK method during the previous solve.
+    // An iteration callback that was set during the last solve and is not in effect yet takes
+    // effect here, before anything reads it.
     apply_pending_iteration_callback(/*at_solve_entry=*/true);
-    // The seam is laid ONCE per solve, for the same reason the assembly is: it is setup, not
-    // iteration. The seam binds the claim-stream interface the assembly derives from; the assembly
-    // itself stays in the caller's frame and rides into solve_impl for the restoration phase's one
-    // Level 1 read.
+    // The seam evaluates the assembly. The assembly itself goes along too, because a restoration
+    // phase builds its model from it.
     adopt_assembly_threshold(nlp_assembly);
     AssemblyEvalSeam seam{nlp_assembly};
     const detail::SqpWarmState &warm = make_warm(seam);
-    // Timed around solve_impl ALONE -- never around model construction, x0/warm setup above, or
-    // record_solve's own ledger bookkeeping below -- per ledger.h's SqpSolveRecord::wall_seconds
-    // note (informational, never asserted).
+    // Without the seam, the reading of the warm start and the ledger
+    // (SqpSolveRecord::wall_seconds).
     const auto t0 = std::chrono::steady_clock::now();
     SqpResult out = solve_column_scaled(seam, nlp_assembly, x0, warm, budget);
     const auto t1 = std::chrono::steady_clock::now();
     SqpResult done = record_solve(std::move(out), std::chrono::duration<double>(t1 - t0).count());
-    // THE EXPORT'S ONE CAPTURE, last: "completed" is a public solve() that returned, and everything
-    // that could still throw has run.
+    // After record_solve, which can throw: the solve then does not count as completed.
     capture_completed_warm_start(done, seam, nlp_assembly);
     done.wall_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
@@ -359,54 +275,16 @@ void SqpSolverImpl::adopt_assembly_threshold(const NlpModelAssembly &nlp_assembl
 }
 
 SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
-    // THE WALL TIME, REPORTED. Written here rather than at each of
-    // solve_impl's exits for the same reason the proximal carry below is:
-    // this function is the ONE point every public solve() overload funnels
-    // through, and it is also the only frame that HOLDS the measurement --
-    // the clock brackets solve_impl from outside, so no exit inside it can
-    // see its own duration.
+    // Written here, because every solve that returns an answer comes through here, also one whose
+    // start could not be evaluated.
     out.timing.engine_seconds = wall_seconds;
-    // THE SHARED ITERATION COUNT: the TOP-LEVEL major count.
-    // Nested restoration majors are NOT added -- they are in `counters`, and
-    // this field answers "how many majors did the solve I asked for take".
-    // Written here rather than in finish() for the reason the wall time above
-    // is: this is the ONE point every public overload funnels through, and it
-    // is the only one the non-finite-start exit reaches too, which bypasses
-    // finish() entirely.
+    // Without the iterations of restoration phases, which are in `counters.restoration_iters`.
     out.iterations = out.counters.major_iters;
-    // THE POLISH-IGNORED COUNT, REPORTED. Written here for the
-    // reason the two above are: consume_payload runs one frame ABOVE
-    // solve_impl, so no exit inside the solve can see the number, and this is
-    // the ONE point every public overload -- including the non-finite-start
-    // exit that bypasses finish() -- funnels through.
-    //
-    // AND ALSO WRITTEN IN solve_impl, BEFORE THE TRACE EMISSION:
-    // the `sqp.solve.end` event carries the whole counters object and is
-    // emitted one frame BELOW this one, so this assignment alone left the
-    // trace reporting 0 where the result and the ledger reported 1. Both
-    // assignments read the same member, with nothing between them that can
-    // move it, so the trace, the returned result and the ledger record agree
-    // by construction. See solve_impl's note.
+    // Counted in consume_payload, before the solve.
     out.counters.polish_ignored = payload_polish_ignored_;
-    // THE PROXIMAL CARRY, EXPORTED. Stamped here rather than in
-    // make_warm_start because make_warm_start is static (it is called from
-    // a context with no `SqpSolver&`) while the accumulator is per-driver
-    // state, and because this function is the ONE point every public
-    // solve() overload funnels through -- solve_impl has a dozen exits and
-    // stamping at each would be a dozen chances to miss one.
-    //
-    // GATED ON A NONZERO SIGMA, which is what makes the whole block free at
-    // the shipped default: at `qp_mode == QpMode::kWalk` no SSN subproblem
-    // runs, `ssn_prox_sigma_out_` is still 0.0, and the emitted SqpWarmState
-    // is byte-for-byte the one this driver has always emitted -- the two
-    // centre vectors stay empty and `has_prox_center` stays false. See
-    // sqp_warm_state.h's THE COST GATE.
-    //
-    // THE GATE IS THE SIGMA, NOT THE CENTRE, and those are two different
-    // high-water marks (see the members): a solve whose ladder armed only
-    // on subproblems that ESCAPED exports a real sigma with BOTH centre
-    // vectors empty. That is the honest reading, and sqp_warm_state.h's own
-    // field note already admits the shape ("n, or empty").
+    // Here, because make_warm_start is static and the proximal weight is kept in the solver. At
+    // weight 0 nothing is exported. If the weight grew only in attempts that were given up, the
+    // centre stays empty.
     if (ssn_prox_sigma_out_ > 0.0) {
         detail::SqpWarmState &native = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
         native.has_prox_center = true;
@@ -419,12 +297,7 @@ SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
         rec.label = fmt::format("{}_{}", label_prefix_, solve_counter_);
         rec.status = out.status;
         rec.counters = out.counters;
-        // Flat copies of a subset of `counters` above, for direct field
-        // access -- see ledger.h's SqpSolveRecord note for why these
-        // duplicate rather than replace `counters` (which remains the
-        // complete, authoritative source every one of these is copied
-        // from, here, in the same statement list, so the two can never
-        // disagree).
+        // Copies of fields of `counters` (SqpSolveRecord).
         rec.start_level_used = out.counters.start_level_used;
         rec.full_step_majors = out.counters.diagnostics.full_step_majors;
         rec.watchdog_restores = out.counters.watchdog_restores;
@@ -432,15 +305,7 @@ SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
         rec.soc_applied = out.counters.diagnostics.soc_applied;
         rec.border_refine_steps = out.counters.diagnostics.border_refine_steps;
         rec.eqp_refine_steps = out.counters.diagnostics.eqp_refine_steps;
-        // FACTORIZATIONS_SAVED -- see ledger.h for the full definition and
-        // why it is derived exactly this way rather than from
-        // qp_factorizations directly.
         rec.factorizations_saved = out.counters.start_level_used == StartLevel::kHot ? 1 : 0;
-        // The three SSN columns, copied from the same `out.counters` in
-        // the same statement list as the seven above -- see ledger.h's
-        // SqpSolveRecord for why they duplicate rather than replace
-        // `counters.ssn`, which stays the authoritative source and carries
-        // all six fields.
         rec.ssn_iters = out.counters.diagnostics.ssn.ssn_iters;
         rec.ssn_bulk_flips = out.counters.diagnostics.ssn.ssn_bulk_flips;
         rec.ssn_escapes = out.counters.diagnostics.ssn.ssn_escapes;
@@ -453,25 +318,16 @@ SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
 
 void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyEvalSeam &seam,
                                                  const NlpModelAssembly &nlp_assembly) {
-    // A FAILED CHECK SKIPS THE CAPTURE rather than throwing: a throw here would
-    // destroy a solved result the caller was about to receive, after
-    // record_solve had already run, to report a defect in a side product.
+    // A failed test leaves the capture out. To throw would lose a finished result for the sake of a
+    // by-product.
     const auto skip_capture = [this] {
         completed_warm_ = WarmStart{};
         solve_completed_ = false;
     };
 
-    // MODEL SPACE IS DECLARED SPACE HERE, so the blocks are the solution's own
-    // vectors with no mapping in between. What is enforced is only that they are
-    // at the widths the currency promises -- every exit of the loop writes all
-    // four at those widths, so these are guards, not expectations, and CLAUDE.md
-    // section 4 forbids leaning on Eigen's asserts, which Release compiles out.
-    //
-    // A ROW BLOCK REPORTED EMPTY exports as the declared-width zero vector: a
-    // solve that priced no rows has no prices to carry, and the currency's
-    // lengths are the declared ones unconditionally. `primal_` gets no such
-    // rule -- a zero POINT is a real point, and inventing one would put a value
-    // in the payload no solve ever stood at.
+    // The result is in the declared space already, so its vectors are taken as they are, after a
+    // test of their sizes. An empty row block becomes zeros of the declared size. An empty point
+    // does not: that would be a point where no solve has been.
     const auto row_block = [](const Vec &reported, Index declared, Vec &dst) {
         if (reported.size() == 0) {
             dst = Vec::Zero(declared);
@@ -499,16 +355,9 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
         return;
     }
 
-    // AS OF THIS SOLVE. Read here rather than at export so a re-lay between the
-    // two cannot stamp these blocks with a key they were never taken under.
-    // THE DECLARATION KEY -- see consume_payload (sqp_start.cpp) for why it is that one
-    // and not the assembly's layout key.
-    //
-    // UNDER THE SAME SKIP DISCIPLINE, because it is the one statement here that
-    // CALLS OUT of this function: declaration_key can refuse (its fixing-row
-    // split) and declaration() is a provider entry that may validate. Neither
-    // is reachable through NlpModelAssembly today, but a promise with one
-    // unguarded call at its head is not one.
+    // The key belongs to this solve, so it is read now: later the assembly can have another one. It
+    // is the key of the declaration, not of the layout (consume_payload). The call can throw, and
+    // then the capture is left out as well.
     try {
         detail::WarmStartAccess::key(captured) = declaration_key(nlp_assembly.declaration());
     } catch (const std::exception &) {
@@ -516,15 +365,10 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
         return;
     }
 
-    // NO EXTENSIONS: this engine produces none.
+    // This engine writes no extensions.
     completed_warm_ = std::move(captured);
     solve_completed_ = true;
-    // AND ONTO THE RESULT. The shared base carries the currency as
-    // a SNAPSHOT taken here, at solve exit, while the seam and the assembly are
-    // still valid -- so a caller reads it off the value it was returned rather
-    // than off a driver that has gone on solving. This engine's export is NEVER
-    // nullopt: every exit, the non-finite start included, returns a finite
-    // point with zero multipliers and a valid stamp.
+    // A copy for the result, which stays as it is when this object solves again.
     out.warm_start = completed_warm_;
 }
 
@@ -561,43 +405,18 @@ void SqpSolverImpl::clear_call_records() {
 SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nlp_assembly,
                                     const Vec &x0, const detail::SqpWarmState &warm,
                                     SolveBudget budget) {
-    // THE IN-FLIGHT GUARD, AND THE ONE SITE IT IS SET FROM. The four public
-    // solve() overloads NEST -- solve(model) -> solve(model, x0) -> solve(assembly,
-    // x0) -> here -- so a flag set at each of them would double-set on the
-    // outer chain and the inner set would throw against the outer. This
-    // function is where every public path arrives exactly once. Cleared on
-    // every exit, a throw included; read by set_options().
-    //
-    // IT IS A BOOL, NOT A DEPTH COUNT, and that rests on two invariants:
-    // (1) solve_impl is the SINGLE site the flag is set from, and
-    // (2) the restoration phase runs on a DISTINCT nested SqpSolver object
-    // (see allow_restoration_), so it never re-enters this object's guard. A
-    // bool is exact under both, and the public handle refuses a second solve on
-    // the SAME driver (enter_public_solve). Should a path that does not come
-    // through the handle ever re-enter solve_impl on it, the inner scope's exit
-    // would clear the flag while the outer solve is still running -- at which
-    // point this must become a depth counter, not a flag.
+    // Set at this one place, which each public solve reaches once, and cleared by an exception too.
+    // A restoration phase is solved by an object of its own, so a flag is enough. If a solve could
+    // start inside a solve on the same object, this would have to be a count.
     solve_in_flight_ = true;
     const OnExit solve_guard{[this] { solve_in_flight_ = false; }};
-    // THE RECORDS A FINISHED SOLVE READS ARE THIS CALL'S.
     clear_call_records();
     validate(budget);
 
-    // THE ARGUMENT REFUSALS RUN FIRST, ahead of the `begin` line, and the
-    // ordering is the contract rather than a preference.
-    //
-    // They are recoverable API refusals, so a refused call must write NOTHING.
-    // Emitting first and throwing second left the sink's open-solve count
-    // raised, and every later solve on it then reported `"depth":1`.
-    //
-    // `begin` now means "the arguments were accepted and the solve was
-    // entered". The block below is the body's own validation, moved VERBATIM.
+    // The arguments are tested before the first trace line: a refused call writes none.
     const Index n = seam.n();
-    // The seam and the assembly must name ONE provider. Restoration builds its
-    // feasibility model from the assembly while every evaluation goes through the
-    // seam, so two different providers here would solve one problem and
-    // linearize another -- silently, with no crash and no bad status, surfacing
-    // only as convergence that makes no sense. One pointer compare per solve.
+    // The restoration builds its problem from the assembly, the iteration evaluates through the
+    // seam. With two providers they would work on different problems without an error.
     if (&seam.aggregate() != &nlp_assembly) {
         throw std::invalid_argument(
             "SqpSolver::solve: the evaluation seam and the bridge name different providers; "
@@ -608,14 +427,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
         throw std::invalid_argument(fmt::format(
             "SqpSolver::solve: x0 has size {}, expected {} (= model.n())", x0.size(), n));
     }
-    // A NON-FINITE x0 IS CALLER INPUT, so it is rejected rather than
-    // reported as a status -- the same treatment as a NaN trust_region_initial, and
-    // for the same reason. Left unchecked it would be certified
-    // kOptimal in zero majors: every model quantity at such a point is
-    // NaN and the running-maximum residuals swallow NaN whole (see
-    // evaluate_kkt's NON-FINITE ITERATES note). A NaN reached by the
-    // ITERATION rather than supplied by the caller is a different thing
-    // and is reported as kNumericalError below.
+    // An error of the caller, and so an exception. A point that is not finite and comes from the
+    // iteration is reported as a status.
     if (!x0.allFinite()) {
         throw std::invalid_argument(
             "SqpSolver::solve: x0 contains a NaN or infinite entry; the start point must be "
@@ -629,23 +442,14 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     }
     kernel_selected_ = select_active_set_kernel(opts_, experimental_.qp);
     const detail::KernelSolveScope names_the_engine(kernel_alone()); // for the console
-    // The box is checked at the model boundary, not here. See
-    // require_declared_box in sqp_evaluation.cpp for why the check sits there:
-    // the box this loop reads is `seam.lower()`/`seam.upper()`, materialized from
-    // the assembly's declaration and n-sized by construction, so there is nothing
-    // left to compare at this point. The model-taking solve() overloads validate
-    // the model's own two returns before an assembly is built over them, and a
-    // caller who supplies an assembly directly had its box validated when the
-    // assembly laid.
 
-    // Below this block `x0_used` is the start point and the caller's own vector is not read again.
+    // From here on `x0_used` is the start.
     Vec x0_projected;
     const Index start_point_clamps =
         opts_.project_start_point ? move_start_into_bounds(seam, x0, x0_projected) : 0;
     const Vec &x0_used = start_point_clamps > 0 ? x0_projected : x0;
 
-    // ONE strategy per solve() call, so funnel state never leaks between
-    // solves and solve() stays repeatable. See SqpOptions::make_strategy.
+    // A new one for each solve, so that nothing of an earlier solve is left in it.
     std::unique_ptr<GlobalizationStrategy> strategy = opts_.advanced.make_strategy
                                                           ? opts_.advanced.make_strategy()
                                                           : std::make_unique<FunnelStrategy>();
@@ -655,35 +459,13 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
             "empty for the default funnel rather than returning nullptr");
     }
 
-    // THE EFFECTIVE SINK FOR THIS CALL, composed HERE -- once per
-    // call, after the argument refusals so a refused call builds nothing, and
-    // above the `begin` line so the console's own table opens with it.
-    //
-    // WHAT READS `ipqp_trace_` AFTERWARDS: the emit sites of the driver,
-    // the LAZY IPQP engine's construction (which is why `set_options` may drop
-    // that engine without losing the sink), and the restoration sub-driver.
-    // Handing the sub-driver the FAN-OUT rather than the caller's half is what
-    // keeps a caller's stream byte-identical with the console on: the sub-solve
-    // is where the depth-1 lines come from.
-    //
-    // THE SUB-DRIVER BUILDS NO CONSOLE OF ITS OWN, so the parent's console sees
-    // the nested pair, counts it as depth 1 and renders none of its rows --
-    // which is the depth rule `format_iteration_table` is pinned against.
-    //
-    // KEYED ON THE SUB-DRIVER'S IDENTITY, NOT ON `allow_restoration_`.
-    // Those are two different facts and this test
-    // wants the second one: "am I the restoration phase's own driver", not "may
-    // I restore". On the shipped surface they coincide -- the two-argument
-    // constructor is private and the restoration phase is its only caller -- so
-    // no caller could reach the wrong branch; keying on the predicate that
-    // actually means it is what keeps that true if the surface ever widens, and
-    // it says in the code which fact the console depends on.
+    // The sink of this solve: the caller's, the console or both. A restoration phase is given the
+    // joined sink and builds no console of its own. The question is whether this object solves a
+    // phase, not whether it may restore.
     console_.reset();
     fanout_.reset();
     ipqp_trace_ = user_trace_;
     if (!is_restoration_sub_driver_ && opts_.common.verbosity != Verbosity::kSilent) {
-        // `wide` is an interior-point layout option and is IGNORED by the SQP
-        // renderings; the field is passed as it stands rather than invented.
         console_ = std::make_unique<ConsoleTraceSink>(
             ConsoleTraceSink::Format{.verbosity = opts_.common.verbosity});
         if (user_trace_ != nullptr) {
@@ -697,26 +479,16 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
         ipqp_engine_->attach_trace(ipqp_trace_);
     }
 
-    // THE SEQUENCING, EXPLICIT AND NOT RAII: `begin`, the
-    // body, then `end` read off the RETURNED object while it is unambiguously
-    // alive -- no destructor reads a local the return has begun to move from.
-    //
-    // An exception from the body skips `end` for free, with no
-    // `std::uncaught_exceptions()` bookkeeping.
-    //
-    // Decisively, the write is no longer inside a destructor: a destructor is
-    // implicitly `noexcept`, so under the armed mask, which must PROPAGATE, a
-    // failure on this last line called `std::terminate` instead.
+    // The closing line is not written by a destructor: a sink that throws there would end the
+    // program.
     if (ipqp_trace_ != nullptr) {
         if (!is_restoration_sub_driver_) {
             trace_statistics_ = callback_rows_ != nullptr
                                     ? callback_rows_->statistics()
                                     : census_from_seam(seam, solve_absent_bounds_);
         }
-        // Opened BEFORE the call (a sink that throws out of `solve.begin` has opened its
-        // level). The top-level solve's flag is the handle's to read; the restoration
-        // sub-driver's `solve.end` is emitted in this frame, so its level is unwound by the
-        // guard below.
+        // Set before the call, because a sink that throws out of on_solve_begin has opened its
+        // level already.
         if (!is_restoration_sub_driver_) {
             trace_solve_open_ = true;
         }
@@ -740,13 +512,11 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
             }
         }
     } sub_guard{(ipqp_trace_ != nullptr && is_restoration_sub_driver_) ? ipqp_trace_ : nullptr};
-    // THE ANALYSIS TALLY (PF-4): every platform symbolic analysis the body pays,
-    // on any factor, the restoration sub-solve's included (its own tally nests
-    // inside this one and both see its analyses; nothing is folded up).
+    // Symbolic analyses by the platform's library, on every factor, with those of a restoration
+    // phase.
     hven::linear::detail::AnalysisTally analysis_tally;
-    hven::linear::detail::SolveTally solve_tally; // PF-2b: the backend solves, by issuing component
-    // THE REUSE TALLY (PF-5), over the same scope: the analyses retained sessions
-    // replaced, which the analysis tally above therefore no longer sees.
+    hven::linear::detail::SolveTally solve_tally; // solves by the backend, by the part that asked
+    // Analyses that a kept session has saved. They are not among those counted above.
     const detail::AnalysisReuseTally reuse_tally;
     SqpResult out = solve_impl_body(seam, nlp_assembly, x0_used, warm, budget, std::move(strategy));
     out.counters.diagnostics.backend_symbolic_analyses = analysis_tally.analyses();
@@ -770,39 +540,13 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
             t.refinement_steps(SolveContext::kBorderRefine);
     }
     out.counters.diagnostics.symbolic_analysis_reuses = reuse_tally.reuses();
-    // THE POLISH-IGNORED COUNT, BEFORE THE TRACE READS IT.
-    //
-    // The count is `consume_payload`'s, taken one frame ABOVE this one, so no
-    // exit inside `solve_impl_body` can write it -- and `record_solve`, which
-    // is the funnel that reports it, runs one frame ABOVE the emission below.
-    // The `sqp.solve.end` event carries the WHOLE counters object, so left to
-    // record_solve alone the trace said `polish_ignored: 0` on exactly the
-    // solves the returned result and the ledger both said 1: a
-    // multipliers-only payload carrying a polish extension. Three consumers of
-    // one number disagreeing is the defect; assigning here, before the read,
-    // is the fix.
-    //
-    // record_solve STILL ASSIGNS IT, from the same member and with nothing in
-    // between that can move it, so the two agree by construction and the
-    // funnel's guarantee -- every public overload, the non-finite-start exit
-    // included -- is unweakened.
+    // Here as well as in record_solve, because the trace line of a phase is written in this
+    // function.
     out.counters.polish_ignored = payload_polish_ignored_;
-    // THE CLAMP COUNT, on this frame and above the emission, for the reason the
-    // line above is. The number is this frame's local, so no exit
-    // inside `solve_impl_body` can write it, and the `sqp.solve.end` event
-    // below carries the WHOLE counters object -- assigning here is what makes
-    // the returned result and the stream agree on it. Every exit of the body is
-    // covered, the NON-FINITE ITERATE exit included, which is the one exit a
-    // projected start point is most likely to have avoided.
-    //
-    // `record_solve`, one frame above, does not touch this field: unlike
-    // `polish_ignored` it has no driver member to read, because the count is
-    // made here and consumed here.
+    // Counted in this function, so it is set here for every end.
     out.counters.diagnostics.start_point_clamps = start_point_clamps;
-    // THE COLUMN LAYER, above the emission for the same reason: the
-    // rule's Jacobian probe (one `evals_values`, 0 unless the rule ran) and, on a
-    // solve it scaled, the caller-unit answer with its re-measurement's
-    // `evals_full`. Both are made one frame above; the hand-off carries them here.
+    // What solve_column_scaled has done for this solve: the evaluations for its factors, and the
+    // report on them. finish_columns turns a scaled answer into the caller's units.
     out.counters.diagnostics.evals_values += column_probe_evals_;
     if (column_report_set_) {
         out.scaling.column_spread = column_report_spread_;
@@ -818,13 +562,10 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
                                      out);
     }
     if (ipqp_trace_ != nullptr) {
-        // THE SCALING BLOCK rides the closing line, read off the
-        // solution the caller is about to receive. It is the console trailer's
-        // only source -- `format_iteration_table`'s `Scaling:` line reads
-        // `sol.scaling`, and no event carried it before this task.
+        // The trace line of a phase. The handle writes that of a public solve (emit_solve_end).
         if (is_restoration_sub_driver_) {
             ipqp_trace_->on_solve_end(make_sqp_solve_end_event(out, false));
-            sub_guard.sink = nullptr; // the level closed normally
+            sub_guard.sink = nullptr; // the level is closed
         }
     }
     return out;
@@ -834,14 +575,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                          const Vec &x0, const detail::SqpWarmState &warm,
                                          SolveBudget budget,
                                          std::unique_ptr<GlobalizationStrategy> strategy_in) {
-    // THE ARGUMENTS WERE VALIDATED BY `solve_impl`, the only caller, which
-    // refuses before anything is written; `strategy_in` is the one it built.
+    // solve_impl has tested the arguments.
 
-    // THE SOLVE-SCOPE STATE, owned here and initialised IN PLACE. One instance,
-    // for the length of this solve; `SolveState` says what is in it and what is
-    // deliberately not.
     SolveState st(opts_.advanced.ipqp);
-    // The dual-sign units' sources for this solve (dual_sign_units()), cleared on every exit.
+    // For dual_sign_units(), as long as this solve runs.
     dual_sign_seam_ = &seam;
     seam.read_row_values_of(callback_rows_);
     dual_sign_ev_ = &st.iterate.ev;
@@ -853,12 +590,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         opts_.common.return_best != ReturnBest::kNever ||
         (!is_restoration_sub_driver_ && (iteration_callback_ || budget.stop.stop_possible()));
 
-    // THE SOLVE AN EXCEPTION INTERRUPTS. An exception that escapes this
-    // body -- a user callback's own; an EvaluationError only from the start
-    // point -- unwinds through here, and the recorder's destructor sees it in
-    // flight while `st` and the seam are still alive: it keeps what the solve
-    // reached (record_interrupted_solve) for the public handle to finish. No
-    // work on the normal path: two exception counts are compared.
+    // An exception that leaves this function, such as one out of a callback: the recorder keeps
+    // what the solve has reached while `st` and the seam still exist, and the public handle makes a
+    // result of it.
     struct InterruptedSolveRecorder {
         SqpSolverImpl &self;
         SolveState &state;
@@ -897,29 +631,22 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         }
         st.record.rows_at_major_entry = st.record.rows_pushed;
 
-        // THE PER-MAJOR BUNDLE, built HERE -- see `MajorState`'s
-        // own note for why the loop top is now the right place and for why
-        // constructing it costs no evaluation.
         MajorState mj;
 
-        // ONE MAJOR, AND THE CONTROL DECISION IT REACHED. The row is already in
-        // `history` and in the stream by the time any tag below is acted on --
-        // that is what `run_major` guarantees.
         MajorOutcome outcome = run_major(st, mj, seam, nlp_assembly, warm, budget, iter);
-        // x HAD PASSED THE TEST before this major asked, and no step came of it: x is the answer,
-        // whatever ended the major.
+        // x had passed the first-order test before this iteration asked for a step, and none came
+        // of it: x is the answer, whatever ended the iteration.
         if (mj.passed_before_asking && outcome != MajorOutcome::kContinue &&
             outcome != MajorOutcome::kCommitAccepted) {
             mj.converged = true;
             outcome = MajorOutcome::kFinishCurrent;
         }
-        // THE LIFTED SOLVES' TALLY, folded once per major, before any exit reads the counters.
+        // Once in each iteration, before an end reads the counters.
         if (st.subproblem.quasi_newton.bridge) {
             fold_qn_tally(*st.subproblem.quasi_newton.bridge, st.record.out.counters);
         }
-        // A PROX-CENTRE LIFT WHOSE INFLATED A-POSTERIORI ESTIMATE FAILED ITS CHECK during
-        // this major's subproblem is counted here and takes the same pending-refusal
-        // transition as a failed commit lift: the next subproblem build carries every row.
+        // A lift for the proximal centre has failed its test. Treated like a failed lift of a
+        // step's multipliers (commit_step).
         if (eq_prox_lift_failures_ > 0) {
             st.record.out.equality_basis.lift_refusals += eq_prox_lift_failures_;
             st.record.out.equality_basis.lift_refusal_sites.prox_centre += eq_prox_lift_failures_;
@@ -931,8 +658,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         if (auto end = end_at_kept_point(st, mj, seam, iter, outcome)) {
             return std::move(*end);
         }
-        // NO `default:` LABEL, so `-Wswitch` sees a tag added without an arm;
-        // every arm either continues the loop or returns the solution.
+        // No `default`: the compiler then names an outcome without a case.
         switch (outcome) {
         case MajorOutcome::kContinue:
             continue;
@@ -947,9 +673,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             return end_at_nonfinite_point(st, mj, seam, iter);
         case MajorOutcome::kFinishCurrent: {
             SqpResult ended = end_at_current_point(st, mj, seam, iter);
-            // AN END THAT IS NO LOWER POINT THAN THE KEPT ONE is returned only with its word.
-            // finish and the last measurement can take that away, so both are done here, and the
-            // kept end is then the answer as after any other rest that has reached nothing.
+            // An end no lower than the kept one is returned only if it stays optimal. The last
+            // measurement can take that away, so it is made here; if it does, the kept end is the
+            // answer.
             if (mj.converged && st.end_check.kept && !st.end_check.since.lower_point) {
                 finish_columns(ended);
                 if (ended.status == SolveStatus::kOptimal) {
