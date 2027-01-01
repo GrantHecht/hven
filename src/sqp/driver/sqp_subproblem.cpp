@@ -57,9 +57,8 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
             drop_row_coordinate_carries(st);
         }
         if (refresh.hand_off) {
-            // Two-iterate evidence is not a certificate: every row goes
-            // back to the QPs from this major on, and the ladder and the restoration
-            // certificate decide. The notice is emitted on named evidence only.
+            // Two iterates are evidence, not a proof. So the QPs get every row again and decide.
+            // The note to the user comes only where a row can be named.
             if (refresh.affine_evidence && !is_restoration_sub_driver_) {
                 emit_note(MessageKind::kInconsistentEqualities, iter);
             }
@@ -70,9 +69,9 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
     if (st.subproblem.subproblem_is_stale) {
         build_major_subproblem(st, mj, seam, detail::InnerPlace::kProjection);
     }
-    // x HAS PASSED THE TEST: a Hessian that is not finite, or that raised an EvaluationError, ends
-    // the solve there, and neither another point nor other multipliers are looked for. It rejects
-    // no trial, so it is not in evaluation_errors, here and at an end.
+    // x has passed the first-order test. If its Hessian cannot be used, the solve ends there as it
+    // would have without this question. No trial is rejected, so nothing is added to
+    // `evaluation_errors`.
     if (mj.passed_before_asking &&
         !subproblem_admissible(
             st.subproblem.qp,
@@ -82,8 +81,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
         return MajorOutcome::kFinishCurrent;
     }
 
-    // AT AN END the Hessian that is not finite, or that raised an EvaluationError, ends the check
-    // and not the solve: neither another point nor other multipliers are looked for.
+    // At an optimal end a Hessian that cannot be used ends the check, not the solve.
     if (mj.is_end_check &&
         !subproblem_admissible(st.subproblem.qp, nullptr, detail::InnerPlace::kQuasiNewton,
                                &inner_failures_, false)) {
@@ -95,8 +93,8 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
     return std::nullopt;
 }
 
-// A lift or projection solve failed mid-solve (counted in lift_refusals where it
-// failed): the QPs carry every row from here on.
+// After a lift or a projection that failed: from now on the QPs have every equality row. The caller
+// has counted the failure.
 void refuse_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep, Index me) {
     eb.on = false;
     eb.refuse_pending = false;
@@ -105,8 +103,8 @@ void refuse_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep, 
     rep.dropped_rows.clear();
 }
 
-// The QPs' equality rows changed (a new split, a refusal, a hand-off): every
-// warm state held in the previous rows' coordinates is dropped.
+// The equality rows of the QPs have changed. What was kept in the coordinates of the old rows is
+// dropped.
 void SqpSolverImpl::drop_row_coordinate_carries(SolveState &state) {
     state.subproblem.have_seed = false;
     if (ipqp_engine_ != nullptr) {
@@ -122,7 +120,7 @@ static EqualitySplit snapshot_split(const detail::EqualityBasis &b) {
     return {b.dropped(), b.coefficients()};
 }
 
-// Three consecutive majors with a recompute: the QPs carry every row thereafter.
+// After a new split in each of three iterations in a row the QPs have every row.
 static void maybe_switch_off_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                                             Index me) {
     if (eb.streak < 3) {
@@ -161,14 +159,11 @@ static bool differ_on(const Vec &a, const Vec &b, const std::vector<Index> &cols
     return false;
 }
 
-// The per-major check at a new iterate: re-verify a reducing split when Je's
-// values moved, recompute when the check fails, then read the gaps and look for
-// two-iterate evidence of an inconsistent redundant row: the kInconsistent band at
-// two iterates that differ on a free column of the row's group, with the group's
-// Jacobian values byte-identical at both. THE TRIGGER NEVER ENDS THE SOLVE:
-// it hands every row back to the QPs, and the elastic ladder and the
-// restoration certificate -- the solver's one infeasibility verdict -- decide. On a
-// non-negligible row the report names the evidence; on a negligible row it does not.
+// At a new iterate: tests the split again if the values of the Jacobian have changed, and makes a
+// new one if it does not hold. Then looks for a dropped row that contradicts the others: the gap
+// says so at two iterates that differ in a free variable of the row's group, while the group's
+// Jacobian is the same to the bit. That does not end the solve; the caller gives every row back to
+// the QPs. The report names the row, as inconsistent or as negligible.
 EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                                        const NlpEval &ev, const Vec &x, const Vec &lower,
                                        const Vec &upper, double feas_tol, Index major) {
@@ -232,7 +227,7 @@ EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisR
     return out;
 }
 
-// A fresh split at `Je`; the first one of a solve is not a recompute.
+// A new split at `Je`. The first one of a solve is not counted as a recompute.
 void recompute_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                               const SpMatRM &Je, const Vec &lower, const Vec &upper, Index major) {
     detail::EqualityBasis next;
@@ -264,7 +259,7 @@ void recompute_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &re
             std::min(rep.split_dropped_count, SqpEqualityBasisReport::kSplitDroppedRowsCap));
 }
 
-// The certificate telemetry every computation feeds, the warm probe's included.
+// What the report says of each computed split, that of the test of a warm start included.
 void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis &b) {
     rep.gram_factorizations += b.gram_factorizations();
     rep.gram_perturbed_pivots += b.gram_perturbed_pivots();
@@ -275,8 +270,8 @@ void record_computation(SqpEqualityBasisReport &rep, const detail::EqualityBasis
     }
 }
 
-// A zero step at a suspected inconsistency cannot reach a second, distinct
-// iterate: every row returns to the QPs and the existing ladder decides.
+// The QPs get every row back. For a row with evidence against it, and for a zero step while a row
+// is under suspicion: without a step there is no second iterate to compare.
 void hand_off_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep, Index me) {
     eb.on = false;
     eb.suspect = false;
@@ -286,13 +281,10 @@ void hand_off_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep
     rep.dropped_rows.clear();
 }
 
-// The subproblem of a major at the current iterate, reduced with the retained equality basis and
-// built anew (`subproblem_is_stale` false, `qp_built` true). `place` names this build for the inner
-// boundary.
+// The subproblem at the current iterate, built anew and reduced to the equality rows that the split
+// keeps. `place` names this call for the inner boundary.
 void SqpSolverImpl::build_major_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                            detail::InnerPlace place) {
-    // THE CURVATURE SOURCE: every subproblem build below is the model's
-    // eval_hess under kExact and build_qn_subproblem under kLbfgsDamped.
     if (opts_.hessian_mode == SqpHessianMode::kLbfgsDamped) {
         st.subproblem.qp = build_qn_subproblem(st, mj.kkt, seam);
     } else {
@@ -315,10 +307,10 @@ QpProblem SqpSolverImpl::build_qn_subproblem(SolveState &st, const SqpKkt &kkt,
                                              AssemblyEvalSeam &seam) {
     if (!st.subproblem.quasi_newton.model) {
         const Index ns = phase_.qn_vars >= 0 ? std::min(phase_.qn_vars, st.n) : st.n;
-        // sigma_0 in the space the solve runs in (design section 3): the gradient scale over
-        // the first radius, never below 1. A +inf radius gives 1.
+        // The first curvature: the gradient over the first radius, at least 1, in the units of the
+        // solve. With an infinite radius it is 1.
         const double g_inf = kkt.grad_lag.head(ns).lpNorm<Eigen::Infinity>();
-        // Kept finite: the quotient overflows under a very large gradient and a radius below 1.
+        // Kept finite: the quotient can overflow.
         const double sigma0 =
             std::isfinite(st.iterate.delta) && st.iterate.delta > 0.0 && std::isfinite(g_inf)
                 ? std::clamp(g_inf / st.iterate.delta, 1.0, std::numeric_limits<double>::max())
@@ -326,17 +318,16 @@ QpProblem SqpSolverImpl::build_qn_subproblem(SolveState &st, const SqpKkt &kkt,
         detail::LbfgsDampedOptions qo;
         qo.memory = static_cast<int>(opts_.lbfgs_memory);
         qo.zero_step_scale = kZeroStepScale;
-        // The two curvature limits of an update are measured from the start value: as absolute
-        // limits they refuse nearly every pair of a problem whose curvature is above them
-        // everywhere. Both are kept finite; the constructors require it of sigma_max.
+        // The two limits for an update are measured from the first curvature. As absolute limits
+        // they would refuse nearly every pair of a problem whose curvature is above them
+        // everywhere. Both are kept finite.
         qo.sigma_max = std::min(qo.sigma_max * sigma0, std::numeric_limits<double>::max());
         qo.conditioning_cap =
             std::min(qo.conditioning_cap * sigma0, std::numeric_limits<double>::max());
-        // THE MODEL. The variables B acts on: every structural one, or under
-        // lbfgs_nonlinear_only those the laid Hessian pattern touches (the rest carry zero
-        // curvature, as in every Lagrangian Hessian). The carrier: a full-memory damped BFGS
-        // with self-scaling when that dimension is at most max_lbfgs_full_memory_dimension, else
-        // the L-BFGS window through the mixed lift.
+        // With lbfgs_nonlinear_only the model is restricted to the variables in `vars`, those in
+        // the pattern of the Hessian. An empty `vars` means no restriction, also where that pattern
+        // is empty. Up to max_lbfgs_full_memory_dimension variables the model is a dense matrix,
+        // updated with each pair that is taken; above that it is made from the newest pairs.
         std::vector<Eigen::Index> vars;
         if (opts_.advanced.lbfgs_nonlinear_only) {
             const std::vector<char> nl = seam.nonlinear_variables();
@@ -376,9 +367,9 @@ QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam
         return seam.build_subproblem(st.iterate.ev, st.iterate.x, st.iterate.lambda_e,
                                      st.iterate.lambda_i, 1.0);
     } catch (const EvaluationError &e) {
-        // THE START POINT OF A CALLER'S SOLVE propagates it (core/errors.h); a
-        // restoration sub-solve's start is the caller's own iterate, not a start. Nor does it leave
-        // the solve AT AN END: x has passed the test, and the Hessian is for one more question.
+        // At the start point of a caller's solve the error goes to the caller. The start of a
+        // restoration phase is an iterate, and at an optimal end the Hessian serves one more
+        // question.
         if (!at_an_end && !is_restoration_sub_driver_ && at_start_point(st)) {
             throw;
         }
@@ -389,11 +380,10 @@ QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam
     }
 }
 
-// SqpOptions::caller_step_limit, folded into the subproblem's variable box (a step p, so the box
-// is centred on 0): |p_j| <= r * (1 + |x_j|) in caller units, i.e. divided by the column factor
-// d_j in the engine's, for the first `block` variables (all when negative). Where the limit and
-// the declared box do not intersect, both of that variable's bounds are left as declared.
-// `sides` records which bounds the limit set (bit 1 lower, bit 2 upper).
+// SqpOptions::caller_step_limit as bounds of the step p: |p_j| <= r (1 + |x_j|) in the caller's
+// units, so divided by the column factor d_j here. For the first `block` variables, or for all if
+// it is negative. Where the limit and the variable's own bounds have no point in common, the bounds
+// stay as they are. `sides` notes which of them are the limit's: bit 1 the lower, bit 2 the upper.
 static void apply_caller_step_limit(QpProblem &qp, const Vec &x, const Vec *d, double r,
                                     Index block, std::vector<std::uint8_t> &sides) {
     const Index n = qp.n();
@@ -414,8 +404,8 @@ static void apply_caller_step_limit(QpProblem &qp, const Vec &x, const Vec *d, d
     }
 }
 
-// The caller step limit on this driver's subproblem: the primary driver's whole x in its own
-// column units; a restoration sub-driver's x-block in the parent's.
+// On all of x in the solve's column units; in a restoration phase on its x-block, in those of the
+// solve around it.
 void SqpSolverImpl::limit_subproblem_step(SolveState &st) const {
     if (opts_.caller_step_limit <= 0.0) {
         st.subproblem.step_limit_sides.clear();
@@ -435,43 +425,17 @@ bool SqpSolverImpl::set_qp_overrides(SolveState &st, MajorState &mj, Index iter,
                                      QpSolveOverrides &overrides) {
 
     overrides.trust_region_radius = st.iterate.delta;
-    // THE ROW-ACCURACY CAP (sqp_solver_impl.h): main, retry, the tier's walk and the fallback's
-    // cold walk read it from here.
+    // How accurately the rows are to be solved (kRowAccuracyKappa). The second solve after an
+    // iteration limit and the certified fallback use the same overrides.
     set_row_accuracy(st, overrides);
-    // R4: one re-solve at a raised primal regularization.
     if (st.subproblem.pending_rung == RetryRung::kRegularization) {
         overrides.primal_regularization =
             detail::retry_regularization(opts_.qp.primal_regularization);
     }
-    // ADAPTIVE DUAL REGULARIZATION (see the header note above).
-    // `kkt` is this loop pass's measurement of the CURRENT iterate,
-    // taken before this subproblem is built -- exactly "the previous
-    // major's" residual by the time this trial is solved.
-    //
-    // The second conjunct is a MODE gate: at `qp_mode == QpMode::kWalk`
-    // -- the shipped default -- neither tier bool is set and this
-    // expression is exactly `opts_.adaptive_mu`. Under kSsn the schedule
-    // is off for the whole solve; see this header's WHY THE ADAPTIVE-mu
-    // SCHEDULE IS OFF UNDER kSsn note for the derivation and for why the
-    // scope is the solve rather than the SSN call alone.
-    //
-    // kIpqp DOES NOT INHERIT kSsn's SCOPE.
-    // The kSsn note's ARGUMENT applies to the
-    // tier itself -- `(rho, delta)` perturb the Newton system only, the
-    // residual test is on the UNREGULARIZED problem, and
-    // `QpSolveOverrides::dual_regularization` is a field the tier validates and
-    // deliberately does not read, so the schedule would cost iterations
-    // and buy nothing there. It does NOT apply to the walk, and under
-    // kIpqp the walk can be the WHOLE SOLVE: every major can decline (a
-    // model with a pinned variable), or the tier can retire at major 3.
-    // Those walk subproblems carry exactly the `dual_mu * |lambda|`
-    // footprint the schedule exists for, and `adaptive_mu` defaults ON --
-    // silently disabling a lever the caller never touched is not
-    // something a mode selection may do. So the schedule is off for the
-    // subproblems the TIER solves (and for the SSN warm grade that
-    // follows a tier exit, which leaves the pair at its sentinels exactly
-    // as the kSsn arm does), and every walk subproblem under kIpqp runs
-    // with the caller's own levers.
+    // The dual regularization follows the residual of the current iterate. Only the active-set
+    // engine uses it: the semismooth-Newton engine is not given it, and the interior-point engine
+    // does not read it. Under kIpqp it is not switched off here, because there the active-set
+    // engine can get many subproblems, or all of them.
     const bool adaptive_mu_active = opts_.advanced.adaptive_dual_regularization && !st.ssn_mode;
     if (adaptive_mu_active) {
         const double mu_raw =
@@ -500,8 +464,7 @@ bool SqpSolverImpl::set_qp_overrides(SolveState &st, MajorState &mj, Index iter,
 }
 
 void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
-    // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
-    // overrides -- and the QP dump -- are exactly what they were before the cap existed.
+    // Without a cap: the exact step is not asked for, or this is a restoration phase.
     if (!experimental_.qp.converged_refinement || is_restoration_sub_driver_) {
         return;
     }
@@ -515,9 +478,9 @@ double retry_regularization(double primal_regularization) {
 
 std::optional<SqpSolverImpl::MajorOutcome>
 SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
-    // Before the solve ends here: the prices, once, if this x has not been tried.
+    // Before the solve ends here: other multipliers, once at each x.
     if (fit_standing_prices(st, mj, seam)) {
-        if (end_is_checked()) { // the next major finds the end, and asks at it
+        if (end_is_checked()) { // the next iteration finds the end, and asks at it
             push_history(st, mj, mj.row);
             return MajorOutcome::kContinue;
         }
@@ -529,9 +492,8 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
     if (!st.subproblem.asked.ask_afresh()) {
         return end_major_on_repeated_subproblem(st, mj, seam);
     }
-    // ONCE MORE WITH NOTHING KEPT: at a point like this the answer can turn on the
-    // factorizations, which the comparison does not hold, and on the kernel's labels. The walk
-    // drops its factorizations; the kernel drops both and starts from the seed's activity.
+    // Once more without the kept factorizations and the labels of the kernel engine: the answer can
+    // depend on them.
     engine_->invalidate_hot_state();
     if (cap_retry_engine_ != nullptr) {
         cap_retry_engine_->invalidate_hot_state();
@@ -553,10 +515,6 @@ QpProblem build_subproblem(const NlpModel &model, const NlpEval &ev, const Vec &
                            double infinite_bound) {
     require_infinite_bound(infinite_bound, "build_subproblem");
     QpProblem qp;
-    // H is taken from the provider-laid arena here; the arena is ONE source of the engine's
-    // current Hessian (a standing constraint: nothing assumes H's sparsity is fixed by the model;
-    // heuristics read the handle, never the arena). A CONSTRAINT STATED, NOT A HANDLE BUILT:
-    // no seam is reserved for it.
     model.eval_hess_in_place(x, obj_scale, lambda_e, lambda_i, qp.H);
     qp.H.makeCompressed();
     qp.g = obj_scale * ev.grad;
@@ -587,8 +545,8 @@ QpProblem build_subproblem(const NlpModel &model, const Vec &x, const Vec &lambd
                             infinite_bound);
 }
 
-// After a retryable QP failure at an iterate whose Je moved since the split was
-// taken: one fresh split. True when the QP's equality block changes.
+// One new split after a failed subproblem, if the Jacobian has changed since the last. True if the
+// equality rows of the QP change.
 bool recompute_after_qp_failure(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                                 const NlpEval &ev, const Vec &lower, const Vec &upper,
                                 Index major) {
@@ -603,10 +561,9 @@ bool recompute_after_qp_failure(EqualityBasisState &eb, SqpEqualityBasisReport &
     return !same_split(before, eb.basis);
 }
 
-// The SOC subproblem over the retained rows: build_soc_subproblem's formula on
-// the full rows, then the same projection reduce() applies.
-// `ok` is false when the rhs projection failed its solve check or threw; the rhs is then
-// the retained rows' own (no projection).
+// The second-order correction for the rows that the split keeps: the right-hand side of every row,
+// as build_soc_subproblem has it, and then the projection that reduce() makes. `ok` is false if the
+// projection failed; the right-hand side is then that of the kept rows.
 QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const QpProblem &qp,
                                        const NlpEval &ev, const NlpEval &ev_trial, const Vec &p,
                                        const std::vector<bool> &ineq_active, bool &ok,
@@ -632,9 +589,9 @@ QpProblem build_reduced_soc_subproblem(const detail::EqualityBasis &basis, const
     return soc;
 }
 
-// ---- SqpOptions::hessian_mode == kLbfgsDamped ---------------
+// ---- the quasi-Newton model, for SqpHessianMode::kLbfgsDamped ----
 
-// The instance's own counters moved by one call, folded into the solve's.
+// Adds what one call has changed in the model's own counters.
 static void fold_qn_delta(const detail::LbfgsDampedCounters &before,
                           const detail::LbfgsDampedCounters &after, SqpCounters &c) {
     using detail::ResetReason;
@@ -659,7 +616,7 @@ static void fold_qn_delta(const detail::LbfgsDampedCounters &before,
     c.diagnostics.qn_resets_restoration_resume += reset(ResetReason::kRestorationResume);
 }
 
-// Clears the window (counted by reason) and drops the cached lifts.
+// Resets the model, counted by reason, and drops the lifts made from it.
 void qn_reset(QuasiNewtonState &quasi_newton, detail::ResetReason reason, SqpCounters &c) {
     const detail::LbfgsDampedCounters before = quasi_newton.model->counters();
     quasi_newton.model->reset(reason);
@@ -680,8 +637,8 @@ Vec lagrangian_gradient(const NlpEval &ev, const Vec &lambda_e, const Vec &lambd
     return g;
 }
 
-// Offers the pair (s, y) on the structural block, applies the consecutive-skip reset and folds
-// the bill. B moves (or may), so the cached lifts are dropped.
+// Offers a pair to the model, which is reset after too many refusals in a row. The model can
+// change, so the lifts made from it are dropped.
 void qn_offer_pair(QuasiNewtonState &quasi_newton, const Vec &s, const Vec &y, double x_inf,
                    SqpCounters &c) {
     const detail::LbfgsDampedCounters before = quasi_newton.model->counters();
@@ -693,7 +650,7 @@ void qn_offer_pair(QuasiNewtonState &quasi_newton, const Vec &s, const Vec &y, d
         std::max(c.diagnostics.qn_pairs_peak, static_cast<Index>(quasi_newton.model->pairs()));
 }
 
-// The lifted solves' tally, folded (peak with max).
+// Adds the counts of the lifted solves; the peaks are the larger ones.
 void fold_qn_tally(detail::QnLiftBridge &bridge, SqpCounters &c) {
     const detail::QnLiftBridge::Tally t = bridge.take_tally();
     c.diagnostics.qn_lift_rank_peak = std::max(c.diagnostics.qn_lift_rank_peak, t.lift_rank_peak);
@@ -702,8 +659,8 @@ void fold_qn_tally(detail::QnLiftBridge &bridge, SqpCounters &c) {
     c.diagnostics.qn_dimension = std::max(c.diagnostics.qn_dimension, t.dimension);
 }
 
-// A restoration sub-solve's curvature-source group, folded into its parent's: sums summed,
-// peaks max-folded.
+// Adds the curvature counts of a restoration phase to those of the solve around it; the peaks are
+// the larger ones.
 void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from) {
     into.diagnostics.eval_hess_calls += from.diagnostics.eval_hess_calls;
     into.qn_updates += from.qn_updates;
@@ -726,24 +683,8 @@ void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from) {
         std::max(into.diagnostics.qn_dimension, from.diagnostics.qn_dimension);
 }
 
-// ---------------------------------------------------------------------------
-// THE WALK INVOCATION -- the ONE shared successor of the
-// dispatch, lifted OUT of `solve_impl_body`.
-//
-// FOUR ROUTES REACH IT and it serves them identically: the kWalk arm's bare
-// `break`, the kIpqp tier's retirement, the kIpqp domain decline, and the kSsn
-// hand-off (directly, or through the IPQP chain's warm grade). Its caller is the
-// single `if (mj.walk_owns_this_qp)` that follows the switch; a major routed
-// here by a retirement or a decline shows only this line, which is today's
-// behaviour and the reason those two arms emit nothing of their own.
-//
-// It is NOT the elastic ladder's walk: that one runs inside the kIpqp arm, on the
-// same engine, with `walk_owns_this_qp` false, and is deliberately left there
-// (ownership doc section 6.2).
-// ---------------------------------------------------------------------------
-
-// The inputs of this major's main QP that are not its own data. All but those kept in `mj` are
-// still as dispatched wherever this is called.
+// Everything that the main QP of this iteration was asked with, apart from its data. What can have
+// changed since is in `mj`; the rest still stands wherever this is called.
 detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
                                                     const MajorState &mj) const {
     detail::SubproblemKey key;
@@ -761,7 +702,7 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
         key.seed_x = st.subproblem.seed.x;
         key.seed_bounds = st.subproblem.seed.bound_state;
         key.seed_rows = st.subproblem.seed.ineq_active;
-        // Once the kernel was asked, its labels as that call found them.
+        // After a call of the kernel engine: its labels as the call found them.
         if (const auto *labels = kernel_engine_ == nullptr ? nullptr
                                  : mj.kernel_asked
                                      ? kernel_engine_->offered_labels(st.subproblem.seed)
@@ -780,12 +721,12 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
     return key;
 }
 
-// The QP this major is about to dispatch, against those left unjudged since the last judged step.
+// Compares the QP that is about to be solved with those since the last judged step.
 bool SqpSolverImpl::repeats_asked_subproblem(SolveState &st, const MajorState &mj, bool compare) {
     if (st.subproblem.asked.size() == 0) {
         return false;
     }
-    // A retry after a failed subproblem asks the same QP from another start on purpose.
+    // A retry after a failed subproblem can ask the same QP again on purpose.
     if (compare && st.subproblem.retry_rungs_used == 0 && st.subproblem.qp_failures_in_a_row == 0) {
         const detail::SubproblemKey key = subproblem_key(st, mj);
         if (st.subproblem.asked.holds(detail::subproblem_checksum(st.subproblem.qp, key), key)) {
@@ -798,11 +739,11 @@ bool SqpSolverImpl::repeats_asked_subproblem(SolveState &st, const MajorState &m
     return false;
 }
 
-// Only under QpMode::kWalk: the other tiers carry centres and escape state between majors that the
+// Only under QpMode::kWalk: the other engines keep a state from one iteration to the next that the
 // key does not hold.
 void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorState &mj) {
-    // A check at the end (ask_at_end) never comes here unjudged: it goes on only with an answer
-    // that is usable and a step that is not zero, and such a step is judged.
+    // The check at an optimal end (ask_at_end) does not come here unjudged: it goes on only with a
+    // usable answer and a step that is not zero.
     if (mj.judged || opts_.qp_mode != QpMode::kWalk) {
         return;
     }
@@ -811,33 +752,18 @@ void SqpSolverImpl::remember_unjudged_subproblem(SolveState &st, const MajorStat
     st.subproblem.asked.remember(checksum, std::move(key));
 }
 
-// x STAYS, AND THE MULTIPLIERS CHANGE. The kernel's step went along negative curvature of the
-// Lagrangian and is not taken. That curvature can come from the multipliers alone: a row that is
-// not active at x, or not as strongly, still has the price of an earlier subproblem. Then the same
-// Hessian asks for the same way down in every smaller region. The kernel had a first-order point
-// before it went down, whose multipliers it tested. They replace those in hand, unless these
-// already pass the first-order test at x; the Hessian is formed again, and the next subproblem
-// starts from that point's labels. They are exact at x if that point is the zero step, and an
-// estimate if it is not.
+// For a step along negative curvature that is not taken. The curvature can come from multipliers
+// that are out of date; the same Hessian would then ask for the same way down in every smaller
+// region. So x stays, and the multipliers become those of the first-order point that the kernel had
+// left for that step. The Hessian is formed with them, and the next subproblem starts from the
+// labels of that point. Multipliers that pass the first-order test at x stay.
 //
-// THEY PROVE NOTHING HERE: the next major measures x with them before it reads any test. Where they
-// pass it, a way down can still be there that comes from the objective or from the prices that x
-// does need. So that major asks before the solve ends, and from there on the multipliers stay: each
-// rejection only halves the region, until a step is accepted, the subproblem has none, or the
-// region can shrink no further.
-//
-// IT ENDS BY THE REGION ALONE. New multipliers make a new subproblem, so neither the list of those
-// asked nor the test for a repeated one ends such a run, and the multipliers need not settle at a
-// fixed x. Hence only together with a region that shrinks: at a rejected step and at a rung after a
-// failed subproblem. Each taking halves it at least, and none goes below trust_region_min: at one x
-// and between two restorations that is at most log2(D / trust_region_min) times, D the radius of
-// the first, and as often again from trust_region_initial once an optimal end is checked there; one
-// more from an infinite radius. A rejection halves the region too. A zero step, or a cold start
-// after a failed subproblem, keeps it, and nothing here bounds their number: an answer allows the
-// next cold start, and a judged step, also a failed subproblem's own that is refused, empties the
-// list of those asked. Then only a limit of the solve is sure to end the run.
+// This proves nothing; the next iteration tests x with them. New multipliers make a new subproblem,
+// so the test for a repeated one does not end such a run: the shrinking region does. A zero step
+// can keep the region, and so can a cold start after a failed subproblem; then only a limit of the
+// solve is sure to end it.
 bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
-    if (!mj.left_end || mj.row.elastic_applied) { // the ladder's step is its own
+    if (!mj.left_end || mj.row.elastic_applied) { // the elastic ladder's step is not the kernel's
         return false;
     }
     st.iterate.way_down_here = true;
@@ -855,7 +781,7 @@ bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     st.iterate.lambda_e = std::move(lambda_e);
     st.iterate.lambda_i = std::move(mj.left_end->lambda_i);
     st.subproblem.seed = std::move(*mj.left_end);
-    st.subproblem.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
+    st.subproblem.seed.x.setZero(); // the region is not centred anew
     st.subproblem.have_seed = true;
     st.subproblem.subproblem_is_stale = true;
     return true;
