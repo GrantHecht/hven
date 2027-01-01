@@ -102,6 +102,10 @@ inline constexpr double kElasticWeightGainRel = 1e-3;
 /// it.
 inline bool elastic_weight_gain_exhausted(bool has_prev_rung, double prev_rung_bound,
                                           double rung_bound) {
+    // Before both tests: with an infinite bound both sides of the comparison are infinite.
+    if (!std::isfinite(rung_bound)) {
+        return false;
+    }
     if (!has_prev_rung) {
         return true;
     }
