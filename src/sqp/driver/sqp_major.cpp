@@ -491,8 +491,9 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
     // A Hessian can be undefined just past a bound, where rounding has put x. So x is moved onto
     // the bound, and the subproblem is built there. This does not help a gradient or a Jacobian:
     // run_major has then ended the iteration before.
-    if (!subproblem_data_finite(st.subproblem.qp) &&
-        outside_box_by_rounding(st.iterate.x, seam.lower(), seam.upper())) {
+    const bool moved = !subproblem_data_finite(st.subproblem.qp) &&
+                       outside_box_by_rounding(st.iterate.x, seam.lower(), seam.upper());
+    if (moved) {
         ++st.record.out.counters.diagnostics.nonfinite_box_projections;
         const Vec xc = st.iterate.x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
         ++st.record.out.counters.diagnostics.evals_values;
@@ -559,9 +560,8 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
                     subproblem_box_legal(st.subproblem.qp)
                 ? std::string(lift_threw ? "quasi-Newton model refused"
                                          : "non-finite quasi-Newton model entry") +
-                      (at_start_point(st) ? std::string(" at the start point")
-                                          : fmt::format(" at major {}", iter))
-                : describe_nonfinite_point(st, iter);
+                      point_name(st, iter, moved)
+                : describe_nonfinite_point(st, iter, moved);
         if (roll_back_nonfinite_step(st, mj, iter, &cause, !lift_threw)) {
             return MajorOutcome::kContinue;
         }

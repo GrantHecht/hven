@@ -3966,6 +3966,50 @@ class InfiniteCurvatureModel : public NlpModel {
 };
 } // namespace
 
+namespace {
+// min 0.5 (x0 - 3)^2  s.t.  0 <= x0 <= 10, with a Hessian that is NaN for x0 <= 0.
+class NoHessianOnTheBound : public InfiniteCurvatureModel {
+  public:
+    explicit NoHessianOnTheBound(double x0) : x0_(x0) {}
+    Index n() const override { return 1; }
+    double eval_f(const Vec &x) const override { return 0.5 * (x(0) - 3.0) * (x(0) - 3.0); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0) - 3.0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = x(0) <= 0.0 ? std::numeric_limits<double>::quiet_NaN() : s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, x0_); }
+
+  private:
+    double x0_;
+    Vec lo_ = Vec::Zero(1);
+    Vec up_ = Vec::Constant(1, 10.0);
+};
+} // namespace
+
+TEST(SqpSolverQpFailure, TheMessageSaysThatTheStartWasMovedOntoItsBounds) {
+    for (const double x0 : {-1e-17, 0.0}) {
+        SCOPED_TRACE(x0);
+        const NoHessianOnTheBound model(x0);
+        SqpOptions opts;
+        opts.project_start_point = false;
+        SqpSolver driver(opts);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
+        EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart) << sol.message;
+        EXPECT_EQ(sol.x(0), 0.0);
+        EXPECT_EQ(sol.message,
+                  std::string("numerical error: non-finite Lagrangian Hessian entry at the start "
+                              "point") +
+                      (x0 < 0.0 ? ", moved onto its bounds" : ""));
+    }
+}
+
 TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     InfiniteCurvatureModel model;
     SqpOptions opts;

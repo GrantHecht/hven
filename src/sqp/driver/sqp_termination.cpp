@@ -1108,9 +1108,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::record_final_attempt(SolveState &st, 
     return outcome;
 }
 
-std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index iter) const {
-    const std::string where =
-        at_start_point(st) ? std::string(" at the start point") : fmt::format(" at major {}", iter);
+std::string SqpSolverImpl::point_name(const SolveState &st, Index iter, bool moved) const {
+    if (!at_start_point(st)) {
+        return fmt::format(" at major {}", iter);
+    }
+    return moved ? " at the start point, moved onto its bounds" : " at the start point";
+}
+
+std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index iter,
+                                                    bool moved) const {
+    const std::string where = point_name(st, iter, moved);
     if (!st.iterate.derivative_failure.empty()) {
         return st.iterate.derivative_failure + where;
     }

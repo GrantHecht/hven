@@ -25,6 +25,8 @@
   trial evaluation it came out of, one that ended the solve could leave out the evaluations spent on
   the column factors, and a failed evaluation at a start moved onto its bounds was counted as one
   with derivatives.
+- SQP with `project_start_point = false`: where a start outside a bound by rounding was moved onto
+  it, the message about a non-finite value now says so.
 - SQP with column scaling: `acceptable` now reads the misses of the variable bounds in your units.
   A point inside the acceptable tolerances in your units could end `numerical_error` or `stalled`
   because a column factor below 1 made its miss look larger.
