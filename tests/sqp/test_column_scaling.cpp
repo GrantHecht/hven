@@ -681,8 +681,8 @@ detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, dou
     const Vec xv = Vec::Constant(1, x), lov = Vec::Constant(1, lo), upv = Vec::Constant(1, up);
     const detail::SqpKkt kkt =
         detail::evaluate_kkt_over(1, 0, 1, lov, upv, ev, xv, Vec(0), lam_i, 1e-9);
-    return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, xv, lov, upv, 1e-9, Vec(), obj,
-                                             Vec::Constant(1, d), tol);
+    return detail::caller_stationarity_guard({xv, Vec(0), lam_i, ev, kkt}, lov, upv, 1e-9, Vec(),
+                                             obj, Vec::Constant(1, d), tol);
 }
 
 TEST(CallerStationarityGuard, AZeroResidualPasses) {
@@ -763,8 +763,8 @@ detail::CallerStationarityVerdict guard_general(const Vec &g,
     ev.Ji = SpMatRM(0, n);
     const detail::SqpKkt kkt =
         detail::evaluate_kkt_over(n, me, 0, lo, up, ev, x, lam_e, Vec(0), 1e-9);
-    return detail::caller_stationarity_guard(kkt, ev, lam_e, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
-                                             tol);
+    return detail::caller_stationarity_guard({x, lam_e, Vec(0), ev, kkt}, lo, up, 1e-9, Vec(), obj,
+                                             d, tol);
 }
 
 // B2 (stat-guard review): THE RETIRED NORMWISE ARM accepted a component against the largest
@@ -802,8 +802,8 @@ TEST(CallerStationarityGuard, AFarPriceDoesNotMoveAComponentsThreshold) {
         const Vec lo1 = Vec::Constant(1, -1e20), up1 = Vec::Constant(1, 1e20);
         const detail::SqpKkt kkt =
             detail::evaluate_kkt_over(1, 1, 0, lo1, up1, ev, x1, lam, Vec(0), 1e-9);
-        const auto v0 = detail::caller_stationarity_guard(kkt, ev, lam, Vec(0), x1, lo1, up1, 1e-9,
-                                                          Vec(), 1.0, Vec::Ones(1), 1e-6);
+        const auto v0 = detail::caller_stationarity_guard({x1, lam, Vec(0), ev, kkt}, lo1, up1,
+                                                          1e-9, Vec(), 1.0, Vec::Ones(1), 1e-6);
         EXPECT_FALSE(v0.accepted) << "a stored zero adds nothing";
         EXPECT_DOUBLE_EQ(1.0, v0.measure);
     }
@@ -866,8 +866,8 @@ struct PolishFixture {
     detail::CallerStationarityVerdict guard(const Vec &le, double obj, const Vec &d) const {
         const detail::SqpKkt k =
             detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
-        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
-                                                 1e-6);
+        return detail::caller_stationarity_guard({x, le, Vec(0), ev, k}, lo, up, 1e-9, Vec(), obj,
+                                                 d, 1e-6);
     }
 };
 
@@ -877,7 +877,7 @@ TEST(StationarityPolish, AnInaccuratePriceIsReEstimatedAtTheSameX) {
             const PolishFixture f(obj, d);
             ASSERT_FALSE(f.guard(f.lam, obj, d).accepted) << "the premise: the guard refuses";
             const auto polished = detail::polish_stationarity_multipliers(
-                f.kkt, f.ev, f.lam, Vec(0), f.x, f.lo, f.up, 1e-9, Vec(), obj, d, 1,
+                {f.x, f.lam, Vec(0), f.ev, f.kkt}, f.lo, f.up, 1e-9, Vec(), obj, d, 1,
                 hven::linear::DensePolicy::kNever);
             ASSERT_TRUE(polished.has_value()) << obj;
             const auto v = f.guard(polished->first, obj, d);
@@ -909,13 +909,14 @@ TEST(StationarityPolish, TheWeightsShareAMisfitInTheCallersUnits) {
     const auto guard = [&](const Vec &le) {
         const detail::SqpKkt k =
             detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
-        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
-                                                 1e-6);
+        return detail::caller_stationarity_guard({x, le, Vec(0), ev, k}, lo, up, 1e-9, Vec(), obj,
+                                                 d, 1e-6);
     };
     ASSERT_FALSE(guard(lam).accepted) << "the premise: column 1 is off by 1.5e-6";
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
-    const auto p = detail::polish_stationarity_multipliers(
-        kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), obj, d, 1, hven::linear::DensePolicy::kNever);
+    const auto p =
+        detail::polish_stationarity_multipliers({x, lam, Vec(0), ev, kkt}, lo, up, 1e-9, Vec(), obj,
+                                                d, 1, hven::linear::DensePolicy::kNever);
     ASSERT_TRUE(p.has_value());
     const auto v = guard(p->first);
     EXPECT_TRUE(v.accepted) << v.measure;
@@ -937,12 +938,13 @@ TEST(StationarityPolish, TheWeightsDoNotReadTheSizeOfTheTerms) {
     const Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
     const Vec d = Vec::Ones(2), lam = Vec::Constant(1, obj * (1.0 + eta));
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
-    const auto p = detail::polish_stationarity_multipliers(
-        kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), obj, d, 1, hven::linear::DensePolicy::kNever);
+    const auto p =
+        detail::polish_stationarity_multipliers({x, lam, Vec(0), ev, kkt}, lo, up, 1e-9, Vec(), obj,
+                                                d, 1, hven::linear::DensePolicy::kNever);
     ASSERT_TRUE(p.has_value());
     const detail::SqpKkt k =
         detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
-    const auto v = detail::caller_stationarity_guard(k, ev, p->first, Vec(0), x, lo, up, 1e-9,
+    const auto v = detail::caller_stationarity_guard({x, p->first, Vec(0), ev, k}, lo, up, 1e-9,
                                                      Vec(), obj, d, 1e-6);
     EXPECT_TRUE(v.accepted) << v.measure;
 }
@@ -961,13 +963,13 @@ TEST(StationarityPolish, ABoundActiveColumnIsNotFitted) {
     const Vec lam = Vec::Constant(1, 1.001);
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
     const auto p =
-        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+        detail::polish_stationarity_multipliers({x, lam, Vec(0), ev, kkt}, lo, up, 1e-9, Vec(), 1.0,
                                                 Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(1.0, p->first(0), 1e-12);
     const detail::SqpKkt k =
         detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
-    EXPECT_TRUE(detail::caller_stationarity_guard(k, ev, p->first, Vec(0), x, lo, up, 1e-9, Vec(),
+    EXPECT_TRUE(detail::caller_stationarity_guard({x, p->first, Vec(0), ev, k}, lo, up, 1e-9, Vec(),
                                                   1.0, Vec::Ones(2), 1e-6)
                     .accepted);
 }
@@ -990,7 +992,7 @@ TEST(StationarityPolish, RefinementReachesTheUnregularizedLeastSquares) {
     const Vec lam = Vec::Zero(2);
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 2, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
     const auto p =
-        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+        detail::polish_stationarity_multipliers({x, lam, Vec(0), ev, kkt}, lo, up, 1e-9, Vec(), 1.0,
                                                 Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
     ASSERT_TRUE(p.has_value());
     const detail::SqpKkt k =
@@ -1009,7 +1011,7 @@ TEST(StationarityPolish, NothingIsProposedWithoutARowToMove) {
     const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
     const detail::SqpKkt kkt =
         detail::evaluate_kkt_over(1, 0, 0, lo, up, ev, x, Vec(0), Vec(0), 1e-9);
-    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), Vec(0), x, lo, up, 1e-9,
+    EXPECT_FALSE(detail::polish_stationarity_multipliers({x, Vec(0), Vec(0), ev, kkt}, lo, up, 1e-9,
                                                          Vec(), 1.0, Vec::Ones(1), 1,
                                                          hven::linear::DensePolicy::kNever)
                      .has_value());
@@ -1026,7 +1028,7 @@ TEST(StationarityPolish, ASignInfeasibleInequalityPriceIsNoCandidate) {
     const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
     const Vec li = Vec::Constant(1, 0.5);
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev, x, Vec(0), li, 1e-9);
-    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), li, x, lo, up, 1e-9,
+    EXPECT_FALSE(detail::polish_stationarity_multipliers({x, Vec(0), li, ev, kkt}, lo, up, 1e-9,
                                                          Vec(), 1.0, Vec::Ones(1), 1,
                                                          hven::linear::DensePolicy::kNever)
                      .has_value());
@@ -1035,7 +1037,7 @@ TEST(StationarityPolish, ASignInfeasibleInequalityPriceIsNoCandidate) {
     ev2.grad = Vec::Constant(1, -1.0);
     const detail::SqpKkt k2 = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev2, x, Vec(0), li, 1e-9);
     const auto p =
-        detail::polish_stationarity_multipliers(k2, ev2, Vec(0), li, x, lo, up, 1e-9, Vec(), 1.0,
+        detail::polish_stationarity_multipliers({x, Vec(0), li, ev2, k2}, lo, up, 1e-9, Vec(), 1.0,
                                                 Vec::Ones(1), 1, hven::linear::DensePolicy::kNever);
     ASSERT_TRUE(p.has_value());
     EXPECT_NEAR(1.0, p->second(0), 1e-12);
@@ -1045,7 +1047,7 @@ TEST(StationarityPolish, AnInvalidInputProposesNothing) {
     const PolishFixture f(1.0, Vec::Ones(2));
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const auto run = [&](const Vec &lam, double obj, const Vec &d) {
-        return detail::polish_stationarity_multipliers(f.kkt, f.ev, lam, Vec(0), f.x, f.lo, f.up,
+        return detail::polish_stationarity_multipliers({f.x, lam, Vec(0), f.ev, f.kkt}, f.lo, f.up,
                                                        1e-9, Vec(), obj, d, 1,
                                                        hven::linear::DensePolicy::kNever)
             .has_value();
@@ -1125,7 +1127,7 @@ TEST(CallerStationarityGuard, AnInvalidInputFailsClosed) {
     ASSERT_TRUE(kkt.finite);
     const auto run = [&](double tol, double bound_tol, const Vec &per_var, const Vec &d,
                          const Vec &lam_i, const Vec &lo_, const Vec &up_, const Vec &x_) {
-        return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, x_, lo_, up_, bound_tol,
+        return detail::caller_stationarity_guard({x_, Vec(0), lam_i, ev, kkt}, lo_, up_, bound_tol,
                                                  per_var, 1.0, d, tol)
             .accepted;
     };
@@ -1167,7 +1169,7 @@ TEST(CallerStationarityGuard, AnAllowanceThatOverflowsIsRefused) {
         detail::evaluate_kkt_over(1, 0, 0, lo, up, ev, x, Vec(0), Vec(0), 1e-9);
     ASSERT_TRUE(kkt.finite);
     const auto run = [&](double obj, double d, double bound_tol) {
-        return detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), x, lo, up, bound_tol,
+        return detail::caller_stationarity_guard({x, Vec(0), Vec(0), ev, kkt}, lo, up, bound_tol,
                                                  Vec(), obj, Vec::Constant(1, d), 1e-6)
             .accepted;
     };
@@ -1191,12 +1193,12 @@ TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
     const Vec z1 = Vec::Zero(1);
     const detail::SqpKkt kkt = detail::evaluate_kkt_over(
         1, 0, 0, Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), ev, z1, Vec(0), Vec(0), 1e-9);
-    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+    EXPECT_FALSE(detail::caller_stationarity_guard({z1, Vec(0), Vec(0), ev, kkt},
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
                                                    1e-9, Vec(), 1.0, Vec::Ones(2), 1e-6)
                      .accepted)
         << "d of the wrong size";
-    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+    EXPECT_FALSE(detail::caller_stationarity_guard({z1, Vec(0), Vec(0), ev, kkt},
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
                                                    1e-9, Vec(), 0.0, Vec::Ones(1), 1e-6)
                      .accepted)

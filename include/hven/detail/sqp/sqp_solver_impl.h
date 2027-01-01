@@ -414,6 +414,15 @@ struct CallerOptimalVerdict {
     }
 };
 
+/// @brief A point at which an end is tested: the point and its prices, the evaluation there and the
+/// measurement taken from them, all in engine units. Nothing is owned.
+struct MeasuredPoint {
+    const Vec &x;                   ///< the iterate
+    const Vec &lambda_e, &lambda_i; ///< equality and inequality prices
+    const NlpEval &ev;              ///< the evaluation at x
+    const SqpKkt &kkt;              ///< the measurement of x at these prices
+};
+
 /// @brief THE CALLER-UNIT STATIONARITY GUARD of a scaled solve (unit column factors when no
 ///        column is scaled): the test an unscaled solve applies, on every component, in the
 ///        caller's units.
@@ -426,11 +435,7 @@ struct CallerOptimalVerdict {
 /// is a small relative change of the data, but x can still be far from every solution: with
 /// min 1e8 x - (1e8 - 0.5) y, 1e8 (x - y) + z = 0 and |z| <= 1 the slope along x = y is 0.5 at
 /// every x, and 2.5e-9 of its terms.
-/// @param kkt        The measurement of @p x (engine units).
-/// @param ev         The evaluation it was taken from.
-/// @param lambda_e   Equality prices it was taken at (engine units).
-/// @param lambda_i   Inequality prices it was taken at (engine units).
-/// @param x          The iterate (engine units).
+/// @param point      The point tested (MeasuredPoint).
 /// @param lo         Lower bounds (engine units).
 /// @param up         Upper bounds (engine units).
 /// @param bound_tol  Scalar activity tolerance in CALLER units, used where @p per_var_tol is
@@ -444,11 +449,10 @@ struct CallerOptimalVerdict {
 ///         and finite -- x, the prices of both blocks, grad L, d (> 0), obj (> 0), both
 ///         tolerances (> 0), @p per_var_tol empty or of length n and positive -- and the box
 ///         NaN-free.
-CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
-                                                    const Vec &lambda_e, const Vec &lambda_i,
-                                                    const Vec &x, const Vec &lo, const Vec &up,
-                                                    double bound_tol, const Vec &per_var_tol,
-                                                    double obj, const Vec &d, double tol);
+CallerStationarityVerdict caller_stationarity_guard(const MeasuredPoint &point, const Vec &lo,
+                                                    const Vec &up, double bound_tol,
+                                                    const Vec &per_var_tol, double obj,
+                                                    const Vec &d, double tol);
 
 /// @brief The quasi-definite regularization of the multiplier polish's least-squares system
 ///        (its columns are normalized to unit 2-norm): delta^2 = 1e-8, the sparse backend's own
@@ -495,8 +499,7 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// @param sign_screen When false, a candidate with a negative inequality price is returned
 ///        rather than refused (hessian_free_multipliers drops those rows and solves again).
 std::optional<std::pair<Vec, Vec>>
-polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
+polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const Vec &up,
                                 double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
                                 int threads, hven::linear::DensePolicy dense,
                                 Index *factorizations = nullptr, bool sign_screen = true);

@@ -57,8 +57,9 @@ struct Fixture {
     }
     std::optional<std::pair<Vec, Vec>> polish(hven::linear::DensePolicy dense,
                                               Index *factorizations = nullptr) const {
-        return detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(),
-                                                       1.0, Vec::Ones(2), 1, dense, factorizations);
+        return detail::polish_stationarity_multipliers({x, lam, Vec(0), ev, kkt}, lo, up, 1e-9,
+                                                       Vec(), 1.0, Vec::Ones(2), 1, dense,
+                                                       factorizations);
     }
 };
 

@@ -599,8 +599,9 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
                     mj.guard_stall_complementarity = !verdict.complementarity_accepted;
                     st.record.caller_guard_acceptable =
                         detail::caller_stationarity_guard(
-                            mj.kkt, st.iterate.ev, st.iterate.lambda_e, st.iterate.lambda_i,
-                            st.iterate.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                            {st.iterate.x, st.iterate.lambda_e, st.iterate.lambda_i, st.iterate.ev,
+                             mj.kkt},
+                            seam.lower(), seam.upper(), opts_.common.feasibility_tol,
                             phase_.bound_tol, objf, d,
                             detail::effective_acceptable_tolerances(opts_)
                                 .acceptable_stationarity_tol)
@@ -1122,7 +1123,7 @@ bool SqpSolverImpl::acceptable_in_caller_units(AssemblyEvalSeam &seam, SqpResult
     // (the row factors cancel; no column factor enters a row's value), and so is a bound's price
     // times its distance, over the engine's active set (`k`) and the caller's (the guard).
     const detail::CallerStationarityVerdict guard = detail::caller_stationarity_guard(
-        k, ev, lambda_e, lambda_i, x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+        {x, lambda_e, lambda_i, ev, k}, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
         phase_.bound_tol, objf, d, t.acceptable_stationarity_tol);
     return guard.accepted && std::max(k.complementarity, guard.bound_product) / objf <=
                                  t.acceptable_complementarity_tol;
@@ -1409,7 +1410,7 @@ std::optional<std::pair<Vec, Vec>> SqpSolverImpl::estimate_prices(SolveState &st
     const Vec &d = column_factors_or_ones(column_units_, st.n, ones);
     Index factorizations = 0;
     std::optional<std::pair<Vec, Vec>> prices = detail::polish_stationarity_multipliers(
-        kkt, st.iterate.ev, st.iterate.lambda_e, st.iterate.lambda_i, st.iterate.x, seam.lower(),
+        {st.iterate.x, st.iterate.lambda_e, st.iterate.lambda_i, st.iterate.ev, kkt}, seam.lower(),
         seam.upper(), opts_.common.feasibility_tol, phase_.bound_tol, objf, d, opts_.common.threads,
         opts_.linear.dense_policy, &factorizations);
     st.record.out.counters.factorizations += factorizations;
@@ -1497,7 +1498,7 @@ SqpSolverImpl::caller_optimal_verdict(const SolveState &st, const AssemblyEvalSe
     Vec ones;
     const Vec &d = column_factors_or_ones(column_units_, x.size(), ones);
     detail::CallerOptimalVerdict v;
-    v.stationarity = detail::caller_stationarity_guard(k, ev, lambda_e, lambda_i, x, seam.lower(),
+    v.stationarity = detail::caller_stationarity_guard({x, lambda_e, lambda_i, ev, k}, seam.lower(),
                                                        seam.upper(), opts_.common.feasibility_tol,
                                                        phase_.bound_tol, objf, d, tol.stationarity);
     // The bounds' products over the engine's active set (in `k`) and over the caller's (the

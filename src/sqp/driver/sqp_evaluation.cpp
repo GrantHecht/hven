@@ -711,11 +711,15 @@ double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, co
     return out;
 }
 
-CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
-                                                    const Vec &lambda_e, const Vec &lambda_i,
-                                                    const Vec &x, const Vec &lo, const Vec &up,
-                                                    double bound_tol, const Vec &per_var_tol,
-                                                    double obj, const Vec &d, double tol) {
+CallerStationarityVerdict caller_stationarity_guard(const MeasuredPoint &point, const Vec &lo,
+                                                    const Vec &up, double bound_tol,
+                                                    const Vec &per_var_tol, double obj,
+                                                    const Vec &d, double tol) {
+    const SqpKkt &kkt = point.kkt;
+    const NlpEval &ev = point.ev;
+    const Vec &lambda_e = point.lambda_e;
+    const Vec &lambda_i = point.lambda_i;
+    const Vec &x = point.x;
     CallerStationarityVerdict out;
     const Index n = x.size();
     // THE INPUT CONTRACT: every block correctly sized and finite where it must be, or the
@@ -790,11 +794,15 @@ bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
 }
 
 std::optional<std::pair<Vec, Vec>>
-polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
+polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const Vec &up,
                                 double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
                                 int threads, hven::linear::DensePolicy dense, Index *factorizations,
                                 bool sign_screen) {
+    const SqpKkt &kkt = point.kkt;
+    const NlpEval &ev = point.ev;
+    const Vec &lambda_e = point.lambda_e;
+    const Vec &lambda_i = point.lambda_i;
+    const Vec &x = point.x;
     const Index n = x.size();
     const Index me = lambda_e.size();
     const Index mi = lambda_i.size();
@@ -988,10 +996,9 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
             return std::make_pair(Vec(Vec::Zero(me)), Vec(Vec::Zero(mi)));
         }
         const SqpKkt k = measure(seed_e, seed_i);
-        auto cand =
-            polish_stationarity_multipliers(k, ev, seed_e, seed_i, x, lo, up, bound_tol,
-                                            per_var_tol, obj, d, threads, dense, factorizations,
-                                            /*sign_screen=*/false);
+        auto cand = polish_stationarity_multipliers({x, seed_e, seed_i, ev, k}, lo, up, bound_tol,
+                                                    per_var_tol, obj, d, threads, dense,
+                                                    factorizations, /*sign_screen=*/false);
         if (!cand) {
             return std::nullopt;
         }

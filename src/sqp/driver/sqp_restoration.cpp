@@ -531,7 +531,7 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
     const auto slope_passes = [&](const SqpKkt &k, const Vec &lower, const Vec &upper) {
         return column_factors == nullptr
                    ? stationarity_within(k, optimality_tol)
-                   : caller_stationarity_guard(k, rows, lambda_e, lambda_i, x, lower, upper,
+                   : caller_stationarity_guard({x, lambda_e, lambda_i, rows, k}, lower, upper,
                                                feasibility_tol, Vec(), 1.0, *column_factors,
                                                optimality_tol)
                          .accepted;
@@ -544,7 +544,7 @@ InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec 
     double bound_product = slope.bound_complementarity;
     if (column_factors != nullptr) {
         bound_product =
-            std::max(bound_product, caller_stationarity_guard(slope, rows, lambda_e, lambda_i, x,
+            std::max(bound_product, caller_stationarity_guard({x, lambda_e, lambda_i, rows, slope},
                                                               lo, up, feasibility_tol, Vec(), 1.0,
                                                               *column_factors, optimality_tol)
                                         .bound_product);
