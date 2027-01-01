@@ -31,6 +31,7 @@
 #include <hven/core/stop.h>
 #include <hven/detail/model/nlp_model.h>
 #include <hven/detail/model/nlp_problem_model.h>
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -2622,7 +2623,8 @@ TEST(SqpEvaluationErrors, AForeignExceptionFromTheSecondOrderCheckKeepsTheWorkSp
     const auto &c = t.last.counters;
     EXPECT_EQ(t.last.status, SolveStatus::kInterrupted);
     EXPECT_EQ(t.last.stop_reason, StopReason::kException);
-    EXPECT_EQ(c.diagnostics.evals_values, probes) << "the call that threw is one of them";
+    // The call that threw is one of them, and so is the Jacobian read for the column factors.
+    EXPECT_EQ(c.diagnostics.evals_values, probes + 1);
     EXPECT_GT(c.diagnostics.restoration_second_order_factorizations, 0);
     EXPECT_GE(c.factorizations, c.diagnostics.restoration_second_order_factorizations);
     EXPECT_EQ(c.diagnostics.restoration_second_order_checks, 0) << "it had no outcome";
@@ -2800,6 +2802,14 @@ TEST(SqpEvaluationErrors, AFailureAtAPointMovedOntoItsBoundsEndsTheSolveThere) {
                 const Outcome t = run(nlp, o);
                 ASSERT_FALSE(t.threw_evaluation);
                 EXPECT_EQ(nlp->failed(), 1) << "not asked again";
+                // The start (twice with row factors), and the moved point as far as it was asked
+                // for: its derivatives only where its values were read. The column rule adds its
+                // two Jacobians.
+                const bool values_failed = kind == Kind::kF || kind == Kind::kG;
+                EXPECT_EQ(t.r.counters.evals_full,
+                          (scaling.rows ? 2 : 1) + (values_failed ? 0 : 1));
+                EXPECT_EQ(t.r.counters.diagnostics.evals_values,
+                          (values_failed ? 1 : 0) + (scaling.columns ? 2 : 0));
                 EXPECT_EQ(t.r.status, SolveStatus::kNumericalError) << t.r.message;
                 EXPECT_EQ(t.r.stop_reason, StopReason::kNonFiniteStart) << t.r.message;
                 EXPECT_EQ(t.r.counters.qp_minor_iters, 0);
@@ -3110,3 +3120,257 @@ TEST(SqpEvaluationErrors, ARejectedTrialWhoseDerivativesAreReadTwiceIsCountedOnc
 }
 
 } // namespace
+
+// evals_full + evals_values against the model's own count of the points it was asked at.
+namespace counted {
+
+// min Rosenbrock  s.t.  x0^2 + x1^2 = 2. With `maratos` instead
+// min 2 (x0^2 + x1^2 - 1) - x0  s.t.  x0^2 + x1^2 = 1, whose steps need corrections.
+struct Circle : hven::detail::NlpModel {
+    mutable Index points = 0; // constraint values asked for
+    mutable Index grads = 0;  // gradients asked for
+    mutable Index jacs = 0;   // Jacobians asked for
+    Index throw_at_point = -1;
+    Index throw_at_jac = -1;
+    bool maratos = false;
+    hven::Vec lo = hven::Vec::Constant(2, -10.0), up = hven::Vec::Constant(2, 10.0);
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const hven::Vec &x) const override {
+        if (maratos) {
+            return 2.0 * (x.squaredNorm() - 1.0) - x(0);
+        }
+        const double a = x(1) - x(0) * x(0);
+        return 100.0 * a * a + (1.0 - x(0)) * (1.0 - x(0));
+    }
+    hven::Vec eval_grad(const hven::Vec &x) const override {
+        ++grads;
+        if (maratos) {
+            return hven::Vec{{4.0 * x(0) - 1.0, 4.0 * x(1)}};
+        }
+        const double a = x(1) - x(0) * x(0);
+        return hven::Vec{{-400.0 * a * x(0) - 2.0 * (1.0 - x(0)), 200.0 * a}};
+    }
+    hven::Vec eval_ce(const hven::Vec &x) const override {
+        if (points++ == throw_at_point) {
+            throw std::runtime_error("model");
+        }
+        return hven::Vec::Constant(1, x.squaredNorm() - (maratos ? 1.0 : 2.0));
+    }
+    hven::Vec eval_ci(const hven::Vec &) const override { return hven::Vec(0); }
+    hven::SpMatRM eval_hess(const hven::Vec &x, double s, const hven::Vec &le,
+                            const hven::Vec &) const override {
+        hven::SpMatRM h(2, 2);
+        if (maratos) {
+            h.insert(0, 0) = 4.0 * s + 2.0 * le(0);
+            h.insert(1, 1) = 4.0 * s + 2.0 * le(0);
+            h.makeCompressed();
+            return h;
+        }
+        h.insert(0, 0) = s * (1200.0 * x(0) * x(0) - 400.0 * x(1) + 2.0) + 2.0 * le(0);
+        h.insert(0, 1) = s * -400.0 * x(0);
+        h.insert(1, 1) = s * 200.0 + 2.0 * le(0);
+        h.makeCompressed();
+        return h;
+    }
+    hven::SpMatRM eval_jac_e(const hven::Vec &x) const override {
+        if (jacs++ == throw_at_jac) {
+            throw std::runtime_error("model");
+        }
+        hven::SpMatRM j(1, 2);
+        j.insert(0, 0) = 2.0 * x(0);
+        j.insert(0, 1) = 2.0 * x(1);
+        j.makeCompressed();
+        return j;
+    }
+    hven::SpMatRM eval_jac_i(const hven::Vec &) const override { return hven::SpMatRM(0, 2); }
+    const hven::Vec &lower() const override { return lo; }
+    const hven::Vec &upper() const override { return up; }
+    hven::Vec start_point() const override {
+        return maratos ? hven::Vec{{std::cos(0.1), std::sin(0.1)}} : hven::Vec{{0.1, 0.0}};
+    }
+};
+
+// x0 = 1 and x0 = 1.001: the start is the stationary point of the problem with one row left out.
+struct TwoRows : Circle {
+    Index me() const override { return 2; }
+    double eval_f(const hven::Vec &x) const override { return x.squaredNorm() - 2.001 * x(0); }
+    hven::Vec eval_grad(const hven::Vec &x) const override {
+        return hven::Vec{{2.0 * x(0) - 2.001, 2.0 * x(1)}};
+    }
+    hven::Vec eval_ce(const hven::Vec &x) const override {
+        ++points;
+        return hven::Vec{{x(0) - 1.0, x(0) - 1.001}};
+    }
+    hven::SpMatRM eval_hess(const hven::Vec &, double s, const hven::Vec &,
+                            const hven::Vec &) const override {
+        hven::SpMatRM h(2, 2);
+        h.insert(0, 0) = 2.0 * s;
+        h.insert(1, 1) = 2.0 * s;
+        h.makeCompressed();
+        return h;
+    }
+    hven::SpMatRM eval_jac_e(const hven::Vec &) const override {
+        hven::SpMatRM j(2, 2);
+        j.insert(0, 0) = 1.0;
+        j.insert(1, 0) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    hven::Vec start_point() const override { return hven::Vec{{1.0005, 0.0}}; }
+};
+
+struct ThrowingSink : hven::TraceSink {
+    Index at = 0;
+    Index seen = 0;
+    void on_iter(const hven::IterTraceEvent &) override {
+        if (seen++ == at) {
+            throw std::runtime_error("sink");
+        }
+    }
+};
+
+Index counted_points(const hven::SqpCounters &c) {
+    return c.evals_full + c.diagnostics.evals_values;
+}
+
+// A query with a gradient is a full one, every other is one of values, and so is each Jacobian of
+// the column rule. The solver also reads the Jacobian once for its pattern, on the scaled model
+// too.
+void expect_counted(const hven::SqpCounters &c, const Circle &model, Index beside_values = 0) {
+    EXPECT_EQ(c.evals_full, model.grads);
+    EXPECT_EQ(c.diagnostics.evals_values, model.points - model.grads + beside_values);
+}
+
+} // namespace counted
+
+TEST(SqpEvaluationCounts, AStopAtTheRowOfAnAcceptedStepCountsItsTrial) {
+    using hven::CallbackAction;
+    using hven::StepVerdict;
+    enum class End { kStop, kCallbackThrows, kSinkThrows };
+    for (const auto columns : {hven::SqpColumnScaling::kOff, hven::SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        SqpOptions opts;
+        opts.column_scaling = columns;
+        opts.common.max_iterations = 100;
+        opts.row_scaling = false; // it reads Jacobians alone and counts them as full
+        for (const End end : {End::kStop, End::kCallbackThrows, End::kSinkThrows}) {
+            SCOPED_TRACE(static_cast<int>(end));
+            int ends = 0;
+            int at_accepted_steps = 0;
+            for (Index row = 0; row < 40; ++row) {
+                SCOPED_TRACE(row);
+                const counted::Circle model;
+                counted::ThrowingSink sink;
+                sink.at = row;
+                bool fired = false;
+                SqpSolver s(opts);
+                if (end == End::kSinkThrows) {
+                    s.attach_trace(&sink);
+                } else {
+                    s.set_iteration_callback([&](const hven::IterationEvent &e) {
+                        if (e.iteration < row) {
+                            return CallbackAction::kContinue;
+                        }
+                        const auto verdict = e.sqp ? e.sqp->verdict : std::nullopt;
+                        at_accepted_steps += !fired && verdict &&
+                                             (*verdict == StepVerdict::kAcceptObjectiveStep ||
+                                              *verdict == StepVerdict::kAcceptFeasibilityStep);
+                        fired = true;
+                        if (end == End::kCallbackThrows) {
+                            throw std::runtime_error("callback");
+                        }
+                        return CallbackAction::kStop;
+                    });
+                }
+                hven::SqpCounters c;
+                bool threw = false;
+                try {
+                    const auto r = s.solve(hven::detail::problem_ref(model), model.start_point());
+                    c = r.counters;
+                    // On the row of a converged point the verdict outranks the stop.
+                    if (fired && r.status != SolveStatus::kOptimal) {
+                        EXPECT_EQ(r.status, SolveStatus::kInterrupted) << r.message;
+                    }
+                } catch (const std::runtime_error &) {
+                    threw = true;
+                    c = s.last_result().counters;
+                }
+                if (end == End::kSinkThrows) {
+                    fired = sink.seen > sink.at;
+                }
+                EXPECT_EQ(threw, fired && end != End::kStop);
+                ends += fired;
+                const bool scaled = columns != hven::SqpColumnScaling::kOff;
+                ASSERT_EQ(model.jacs - model.grads, scaled ? 4 : 1)
+                    << "premise: two patterns and two Jacobians of the column rule, or one pattern";
+                counted::expect_counted(c, model, scaled ? 2 : 0);
+            }
+            EXPECT_GT(ends, 0) << "premise";
+            if (end != End::kSinkThrows) {
+                EXPECT_GT(at_accepted_steps, 0) << "premise";
+            }
+        }
+    }
+}
+
+// The model throws out of one query after the first: of its values, or of its derivatives at a
+// point whose values were taken. The query was asked, so it is counted.
+TEST(SqpEvaluationCounts, AnExceptionOutOfTheModelAtATrialCountsTheQuery) {
+    SqpOptions plain;
+    plain.column_scaling = hven::SqpColumnScaling::kOff;
+    plain.row_scaling = false;
+    plain.common.max_iterations = 100;
+    SqpOptions pairs = plain; // derivatives are read at rejected trials too
+    pairs.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
+    pairs.advanced.lbfgs_update_on_reject = true;
+    Index corrections = 0;
+    Index rejections = 0;
+    for (const auto &[opts, maratos] :
+         {std::pair{plain, false}, std::pair{pairs, false}, std::pair{plain, true}}) {
+        SCOPED_TRACE(static_cast<int>(opts.hessian_mode) + 10 * maratos);
+        for (const bool derivatives : {false, true}) {
+            SCOPED_TRACE(derivatives);
+            int ends = 0;
+            // After the start's own: its values, and the Jacobians of the pattern and of the start.
+            for (Index k = derivatives ? 2 : 1; k < 200; ++k) {
+                SCOPED_TRACE(k);
+                counted::Circle model;
+                model.maratos = maratos;
+                (derivatives ? model.throw_at_jac : model.throw_at_point) = k;
+                SqpSolver s(opts);
+                try {
+                    const auto r = s.solve(hven::detail::problem_ref(model), model.start_point());
+                    corrections += r.counters.soc_steps;
+                    rejections += r.counters.rejected_steps;
+                    break;
+                } catch (const std::runtime_error &) {
+                    ++ends;
+                    const hven::SqpCounters c = s.last_result().counters;
+                    // Derivatives read at a rejected trial ask for no values of their own.
+                    const Index pairs = opts.advanced.lbfgs_update_on_reject ? c.rejected_steps : 0;
+                    counted::expect_counted(c, model, pairs);
+                }
+            }
+            EXPECT_GT(ends, 0) << "premise";
+        }
+    }
+    EXPECT_GT(corrections, 0) << "premise";
+    EXPECT_GT(rejections, 0) << "premise";
+}
+
+TEST(SqpEvaluationCounts, AZeroStepThatHandsRowsBackCountsItsTrial) {
+    SqpOptions opts;
+    opts.column_scaling = hven::SqpColumnScaling::kOff;
+    opts.qp.feasibility_tol = 1e-7; // the start is stationary only to rounding of the numbers
+    for (const Index cap : {Index{1}, Index{100}}) {
+        SCOPED_TRACE(cap);
+        opts.common.max_iterations = cap;
+        const counted::TwoRows model;
+        SqpSolver s(opts);
+        const auto r = s.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_TRUE(r.equality_basis.handed_off) << "premise";
+        EXPECT_EQ(counted::counted_points(r.counters), model.points) << r.message;
+    }
+}

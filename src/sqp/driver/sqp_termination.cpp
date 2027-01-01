@@ -1625,8 +1625,8 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
     //   `caller_guard_acceptable` was read there.
     // - Not in a restoration phase, whose status the solve around it reads.
     const SqpTerminationOptions tier = detail::effective_acceptable_tolerances(opts_);
-    // The result's `feasibility_i`, on a column-scaled solve with the bounds' misses in the caller's
-    // units: x is still the scaled variables here. A NaN is kept.
+    // The result's `feasibility_i`, on a column-scaled solve with the bounds' misses in the
+    // caller's units: x is still the scaled variables here. A NaN is kept.
     const auto caller_feasibility_i = [&] {
         const auto &rows = detail::engine_rows(out);
         if (column_units_ == nullptr || std::isnan(rows.feasibility_i)) {
@@ -2047,6 +2047,8 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
                 out.z.array() /= column_units_->array();
             }
         }
+        // solve_impl adds these after a solve that ends in the ordinary way.
+        out.counters.diagnostics.evals_values += column_probe_evals_;
         interrupted_result_ = std::move(out);
         interrupted_ready_ = true;
         last_stop_reason_ = StopReason::kException;

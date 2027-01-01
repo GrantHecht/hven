@@ -495,14 +495,17 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
         outside_box_by_rounding(st.iterate.x, seam.lower(), seam.upper())) {
         ++st.record.out.counters.diagnostics.nonfinite_box_projections;
         const Vec xc = st.iterate.x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
+        ++st.record.out.counters.diagnostics.evals_values;
         NlpEval evc = trial_values(seam, xc, st.record.out.evaluation_errors);
         std::string evc_failure;
         if (evc.all_finite) {
+            // Counted as values above; now a full one.
+            ++st.record.out.counters.evals_full;
+            --st.record.out.counters.diagnostics.evals_values;
             refresh_derivatives_at(seam, evc, xc, evc_failure);
             note_derivative_failure(st.record.out.evaluation_errors, evc, evc_failure,
                                     "at the point moved onto its bounds");
         }
-        ++st.record.out.counters.evals_full;
         st.iterate.x = xc;
         st.iterate.ev = std::move(evc);
         st.iterate.derivative_failure = std::move(evc_failure);
@@ -882,6 +885,7 @@ bool SqpSolverImpl::offer_failure_step(SolveState &st, MajorState &mj, AssemblyE
             st.subproblem.quasi_newton.bridge
                 ? st.subproblem.quasi_newton.bridge->predicted_decrease(st.subproblem.qp, p_failure)
                 : predicted_decrease(st.subproblem.qp, p_failure);
+        ++st.record.out.counters.diagnostics.evals_values;
         mj.ev_trial = trial_values(seam, mj.x_trial, st.record.out.evaluation_errors);
         const double h_trial = constraint_violation_l1(mj.ev_trial);
         // Only from a violation above the tolerance: within it this could admit a step that does
@@ -918,7 +922,6 @@ bool SqpSolverImpl::offer_failure_step(SolveState &st, MajorState &mj, AssemblyE
             }
             route.failure_step_rejected = true;
         }
-        ++st.record.out.counters.diagnostics.evals_values; // the trial was evaluated and not taken
     }
     return false;
 }
@@ -936,8 +939,8 @@ StepVerdict SqpSolverImpl::judge_trial(SolveState &st, AssemblyEvalSeam &seam, S
     Vec x_closed = x;
     phase_.wrapper->reset_slacks(x_closed, ev.ce, ev.ci);
     // Evaluated, not computed from the change of the slacks.
-    NlpEval ev_closed = trial_values(seam, x_closed, st.record.out.evaluation_errors);
     ++st.record.out.counters.diagnostics.evals_values;
+    NlpEval ev_closed = trial_values(seam, x_closed, st.record.out.evaluation_errors);
     if (ev_closed.all_finite) {
         ctx.f_new = ev_closed.f;
     }
@@ -1258,6 +1261,7 @@ bool SqpSolverImpl::place_trial_point(SolveState &st, MajorState &mj, AssemblyEv
 
 void SqpSolverImpl::measure_trial(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
     // Values only: the judgement reads no derivative. They are added where the trial is accepted.
+    ++st.record.out.counters.diagnostics.evals_values;
     mj.ev_trial = trial_values(seam, mj.x_trial, st.record.out.evaluation_errors);
 
     mj.ctx.f_old = st.iterate.ev.f;
@@ -1293,8 +1297,6 @@ SqpSolverImpl::end_major_if_zero_step_is_final(SolveState &st, MajorState &mj,
     // passed. An answer of the kernel engine itself says that it has found no way down.
     if (zero_step && mj.passed_before_asking) {
         st.iterate.way_down_here = !mj.row.kernel_step || mj.row.elastic_applied;
-        ++st.record.out.counters.diagnostics
-              .evals_values; // the trial was evaluated, and x is the end
         push_history(st, mj, mj.row);
         return MajorOutcome::kFinishCurrent;
     }
@@ -1399,12 +1401,6 @@ SqpSolverImpl::TrialJudgement SqpSolverImpl::judge_step(SolveState &st, MajorSta
         try_second_order_correction(st, mj, seam, iter, route, verdict);
     }
 
-    // Counted as an evaluation of values. An accepted trial is counted with its derivatives
-    // (commit_step).
-    if (mj.soc_applied || !(verdict == StepVerdict::kAcceptObjectiveStep ||
-                            verdict == StepVerdict::kAcceptFeasibilityStep)) {
-        ++st.record.out.counters.diagnostics.evals_values;
-    }
     return TrialJudgement{verdict, reject_cause, zero_elastic_exhaustion};
 }
 
@@ -1444,6 +1440,7 @@ void SqpSolverImpl::try_second_order_correction(SolveState &st, MajorState &mj,
         count_box_projection(st.record.out.counters.diagnostics.experimental,
                              detail::project_step_onto_box(st.iterate.x, seam.lower(), seam.upper(),
                                                            mj.qs_soc.x, mj.x_soc));
+        ++st.record.out.counters.diagnostics.evals_values;
         mj.ev_soc = trial_values(seam, mj.x_soc, st.record.out.evaluation_errors);
         // For the record, in the caller's units.
         mj.row.soc_f = st.solve_scaling.active ? mj.ev_soc.f / st.solve_scaling.obj : mj.ev_soc.f;
@@ -1467,11 +1464,12 @@ void SqpSolverImpl::try_second_order_correction(SolveState &st, MajorState &mj,
             mj.ctx = soc_ctx;
             ++st.record.out.counters.diagnostics.soc_applied;
             // It becomes the evaluation of the next iterate.
-            refresh_derivatives_at(seam, mj.ev_soc, mj.x_soc, mj.soc_derivative_failure);
+            // Counted as values above; now a full one.
             ++st.record.out.counters.evals_full;
+            --st.record.out.counters.diagnostics.evals_values;
+            refresh_derivatives_at(seam, mj.ev_soc, mj.x_soc, mj.soc_derivative_failure);
         } else {
             ++st.record.out.counters.diagnostics.soc_rejected;
-            ++st.record.out.counters.diagnostics.evals_values;
         }
     } else {
         ++st.record.out.counters.diagnostics.soc_qp_infeasible;
@@ -1498,12 +1496,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::shrink_or_restore_after_rejection(
         mj.ev_trial.all_finite) {
         NlpEval ev_t = mj.ev_trial;
         std::string ev_t_failure;
+        ++st.record.out.counters.evals_full;
         refresh_derivatives_at(seam, ev_t, mj.x_trial, ev_t_failure);
         const Index counted = st.record.out.evaluation_errors.count;
         note_derivative_failure(st.record.out.evaluation_errors, ev_t, ev_t_failure,
                                 "at a rejected trial point");
         mj.trial_derivatives_counted = st.record.out.evaluation_errors.count > counted;
-        ++st.record.out.counters.evals_full;
         Vec le_qp;
         (void)detail::inner_lift(detail::InnerPlace::kLiftRejectedPair, &inner_failures_,
                                  st.subproblem.eqb.basis, mj.qs.lambda_e, le_qp);
@@ -1636,8 +1634,10 @@ void SqpSolverImpl::commit_step(SolveState &st, MajorState &mj, AssemblyEvalSeam
         st.iterate.x = mj.x_trial;
         st.iterate.ev_lags_x = true;
         st.iterate.derivative_failure.clear();
-        refresh_derivatives_at(seam, mj.ev_trial, mj.x_trial, st.iterate.derivative_failure);
+        // Counted as values where it was taken; now a full one.
         ++st.record.out.counters.evals_full;
+        --st.record.out.counters.diagnostics.evals_values;
+        refresh_derivatives_at(seam, mj.ev_trial, mj.x_trial, st.iterate.derivative_failure);
         st.iterate.ev = std::move(mj.ev_trial);
         st.iterate.ev_lags_x = false;
         // The multipliers of a failed solve are not taken over. The old ones stay; they were found
