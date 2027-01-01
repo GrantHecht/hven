@@ -1525,7 +1525,7 @@ void hven::detail::IpmSolverImpl::fill_residual_info(AlgorithmMode algmode, KktV
             // the row's own.
             eq = iter.econ_inf;
             for (Index j = 0; !phase && j < inequal_cons_; ++j) {
-                const double c = rhs.iq_cons()[j] - xsl.slacks()[j];
+                const double c = this->row_value(rhs, xsl, j);
                 iq_viol = std::isnan(c) || std::isnan(iq_viol)
                               ? std::numeric_limits<double>::quiet_NaN()
                               : std::max(iq_viol, c);
@@ -1543,7 +1543,7 @@ void hven::detail::IpmSolverImpl::fill_residual_info(AlgorithmMode algmode, KktV
                 // c_I(x) = r_I - s on the engine's (relaxed, scaled) rows c_I(x) <= 0: Ipopt's
                 // d(x) against its upper bound, in the caller's units.
                 for (Index j = 0; j < inequal_cons_; ++j) {
-                    const double c = (rhs.iq_cons()[j] - xsl.slacks()[j]) / g.ineq_rows[j];
+                    const double c = this->row_value(rhs, xsl, j) / g.ineq_rows[j];
                     iq_viol = std::isnan(c) || std::isnan(iq_viol)
                                   ? std::numeric_limits<double>::quiet_NaN()
                                   : std::max(iq_viol, c);
@@ -1584,6 +1584,22 @@ void hven::detail::IpmSolverImpl::record_declared_bounds(ConstEigenRef<Eigen::Ve
                     this->declared_bound_violation(x), row_violation});
 }
 
+double hven::detail::IpmSolverImpl::row_value(const ConstKktVector &rhs, const ConstKktVector &xsl,
+                                              Index j) const {
+    double g = rhs.iq_cons()[j] - xsl.slacks()[j];
+    if (this->slack_relaxation_.size() > 0 && this->slack_relaxation_.size() == xsl.slacks().size())
+        g += this->slack_relaxation_[j];
+    return g;
+}
+
+Eigen::VectorXd hven::detail::IpmSolverImpl::row_values(const ConstKktVector &rhs,
+                                                        const ConstKktVector &xsl) const {
+    Eigen::VectorXd g = rhs.iq_cons() - xsl.slacks();
+    if (this->slack_relaxation_.size() > 0 && this->slack_relaxation_.size() == xsl.slacks().size())
+        g += this->slack_relaxation_;
+    return g;
+}
+
 double hven::detail::IpmSolverImpl::declared_row_violation(const ConstKktVector &xsl,
                                                            const ConstKktVector &rhs) const {
     const Eigen::VectorXd &eps = this->nlp_->inequality_relaxation();
@@ -1592,7 +1608,7 @@ double hven::detail::IpmSolverImpl::declared_row_violation(const ConstKktVector 
     const detail::ProblemScaling &g = this->grad_scaling_;
     double worst = 0.0;
     for (Index j = 0; j < this->inequal_cons_; ++j) {
-        double c = rhs.iq_cons()[j] - xsl.slacks()[j];
+        double c = this->row_value(rhs, xsl, j);
         if (g.active)
             c /= g.ineq_rows[j];
         c += eps[j];
@@ -2059,7 +2075,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         // (later phases) buffers.
         this->resto_ec_scratch_ = v_rhs.eq_cons();
         this->resto_ic_scratch_ = v_rhs.iq_cons();
-        this->resto_ig_scratch_ = v_rhs.iq_cons() - v_xsl.slacks();
+        this->resto_ig_scratch_ = this->row_values(v_rhs, v_xsl);
         double theta_orig = 0.0;
         if (this->equal_cons_ > 0)
             theta_orig = std::max(theta_orig, v_rhs.eq_cons().template lpNorm<Eigen::Infinity>());
@@ -2141,6 +2157,7 @@ void hven::detail::IpmSolverImpl::dispatch_restoration_entry(
             v_stash_rhs.prim_grad() = this->bound_grad_scratch_;
         }
         stash.bound_duals = this->bound_duals_;
+        stash.slack_relaxation = this->slack_relaxation_;
         stash.prov = this->cur_eval_prov_;
         stash.row = entry_row;
         stash.mu = mu;
@@ -2375,7 +2392,7 @@ hven::detail::IpmSolverImpl::declared_violation_in_restoration(const ConstKktVec
                  .head(this->nlp_->user_equal_cons_)
                  .eval();
     if (this->inequal_cons_ > 0)
-        ci = nested ? this->resto_ig_scratch_ : Eigen::VectorXd(v_rhs.iq_cons() - v_xsl.slacks());
+        ci = nested ? this->resto_ig_scratch_ : this->row_values(v_rhs, v_xsl);
     this->unscale_row_blocks(nullptr, nullptr, &ce, &ci);
     double worst = this->declared_bound_violation(v_xsl.primals());
     for (Index i = 0; i < ce.size(); ++i)
@@ -3255,10 +3272,11 @@ bool hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterat
         recorded = std::isfinite(critval);
         this->best_xsl_scratch_ = XSL;
         this->best_rhs_scratch_ = RHS;
-        // bound_duals_ carries no XSL/RHS-embedded counterpart, so it needs
-        // its own snapshot here -- see the note on best_bound_duals_scratch_'s
-        // declaration in the header.
+        // The bound duals and the slack-bound shifts carry no XSL/RHS-embedded
+        // counterpart, so they need their own snapshots here -- see the note on
+        // best_bound_duals_scratch_'s declaration in the header.
         this->best_bound_duals_scratch_ = this->bound_duals_;
+        this->best_slack_relaxation_scratch_ = this->slack_relaxation_;
         // THE BEST ITERATE'S OWN OBJECTIVE AND ITS RIGHT-HAND SIDE'S
         // PROVENANCE, snapshotted with the pair above and
         // for the same reason: a return_best_ exit reports THIS point, so the
@@ -3286,9 +3304,23 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     // The tracked pair read through the event's own conversion, composed into
     // the row space by the event's own map.
     const ExitEvalProvenance &prov = this->best_eval_prov_;
-    DeclaredPoint pt = this->declared_point(this->best_xsl_scratch_, this->best_rhs_scratch_,
-                                            this->best_bound_duals_scratch_, prov,
-                                            prov.restoration_active, true, true, true);
+    // The saved pair is read with its own slack-bound shift, the live one put back afterwards,
+    // also when declared_point throws.
+    struct SlackRelaxationSwap {
+        Eigen::VectorXd &live;
+        Eigen::VectorXd &saved;
+        SlackRelaxationSwap(Eigen::VectorXd &l, Eigen::VectorXd &s) : live(l), saved(s) {
+            live.swap(saved);
+        }
+        ~SlackRelaxationSwap() { live.swap(saved); }
+    };
+    DeclaredPoint pt;
+    {
+        SlackRelaxationSwap shift(this->slack_relaxation_, this->best_slack_relaxation_scratch_);
+        pt = this->declared_point(this->best_xsl_scratch_, this->best_rhs_scratch_,
+                                  this->best_bound_duals_scratch_, prov, prov.restoration_active,
+                                  true, true, true);
+    }
     const double scale = this->solve_obj_scale_;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const bool objective_measured = prov.objective_bearing && !prov.restoration_active;
@@ -3522,7 +3554,7 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
             ce_declared = Eigen::VectorXd(v_rhs.eq_cons()).head(user_eq);
         }
         if (this->inequal_cons_ > 0) {
-            ci_declared = v_rhs.iq_cons() - v_xsl.slacks();
+            ci_declared = this->row_values(v_rhs, v_xsl);
         }
         // `ipm.gradient_scaling` and `ipm.relax_inequality_rows`: the caller's rows (no-op off).
         this->unscale_row_blocks(nullptr, nullptr, &ce_declared, &ci_declared);
@@ -4046,6 +4078,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         Eigen::VectorXd xsl;
         Eigen::VectorXd rhs;
         BoundDualState bound_duals;
+        Eigen::VectorXd slack_relaxation;
         ExitEvalProvenance prov;
     } replaced;
     const auto keep_replaced_iterate = [&] {
@@ -4056,6 +4089,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         replaced.xsl = XSL;
         replaced.rhs = RHS;
         replaced.bound_duals = this->bound_duals_;
+        replaced.slack_relaxation = this->slack_relaxation_;
         replaced.prov = this->cur_eval_prov_;
     };
 
@@ -4520,6 +4554,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
+                this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 this->cur_eval_prov_ = this->best_eval_prov_;
                 this->cur_eval_prov_.substituted = true;
                 best_substituted = true;
@@ -5058,10 +5094,17 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     static_cast<std::size_t>(this->trace_phase_) + 1 < opts_.phases.size();
                 if (detail::is_finite(restoration_true_obj) && rb_applies(ExitCode) &&
                     best_recorded && !next_phase_starts_here) {
-                    replaced = {true, XSL, RHS, this->bound_duals_, this->cur_eval_prov_};
+                    replaced = {true,
+                                XSL,
+                                RHS,
+                                this->bound_duals_,
+                                this->slack_relaxation_,
+                                this->cur_eval_prov_};
                     XSL = BestXSL;
                     RHS = BestRHS;
                     this->bound_duals_ = this->best_bound_duals_scratch_;
+                    this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                    ctx.slack_relaxation_ = this->slack_relaxation();
                     // THE PROVENANCE MOVES WITH THE PAIR:
                     // the diagnostics are read from this right-hand side, so
                     // whether it is objective-bearing, at its point and clear
@@ -5170,6 +5213,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
+                this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 // The provenance moves with the pair; see the first of these
                 // three sites for why.
                 this->cur_eval_prov_ = this->best_eval_prov_;
@@ -5462,6 +5507,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
+                this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 this->cur_eval_prov_ = this->best_eval_prov_;
                 this->cur_eval_prov_.substituted = true;
                 best_substituted = true;
@@ -5484,6 +5531,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = stash.xsl;
                 RHS = stash.rhs;
                 this->bound_duals_ = stash.bound_duals;
+                this->slack_relaxation_ = stash.slack_relaxation;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 this->cur_eval_prov_ = stash.prov;
                 this->cur_eval_prov_.at_returned_point = true;
                 this->cur_eval_prov_.substituted = true;
@@ -5553,6 +5602,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
+                this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 this->cur_eval_prov_ = this->best_eval_prov_;
                 this->cur_eval_prov_.substituted = true;
                 best_substituted = true;
@@ -7013,6 +7064,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
+                this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+                ctx.slack_relaxation_ = this->slack_relaxation();
                 // The provenance moves with the pair; see the first of these
                 // three sites for why.
                 this->cur_eval_prov_ = this->best_eval_prov_;
@@ -7235,6 +7288,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             XSL = BestXSL;
             RHS = BestRHS;
             this->bound_duals_ = this->best_bound_duals_scratch_;
+            this->slack_relaxation_ = this->best_slack_relaxation_scratch_;
+            ctx.slack_relaxation_ = this->slack_relaxation();
             this->cur_eval_prov_ = this->best_eval_prov_;
             this->cur_eval_prov_.substituted = true;
             best_substituted = true;
@@ -7345,6 +7400,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             XSL = std::move(replaced.xsl);
             RHS = std::move(replaced.rhs);
             this->bound_duals_ = std::move(replaced.bound_duals);
+            this->slack_relaxation_ = std::move(replaced.slack_relaxation);
+            ctx.slack_relaxation_ = this->slack_relaxation();
             this->cur_eval_prov_ = replaced.prov;
             best_substituted = false;
         }
@@ -7410,7 +7467,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         hven::detail::engine_rows(this->result_).lambda_e = v_xsl.eq_lmults();
     }
     if (this->inequal_cons_ > 0) {
-        hven::detail::engine_rows(this->result_).ci = v_rhs.iq_cons() - v_xsl.slacks();
+        hven::detail::engine_rows(this->result_).ci = this->row_values(v_rhs, v_xsl);
         hven::detail::engine_rows(this->result_).lambda_i = v_xsl.iq_lmults();
     }
     // Recorded unconditionally rather than under the bounds_ guard below: mu
@@ -8580,6 +8637,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->label_refusal_.clear();
     // The slack-bound relaxations of the experimental `ipm.slack_reset_rule` 2 belong to one solve.
     this->slack_relaxation_.resize(0);
+    this->best_slack_relaxation_scratch_.resize(0);
     validate(budget);
     // The in-flight guard, and the ONE site it is set from: the public solve()
     // entry reaches this function exactly once per call. Cleared on every exit,
