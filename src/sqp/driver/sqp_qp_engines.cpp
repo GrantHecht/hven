@@ -1,13 +1,14 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_qp_engines.cpp -- solves a QP. Decided here: which of the four engines gets the subproblem
-// (`dispatch_subproblem`), which one goes on where an engine has no usable answer, as after
-// negative curvature in the interior-point engine (`route_through_ipqp_tier`), and the second try
-// after an iteration limit. Also the options and the start of each engine, and its counters.
-// Not here: what follows when no engine has an answer (sqp_major.cpp, sqp_qp_failure.cpp). The
-// elastic ladder is solved on these engines and the interior-point path falls back on the ladder,
-// so this file and sqp_elastic_ladder.cpp call each other.
+// sqp_qp_engines.cpp -- solves a QP. Decided here: which engine gets the subproblem
+// (`dispatch_subproblem`) and which one goes on where an engine has no usable answer, as in
+// `route_through_ipqp_tier`. Also the options and the start of each engine, its counters, and the
+// second try after an iteration limit, which sqp_major.cpp asks for.
+// Not here: the choice between active-set kernel and walk (`select_active_set_kernel` in
+// sqp/sqp_options.cpp), what follows when no engine has an answer (sqp_major.cpp,
+// sqp_qp_failure.cpp), the elastic ladder (sqp_elastic_ladder.cpp). The ladder uses this file, and
+// the interior-point path here can call the ladder.
 
 #include "sqp_qp_engines.h"
 

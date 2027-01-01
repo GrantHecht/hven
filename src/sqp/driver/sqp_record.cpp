@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_record.cpp -- what a solve reports while it runs: history rows, counters, trace lines, events
-// for the callback, printed lines, the report of the scaling.
+// sqp_record.cpp -- most of what a solve reports while it runs: history rows, trace lines, events
+// for the callback, many of the counters, the report of the scaling.
 // Not here: adding up the counters of an engine (sqp_qp_engines.cpp), the message of a failed
 // subproblem (sqp_qp_failure.cpp), the result (sqp_termination.cpp).
 

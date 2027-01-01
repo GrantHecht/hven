@@ -4,7 +4,7 @@
 #pragma once
 
 // sqp_subproblem.h -- private: what sqp_subproblem.cpp offers to the other files of this folder.
-// Declarations only; member functions are declared in sqp_solver_impl.h.
+// Declarations and one small type; member functions are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

@@ -4,7 +4,7 @@
 #pragma once
 
 // sqp_record.h -- private: what sqp_record.cpp offers to the other files of this folder.
-// Declarations only; member functions are declared in sqp_solver_impl.h.
+// Declarations and one constant; member functions are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

@@ -1,12 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_solver.cpp -- the public calls and the loop over the iterations. What the loop does when an
-// iteration says that the solve is over: it calls the function for that end.
-// Not here: the start of a solve (sqp_start.cpp), one iteration (sqp_major.cpp), every end and its
-// result (sqp_termination.cpp). Restoration (sqp_restoration.cpp) and the solve in scaled variables
-// (sqp_scaled_solve.cpp) run a whole solve inside a solve, so they call this file and this file
-// calls them. README.md says what st, mj, seam, bridge and a major iteration are.
+// sqp_solver.cpp -- the `solve` functions of `SqpSolverImpl` and the loop over the iterations.
+// Where an iteration says that the solve is over, the loop calls the function for that end; it also
+// compares a new end with a kept one after the last measurement.
+// Not here: the public class (sqp/sqp_solver_handle.cpp), the start (sqp_start.cpp), one iteration
+// (sqp_major.cpp), the result (sqp_termination.cpp). Restoration (sqp_restoration.cpp) and the
+// solve in scaled variables (sqp_scaled_solve.cpp) run a whole solve inside a solve, so they call
+// this file. README.md says what st, mj, seam, bridge and a major iteration are.
 
 #include <algorithm>
 #include <cassert>

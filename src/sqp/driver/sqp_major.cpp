@@ -7,7 +7,7 @@
 // taken or corrected (`judge_step`), the radius, the best point so far (`track_best`), and whether
 // a step to a point without finite derivatives is taken back. `commit_step` takes an accepted step.
 // Not here: the subproblem (sqp_subproblem.cpp) and its engine (sqp_qp_engines.cpp), the retry of a
-// failed one (sqp_qp_failure.cpp), every end of the solve (sqp_termination.cpp).
+// failed one (sqp_qp_failure.cpp), most ends of the solve (sqp_termination.cpp).
 
 #include <algorithm>
 #include <cassert>

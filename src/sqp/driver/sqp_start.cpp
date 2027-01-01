@@ -3,7 +3,7 @@
 
 // sqp_start.cpp -- the start of a solve: whether the caller's warm start fits this problem and how
 // much of it is used, the start point and its move into the bounds, the scaling of objective and
-// rows, the first evaluation.
+// rows, the evaluation there.
 // Not here: scaled variables (sqp_scaled_solve.cpp), the loop (sqp_solver.cpp), the warm start
 // handed back to the caller (sqp_termination.cpp).
 

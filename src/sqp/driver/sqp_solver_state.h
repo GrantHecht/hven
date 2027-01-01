@@ -4,9 +4,10 @@
 #pragma once
 
 // sqp_solver_state.h -- private: the state of one solve (`SolveState`, divided by subject) and of
-// one major iteration (`MajorState`). The functions that work on them are in the .cpp files of this
-// folder. `MajorState` has one member more in test builds (HVEN_TESTING), so all files that include
-// this header must be compiled with the same setting.
+// one major iteration (`MajorState`), and a few smaller ones. Most functions that work on them are
+// in the .cpp files of this folder. `MajorState` and `QpAnswerRoute` have one member more in test
+// builds (HVEN_TESTING), so all files that include this header must be compiled with the same
+// setting.
 
 #include <cstdint>
 #include <cstring>

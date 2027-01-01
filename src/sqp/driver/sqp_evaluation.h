@@ -4,7 +4,7 @@
 #pragma once
 
 // sqp_evaluation.h -- private: what sqp_evaluation.cpp offers to the other files of this folder.
-// Declarations only; those used outside this folder are in sqp_solver_impl.h.
+// Declarations and two small types; what is used outside this folder is in sqp_solver_impl.h.
 
 #include <cassert>
 #include <chrono>

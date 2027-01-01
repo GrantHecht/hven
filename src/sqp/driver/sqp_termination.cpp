@@ -1,13 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_termination.cpp -- every end of a solve, in three parts.
-// May it end at this point: the tests of convergence, and the search for a lower point after they
-// have passed (`ask_at_end`). What ends it without an answer: limits, stop requests, no progress
+// sqp_termination.cpp -- the ends of a solve, in three parts.
+// May it end at this point: the tests of convergence, and the search for a lower point that can
+// follow them (`ask_at_end`). What ends it without an answer: limits, stop requests, no progress
 // (`exit_at_test_or_limit` and the functions after it). What is handed back: the last or the best
 // point (`returns_best_point`), the result, the warm start, the result of an interrupted solve.
 // Not here: judging a step (sqp_major.cpp), measuring a point (sqp_evaluation.cpp), the decision to
-// end as infeasible (sqp_restoration.cpp).
+// end as infeasible (sqp_restoration.cpp). README.md names the other files that decide an end.
 
 #include <algorithm>
 #include <cassert>
