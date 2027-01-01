@@ -23,7 +23,49 @@
 - Interior-point engine: `common.threads` is now 0 by default (was 8). 0 chooses the smaller of
   `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
   counted, hyperthreads not), with at least 1. The constructor no longer lowers a count you set.
-  MKL's sparse factorization has a limit of its own, see the next entry.
+  MKL's sparse factorization has had a limit of its own since 0.2.4.
+- The interior-point solver no longer ends `infeasible` once it has evaluated a point that meets
+  your constraints and bounds within `feasibility_tol`. It then ends `stalled` with stop reason
+  `kNone`, as the SQP solver does, and the message says so. The returned point can still violate
+  the constraints ([known limitation 38](docs/known-limitations.md)). The path of the solve is
+  unchanged; with `common.return_best` set to `kOnAnyNonOptimal`, a solve that now ends `stalled`
+  returns its best point as every other stalled solve does, where an `infeasible` end returned the
+  last one.
+- Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
+  `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
+  solve of the same program. Before, that solve kept the old factorization setup.
+- Option descriptions of both engines that were untrue or incomplete are corrected; no default and
+  no option name changes.
+- SQP with the active-set kernel: a stop request or the time limit is now also seen at the start of
+  a subproblem and while a finished point is judged, so a solve ends sooner after it. An answer that
+  was already judged is kept.
+- If your functions throw on several worker threads, an exception that is not an evaluation error is
+  now always the one you get, however many evaluation errors came before it.
+- Interior-point engine, macOS 15 and later: a solve puts back the calling thread's Accelerate
+  threading mode. Before, it stayed as the solve had set it.
+- SQP engine: a new experimental key, `sqp.first_violation_limit`, sets the floor of the funnel's
+  first width, `max(limit, 1.25 h0)`, h0 the sum of the constraint violations at the start
+  (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.
+  A smaller value keeps the iterates of a good start closer to the constraints. With
+  `advanced.make_strategy` set the main solve does not read the key.
+- SQP engine: a new experimental key, `sqp.estimate_initial_multipliers`, estimates the
+  multipliers by least squares at a cold start with exact Hessians and no supplied multipliers
+  before the first step. All equalities and the inequalities that are active within
+  `feasibility_tol` or violated take part; variables at a bound are left out. An estimate whose
+  largest entry in IPOPT's scaling (in your units) is above 1000, is not finite, or does not
+  lower the stationarity is refused. It costs one factorization, and one more each time
+  inequalities with a negative multiplier are dropped, at most nine. Its default is false, so an
+  unset key leaves the solve unchanged.
+
+#### Internal
+
+- Use saved ABI manifests for v0.2.2, v0.2.3 and v0.2.4 and test the tag-free library rule in
+  ctest.
+
+## 0.2.4 — a thread limit and a serial solve for MKL's sparse factorization
+
+#### What changes for you
+
 - MKL: a sparse factorization now uses at most 6 threads, in both engines and in
   `SymmetricFactor`, and its analysis, its numeric phase and its solves are all given one count.
   You can still set any count, with no error and no warning; a higher count than 6 gives the sparse
@@ -62,8 +104,9 @@
   not count.
 
   Where you had more than 6 threads, large problems can take longer, and results can differ from
-  before in the last digits and sometimes in iteration count. The dense factorizations and
-  Accelerate are as before.
+  before in the last digits and sometimes in iteration count. The interior-point engine's default
+  count is still 8, of which the sparse factorization is given at most 6. The dense factorizations
+  and Accelerate are as before.
 - MKL: the forward and backward solve of a sparse factorization is now serial by default. With
   weighted matching, a parallel solve with a single right-hand side was observed to return wrong
   solutions from 4 threads up on a few matrices, although the factorization was right, with every
@@ -75,7 +118,8 @@
   holds for every solve, with several right-hand sides too; the evidence is about single ones. A
   value you set is used as it is. Only Pardiso is concerned; Accelerate is unchanged. Such solves
   can differ from before in the last digits. On one thread, where the interior-point engine now asks
-  for the serial solve too, do not count on the same bits as before: that has not been measured.
+  for the serial solve too, results stayed the same to the last bit in about 16,500 solves we
+  compared; that is measured, not promised.
 - `SymmetricFactor`, MKL, sparse factorizations: `threads()` is now the count you set, and
   `set_threads` no longer changes the count of other owners of a shared factorization (on the dense
   arm it still does). With
@@ -83,42 +127,6 @@
   count to reproduce, whatever positive value you set. A reproducibility count of 8 was observed
   to be wrong on fewer threads too, and 0.2.3 gave MKL the count `SymmetricFactor` asked to
   reproduce as it was, whatever `threads` was.
-- The interior-point solver no longer ends `infeasible` once it has evaluated a point that meets
-  your constraints and bounds within `feasibility_tol`. It then ends `stalled` with stop reason
-  `kNone`, as the SQP solver does, and the message says so. The returned point can still violate
-  the constraints ([known limitation 38](docs/known-limitations.md)). The path of the solve is
-  unchanged; with `common.return_best` set to `kOnAnyNonOptimal`, a solve that now ends `stalled`
-  returns its best point as every other stalled solve does, where an `infeasible` end returned the
-  last one.
-- Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
-  `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
-  solve of the same program. Before, that solve kept the old factorization setup.
-- Option descriptions of both engines that were untrue or incomplete are corrected; no default and
-  no option name changes.
-- SQP with the active-set kernel: a stop request or the time limit is now also seen at the start of
-  a subproblem and while a finished point is judged, so a solve ends sooner after it. An answer that
-  was already judged is kept.
-- If your functions throw on several worker threads, an exception that is not an evaluation error is
-  now always the one you get, however many evaluation errors came before it.
-- Interior-point engine, macOS 15 and later: a solve puts back the calling thread's Accelerate
-  threading mode. Before, it stayed as the solve had set it.
-- SQP engine: a new experimental key, `sqp.first_violation_limit`, sets the floor of the funnel's
-  first width, `max(limit, 1.25 h0)`, h0 the sum of the constraint violations at the start
-  (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.
-  A smaller value keeps the iterates of a good start closer to the constraints. With
-  `advanced.make_strategy` set the main solve does not read the key.
-- SQP engine: a new experimental key, `sqp.estimate_initial_multipliers`, estimates the
-  multipliers by least squares at a cold start with exact Hessians and no supplied multipliers
-  before the first step. All equalities and the inequalities that are active within
-  `feasibility_tol` or violated take part; variables at a bound are left out. An estimate whose
-  largest entry in IPOPT's scaling (in your units) is above 1000, is not finite, or does not
-  lower the stationarity is refused. It costs one factorization, and one more each time
-  inequalities with a negative multiplier are dropped, at most nine. Its default is false, so an
-  unset key leaves the solve unchanged.
-
-#### Internal
-
-- Use saved ABI manifests for v0.2.2 and v0.2.3 and test the tag-free library rule in ctest.
 
 ## 0.2.3 — the active-set QP kernel and repaired verdicts
 

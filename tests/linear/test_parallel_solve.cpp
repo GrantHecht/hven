@@ -115,6 +115,9 @@ class MklDynamicOff {
 };
 #endif
 
+// On Accelerate the count asked for does not reach the sparse factorization, so the three rounds do
+// the same work there. Observed on an M1 Pro with macOS 27.2: largest backward error 4.2e-15. The
+// last digits differ from process to process unless VECLIB_MAXIMUM_THREADS is set.
 TEST(SymmetricFactorParallelSolve, ASingleRightHandSideIsRightOnEveryThreadCount) {
 #if !defined(__APPLE__)
     const MklDynamicOff dynamic_off;

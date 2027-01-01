@@ -366,6 +366,16 @@ time; you can choose the parallel one (`kAdaptivePartitioning`). A set value is 
 concerns Pardiso only. The serial default holds for every solve, with several right-hand sides too;
 the evidence is about single ones.
 
+**Threads that wait.** After a call, the OpenMP threads of MKL keep spinning before they sleep, for
+200 ms by Intel's default. Where your functions are evaluated on other threads, the spinning ones
+take cores from them. The environment variable `KMP_BLOCKTIME=1`, set before the program starts,
+shortens the wait to about a millisecond; Intel's guide recommends a short wait for programs that do
+other threaded work between parallel regions. On four large problems with functions evaluated on a
+thread pool (one 8-core machine), a whole solve took 1.05 times as long as with 8 threads and the
+parallel forward and backward solve, instead of 1.18 times with the default wait. Many short solves
+can become slower, because waking a thread costs time, so measure yours. hven does not set this: a
+library cannot put the setting back completely, and it would change your own parallel regions too.
+
 Do not change MKL's dynamic adjustment (`mkl_set_dynamic`) between two solves of one solver, or
 between `analyze()` and a later factorization or solve of one `SymmetricFactor`: hven does not
 notice it, and MKL may then run on another count than the analysis did.
