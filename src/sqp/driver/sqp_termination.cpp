@@ -711,15 +711,8 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
         // lambda_j = s_j * lambda~_j / sf, z = z~ / sf -- the ENGINE->CALLER
         // direction of problem_scaling.h's multiplier map. The bound duals
         // carry only sf because no bound was scaled.
-        if (detail::engine_rows(out).lambda_e.size() == sc.eq_rows.size()) {
-            detail::engine_rows(out).lambda_e =
-                (detail::engine_rows(out).lambda_e.array() * sc.eq_rows.array() / sc.obj).matrix();
-        }
-        if (detail::engine_rows(out).lambda_i.size() == sc.ineq_rows.size()) {
-            detail::engine_rows(out).lambda_i =
-                (detail::engine_rows(out).lambda_i.array() * sc.ineq_rows.array() / sc.obj)
-                    .matrix();
-        }
+        sc.to_caller_multipliers(detail::engine_rows(out).lambda_e,
+                                 detail::engine_rows(out).lambda_i);
     }
     // THE SIGN SWEEP, AT THE ONE EXPORT BOUNDARY THIS DRIVER
     // HAS. See sweep_negative_face_prices' own contract (sqp_solver.h) for
@@ -1552,12 +1545,7 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
         // layer map an ordinary exit -- without its re-measurement.
         const detail::ProblemScaling &sc = st.solve_scaling;
         if (sc.active) {
-            if (rows.lambda_e.size() == sc.eq_rows.size() && rows.lambda_e.size() > 0) {
-                rows.lambda_e = (rows.lambda_e.array() * sc.eq_rows.array() / sc.obj).matrix();
-            }
-            if (rows.lambda_i.size() == sc.ineq_rows.size() && rows.lambda_i.size() > 0) {
-                rows.lambda_i = (rows.lambda_i.array() * sc.ineq_rows.array() / sc.obj).matrix();
-            }
+            sc.to_caller_multipliers(rows.lambda_e, rows.lambda_i);
         }
         if (sc.active && out.z.size() > 0) {
             out.z /= sc.obj;

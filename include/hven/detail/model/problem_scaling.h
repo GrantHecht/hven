@@ -99,6 +99,11 @@ struct ProblemScaling {
     double row_max() const noexcept;
     /// @brief Smallest row factor over BOTH blocks, or 1.0 if there are no rows.
     double row_min() const noexcept;
+
+    /// @brief THE ENGINE -> CALLER MULTIPLIER MAP for the two row blocks (the banner's map):
+    ///        lambda_j = s_j * lambda~_j / sf, in place. A block whose size is not the factor
+    ///        block's -- "no multipliers" -- is left unchanged.
+    void to_caller_multipliers(Vec &lambda_e, Vec &lambda_i) const;
 };
 
 /// @brief Computes the factors of THE RULE from the start point's derivatives.

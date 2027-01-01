@@ -57,6 +57,11 @@ bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> 
     return deadline && std::chrono::steady_clock::now() >= *deadline;
 }
 
+// Seconds elapsed since the solve's limit clock started: the time limit's measure.
+double elapsed_seconds(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 // THE COLUMN FACTORS A CALLER-UNIT READING USES: the installed ones, or unit factors (held in
 // @p storage) when only the row/objective layer is scaled.
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {

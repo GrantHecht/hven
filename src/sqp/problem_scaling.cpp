@@ -109,6 +109,15 @@ double ProblemScaling::row_max() const noexcept { return extreme_row_factor(*thi
 
 double ProblemScaling::row_min() const noexcept { return extreme_row_factor(*this, false); }
 
+void ProblemScaling::to_caller_multipliers(Vec &lambda_e, Vec &lambda_i) const {
+    if (lambda_e.size() == eq_rows.size()) {
+        lambda_e = (lambda_e.array() * eq_rows.array() / obj).matrix();
+    }
+    if (lambda_i.size() == ineq_rows.size()) {
+        lambda_i = (lambda_i.array() * ineq_rows.array() / obj).matrix();
+    }
+}
+
 ProblemScaling compute_problem_scaling_from_norms(double grad_norm, const Vec &eq_row_norms,
                                                   const Vec &iq_row_norms,
                                                   const ScalingRule &rule) {

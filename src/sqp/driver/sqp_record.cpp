@@ -542,12 +542,7 @@ SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorStat
     cp.lambda_i = st.lambda_i;
     cp.z = mj.kkt.z;
     if (scaled) {
-        if (cp.lambda_e.size() == sc.eq_rows.size()) {
-            cp.lambda_e = (cp.lambda_e.array() * sc.eq_rows.array() / sc.obj).matrix();
-        }
-        if (cp.lambda_i.size() == sc.ineq_rows.size()) {
-            cp.lambda_i = (cp.lambda_i.array() * sc.ineq_rows.array() / sc.obj).matrix();
-        }
+        sc.to_caller_multipliers(cp.lambda_e, cp.lambda_i);
         cp.z /= sc.obj;
     }
     // The swept prices, in the caller's units: the very vector attach_best_iterate

@@ -528,9 +528,7 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &bridge, Res
             std::max<Index>(0, *opts_.common.max_factorizations - st.out.counters.factorizations);
     }
     if (opts_.common.time_limit_seconds) {
-        const double spent_s =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - st.limit_clock_start)
-                .count();
+        const double spent_s = elapsed_seconds(st.limit_clock_start);
         phase_opts.common.time_limit_seconds = std::max(*opts_.common.time_limit_seconds - spent_s,
                                                         std::numeric_limits<double>::min());
     }
@@ -1125,8 +1123,7 @@ detail::SecondOrderCheckResult SqpSolverImpl::run_check(SolveState &st, Assembly
             return detail::SecondOrderLimit::kStop;
         }
         if (opts_.common.time_limit_seconds &&
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - st.limit_clock_start)
-                    .count() >= *opts_.common.time_limit_seconds) {
+            elapsed_seconds(st.limit_clock_start) >= *opts_.common.time_limit_seconds) {
             return detail::SecondOrderLimit::kTime;
         }
         return detail::SecondOrderLimit::kNone;

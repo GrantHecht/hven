@@ -2703,9 +2703,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     const bool stall_exhausted = !mj.converged && !work_exhausted && mj.resto_stalled;
     const auto time_spent = [&] {
         return opts_.common.time_limit_seconds &&
-               std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                             st.limit_clock_start)
-                       .count() >= *opts_.common.time_limit_seconds;
+               elapsed_seconds(st.limit_clock_start) >= *opts_.common.time_limit_seconds;
     };
     const bool time_exhausted = !mj.converged && time_spent();
     // THE EFFECTIVE MAJOR CAP, not opts_.max_iter. One of the
@@ -2726,22 +2724,22 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     // THE GUARD'S STALL ends the solve on the limits' terms: never costing an answer
     // already found, never buying another major.
     const bool guard_stall_exhausted = !mj.converged && mj.guard_stalled;
+    // NO LIMIT WAS HIT: the stop, the probe/work/time ceilings, the phase's stall, the guard's
+    // stall and the effective cap.
+    const bool no_limit_hit = !st.interrupted && !token_stop && !probe_exhausted &&
+                              !work_exhausted && !stall_exhausted && !time_exhausted &&
+                              !guard_stall_exhausted &&
+                              iter + st.out.counters.restoration_iters < st.eff_max_iter;
     // THE MOVE ONTO THE BOUNDS, after the work limits are polled: where only the bounds' price
     // times distance keeps x from passing, the variables it charges are moved onto their sides
     // and the whole test decides there. It costs one evaluation and no major.
-    if (!mj.converged && !st.interrupted && !token_stop && !probe_exhausted && !work_exhausted &&
-        !stall_exhausted && !time_exhausted && !guard_stall_exhausted &&
-        iter + st.out.counters.restoration_iters < st.eff_max_iter &&
-        try_move_onto_bounds(st, mj, seam)) {
+    if (!mj.converged && no_limit_hit && try_move_onto_bounds(st, mj, seam)) {
         measure_iterate(st, mj, seam);
         see_lower_point(st, mj); // x is another one
         mj.converged = true;
     }
     // x stands after an unjudged step: the prices are estimated again, once.
-    if (!mj.converged && !st.interrupted && !token_stop && !probe_exhausted && !work_exhausted &&
-        !stall_exhausted && !time_exhausted && !guard_stall_exhausted &&
-        iter + st.out.counters.restoration_iters < st.eff_max_iter && st.x_stood &&
-        fit_standing_prices(st, mj, seam)) {
+    if (!mj.converged && no_limit_hit && st.x_stood && fit_standing_prices(st, mj, seam)) {
         measure_iterate(st, mj, seam);
         mj.converged = true;
     }
