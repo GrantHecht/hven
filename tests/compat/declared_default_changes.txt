@@ -3,4 +3,4 @@
 # CHANGELOG). One line per member:
 #   header | member | old | new | dump key | dump old | dump new
 # Replace the lines at each release; an empty list declares no change.
-include/hven/solver/common_options.h | max_iterations | 100 | 1000 | common.max_iterations | 100 | 1000
+include/hven/ipm/ipm_options.h | solve_parallelism | IpmSolveParallelism::kAdaptivePartitioning | IpmSolveParallelism::kSequential | linear.solve_parallelism | kAdaptivePartitioning | kSequential

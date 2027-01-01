@@ -6,7 +6,8 @@
 // The key AnalysisTally (hven/detail/linear/analysis_tally.h) remembers an analysis
 // by: the pattern hash, the order and stored-entry count, and every Options
 // field that reaches the symbolic phase. Both platform adapters compute it the
-// same way, after a completed platform analysis.
+// same way, after a completed platform analysis; MKL's adds the thread count the
+// analysis ran on, since no other count can reuse it.
 
 #include <cstdint>
 
@@ -16,7 +17,8 @@
 namespace hven::linear::detail {
 
 inline std::uint64_t analysis_key(std::uint64_t pattern_hash, const SpMatRM &A,
-                                  const SymmetricFactor::Options &o) noexcept {
+                                  const SymmetricFactor::Options &o,
+                                  int analysis_threads = 0) noexcept {
     std::uint64_t h = pattern_hash;
     const auto mix = [&h](std::uint64_t v) {
         // splitmix64's finalizer over a running combine: order-sensitive.
@@ -38,6 +40,9 @@ inline std::uint64_t analysis_key(std::uint64_t pattern_hash, const SpMatRM &A,
     mix(o.pivot_perturbation_exponent
             ? 1u + static_cast<std::uint64_t>(*o.pivot_perturbation_exponent)
             : 0u);
+    if (analysis_threads > 0) {
+        mix(static_cast<std::uint64_t>(analysis_threads));
+    }
     return h;
 }
 

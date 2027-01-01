@@ -707,7 +707,7 @@ IpqpEngine::IpqpEngine(const QpOptions &opts, int threads, hven::linear::DensePo
     //
     // THE ONE EXCEPTION IS THE THREAD COUNT, and it is not an iparm field:
     // `num_threads` is the one SymmetricFactor option that is NOT frozen at construction
-    // (symmetric_factor.h), it is applied at CALL scope and undone afterward, and it maps to
+    // (symmetric_factor.h), it is applied at CALL scope and undone afterward, and here it maps to
     // no Pardiso parameter-array slot -- so CLAUDE.md section 6's IPARM-SURFACE labelling rule
     // still has nothing to bind on here. `set_num_threads` rather than an Options field
     // because it keeps `opts_` in step, which is what would preserve the count across a

@@ -400,7 +400,8 @@ class IpmSolverImpl {
     /// solves. The next solve of that program closes it.
     ///
     /// @param model The program to ask about.
-    /// @return Whether a solve of @p model would reuse the current analysis.
+    /// @return Whether the current analysis is of @p model's pattern. A solve on another thread
+    /// count than the one it was made on analyses anew all the same (MKL).
     bool kkt_pattern_is_analyzed(const NonLinearProgram &model) const;
 
     // --- The entry point ---
@@ -1085,6 +1086,11 @@ class IpmSolverImpl {
     /// @return kAssumeAnalyzed or kVerify.
     KktFactorization::PatternCheck kkt_pattern_check() const;
 
+    /// @brief Refactorizes the KKT system, and counts as one of this solver's an
+    ///        analysis that the factor repeats by itself for another thread count
+    ///        (SymmetricFactor::set_threads) or after a solve on fewer threads.
+    void refactorize_kkt();
+
     /// @brief Empties the four constraint-indexed result blocks -- the equality
     ///        and inequality multipliers and residuals.
     ///
@@ -1268,8 +1274,10 @@ class IpmSolverImpl {
     StructureEpoch analyzed_structure_epoch_;
     bool has_analyzed_structure_epoch_ = false;
 
-    // Lifetime count of KKT sparsity analyses; see kkt_analysis_count().
+    // Lifetime count of KKT sparsity analyses: analyze_kkt_sparsity()'s and refactorize_kkt()'s.
     Index kkt_analysis_count_ = 0;
+    // The factor's own count of analyses when the pattern in the buffer was laid.
+    Index factor_analyses_at_lay_ = 0;
 
     // THE LIFETIME-SAFE IDENTITY TOKEN. Which program
     // the analysis above belongs to, recorded as the program's own structural

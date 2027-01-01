@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.3: places where the code does less than a reader might
+These are the known gaps in hven 0.2.4: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
@@ -737,10 +737,12 @@ experimental options).*
     - With MKL, set `common.threads = 1`. The default is 8 for the interior-point engine; for the
       SQP engine it is 0, which leaves the choice to `MKL_NUM_THREADS`. The interior-point engine
       also has `linear.conditional_reproducibility`, MKL's own mode for reproducible factorizations
-      at a fixed `common.threads`; it needs `linear.dense_policy = kNever`. The option's description
-      ([options-reference.md](options-reference.md)) says "across thread counts". Do not expect the
-      same digits after a change of `common.threads`: hven hands that number to MKL as the count to
-      reproduce.
+      at a fixed `common.threads`; it needs `linear.dense_policy = kNever` and
+      `linear.ordering = kNestedDissection` (the default). Do not expect the same digits after a
+      change of `common.threads`: hven hands the count the factorization runs on, which is at most
+      6, to MKL as the count to reproduce. You can set any count; that MKL's sparse factorization
+      uses at most 6 threads of it is explained in
+      [concurrency.md](concurrency.md#how-many-threads-a-factorization-uses).
     - On macOS, set the environment variable `VECLIB_MAXIMUM_THREADS=1` before the program starts.
       Do not rely on `common.threads` there: the factorization stores it and does not apply it.
 

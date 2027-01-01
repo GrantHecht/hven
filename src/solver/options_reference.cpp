@@ -202,7 +202,11 @@ void write_options_reference(std::ostream &os) {
                          code(ipm_default), code(b->default_value), cell(range), doc_cell(a.doc)));
     }
     emit(os, "\n`common.threads` on the interior-point engine defaults to the build's "
-             "`HVEN_DEFAULT_IPM_THREADS` (8 for the shipped CMake target).\n\n");
+             "`HVEN_DEFAULT_IPM_THREADS` (8 for the shipped CMake target). Any count in the "
+             "engine's range is accepted, with no warning. With MKL the sparse factorization "
+             "uses at most 6 threads, whatever the count: "
+             "[concurrency.md](concurrency.md#how-many-threads-a-factorization-uses) says why, "
+             "and what else the count reaches.\n\n");
     emit(os,
          "### What `optimality_tol` and `feasibility_tol` test, and what `optimal` guarantees\n\n"
          "Both engines compare the tolerances with measures of the problem they actually "

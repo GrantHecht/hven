@@ -207,13 +207,11 @@ TEST(SymmetricFactorThreadCount, ANegativeCountIsRejectedAndLeavesTheCountAlone)
     EXPECT_EQ(factor.threads(), 1);
 }
 
-// The whole point of the setter: it moves a value the backend reads per
-// call, so nothing that names the current factorization may move with it.
+// The setter moves nothing that names the current factorization:
 // analyze_count, session_id() and epoch() are the public observables for
-// "the symbolic analysis, the session and the committed numerics all
-// survived"; a factorize() that then succeeds is the fourth, since
-// factorize() throws when there is no analysis to reuse.
-TEST(SymmetricFactorThreadCount, ANewCountCostsNoAnalysisNoSessionAndNoEpoch) {
+// that. The next factorize() succeeds without an analyze() by the caller; on
+// MKL it takes an analysis of its own (test_symmetric_factor.cpp), here none.
+TEST(SymmetricFactorThreadCount, SettingACountMovesNoAnalysisNoSessionAndNoEpoch) {
     SymmetricFactor::Options opts;
     opts.threads = 1;
     SymmetricFactor factor{opts};
@@ -233,20 +231,18 @@ TEST(SymmetricFactorThreadCount, ANewCountCostsNoAnalysisNoSessionAndNoEpoch) {
     EXPECT_EQ(factor.epoch(), epoch_before);
 
     ASSERT_EQ(factor.factorize(A).status, hven::linear::FactorizeOutcome::Status::kOk);
+#if defined(__APPLE__)
     EXPECT_EQ(factor.counters().analyze_count, 1) << "the symbolic analysis survived the setter";
+#endif
     EXPECT_EQ(factor.epoch(), epoch_before + 1);
 }
 
-// The round trip that proves the count reached the SESSION and not merely
-// this engine's own copy: adopt() rebuilds its Options from the session's
-// stored configuration, so an adopter of a session whose count was moved
-// after the analysis must report the moved value. A setter that updated only
-// the engine would leave this reporting the analyze-time count instead.
-//
-// This is the one assertion that covers the Accelerate stored-only contract
-// end to end: on that backend, being stored faithfully is all the count
-// does.
-TEST(SymmetricFactorThreadCount, AdoptReportsTheCountSetAfterTheAnalysis) {
+// adopt() rebuilds its Options from the session's stored configuration. On MKL
+// that is the count the session was analyzed on, whatever its emitter was set
+// to since. On Accelerate it is the count set last: there being stored
+// faithfully is all the count does, and this is the one assertion that covers
+// it end to end.
+TEST(SymmetricFactorThreadCount, AdoptReportsTheCountOfTheSession) {
     SymmetricFactor::Options opts;
     opts.threads = 1;
     SymmetricFactor factor{opts};
@@ -258,25 +254,18 @@ TEST(SymmetricFactorThreadCount, AdoptReportsTheCountSetAfterTheAnalysis) {
     factor.set_threads(3);
 
     const SymmetricFactor adopted = SymmetricFactor::adopt(factor.share());
-    EXPECT_EQ(adopted.threads(), 3)
-        << "adopt() reads the session's CURRENT count, so a co-owner's later set is what an "
-           "adopter receives";
+#if defined(__APPLE__)
+    EXPECT_EQ(adopted.threads(), 3);
+#else
+    EXPECT_EQ(adopted.threads(), 1);
+#endif
 }
 
-// The reader reports the count THIS ENGINE'S NEXT CALL
-// will run at, which on a shared session is the SESSION's current count -- not
-// a snapshot of the Options this engine was built from. The distinction is
-// invisible at adopt() time (adopt seeds Options from the session) and only
-// appears afterwards, when a CO-OWNER moves the count: the setter writes its
-// own engine's Options and the shared session, and every other co-owner of
-// that session runs at the new count whether or not its own Options ever heard
-// about it. A snapshot reader kept answering with the stale copy.
-//
-// Backend-neutral by construction: it asserts hven's own stored-count
-// round trip, which both backends owe, and nothing about a thread count either
-// backend was observed to APPLY (on Accelerate the count is applied to
-// nothing at all -- see set_num_threads there).
-TEST(SymmetricFactorThreadCount, AnAdoptedEngineTracksACoOwnersLaterSet) {
+// A CO-OWNER of the session moves its count. On MKL that is a matter of the
+// co-owner alone: the session keeps the count of its analysis, and this engine
+// goes on with it. On Accelerate the count is stored in the session, and the
+// reader reports it there and not a snapshot of this engine's Options.
+TEST(SymmetricFactorThreadCount, ACoOwnersLaterSetMovesTheAdopterOnAccelerateOnly) {
     SymmetricFactor::Options opts;
     opts.threads = 1;
     SymmetricFactor factor{opts};
@@ -290,13 +279,14 @@ TEST(SymmetricFactorThreadCount, AnAdoptedEngineTracksACoOwnersLaterSet) {
 
     factor.set_threads(4); // moved by a co-owner, on the SHARED session
 
-    EXPECT_EQ(adopted.threads(), 4)
-        << "the adopter's next call runs at the session's current count, so that is what it "
-           "reports";
+#if defined(__APPLE__)
+    EXPECT_EQ(adopted.threads(), 4);
+#else
+    EXPECT_EQ(adopted.threads(), 1);
+#endif
     EXPECT_EQ(factor.threads(), 4);
 
-    // The documented consequence of the read-through, pinned so it cannot
-    // change silently: analyze() forks a FRESH session from this engine's own
+    // Pinned so it cannot change silently: analyze() forks a FRESH session from this engine's own
     // Options, so the adopter stops tracking the count it never agreed to.
     adopted.analyze(A);
     EXPECT_EQ(adopted.threads(), 1)

@@ -71,41 +71,25 @@ class KktFactorization {
     /// Point the factor at a (possibly new) thread count, so a thread setting
     /// changed after the last reconfigure() still governs the backend calls.
     ///
-    /// Costs nothing beyond the store: the linear surface applies the count
-    /// per backend call, so moving it keeps the backend session, the symbolic
-    /// analysis and the current numerics -- a solve that follows needs no
-    /// re-analysis. Throws std::invalid_argument for a negative count, which
-    /// is the linear surface's own rule.
+    /// A store, no more: the current numerics stay and are solved with on their
+    /// own count. On MKL a sparse factorization that follows on another count
+    /// analyzes again by itself (SymmetricFactor::set_threads), and counters()
+    /// shows it. Throws std::invalid_argument for a negative count, which is the
+    /// linear surface's own rule.
     ///
-    /// NOTE the deliberate asymmetry with `opts_.cnr_threads`: this setter
-    /// refreshes `opts_.num_threads` on every solve entry (see the engine's
-    /// run_phase_sequence() call site), but nothing analogous refreshes
-    /// `cnr_threads` -- it is set exactly once, in set_qp_params() at
-    /// transcribe time, and reconfigure() is the only thing that can move it
-    /// afterward. This is fidelity-preserving, not an oversight: the
-    /// pre-migration engine never re-derived CNR thread count outside of
-    /// transcription either, so a mid-life qp_threads_ change under CNR mode
-    /// (cnr_mode_ == true) leaves `cnr_threads` at whatever value was
-    /// configured at the last transcribe, even though `num_threads` itself
-    /// tracks the new setting immediately. Reproducibility-mode threading and
-    /// ordinary solve threading are intentionally on different refresh
-    /// cadences here -- and, unlike `num_threads`, `cnr_threads` genuinely IS
-    /// baked into the session (it is a parameter-array entry the symbolic
-    /// phase reads), so it could not be moved live even if the engine wanted
-    /// to.
+    /// The interior-point engine calls this on every solve entry, which is how a
+    /// changed `common.threads` reaches the factor.
     void set_num_threads(int num_threads);
 
     /// The thread count the factor is currently configured with -- the STORED
     /// option, which reconfigure() and set_num_threads() both keep in step.
     int num_threads() const { return opts_.threads; }
 
-    /// The LIVE backend session's own count, read through
-    /// SymmetricFactor::threads(). Distinct from
-    /// num_threads() above, which answers "what is this object configured
-    /// with"; this one answers "what will the next backend call apply", which
-    /// is what a boundary observation of the factor wants. The two agree
-    /// whenever set_num_threads() is the only thing that has moved the count,
-    /// which is the case for every hven caller.
+    /// The factor's own count, read through SymmetricFactor::threads(): what
+    /// has reached the factor, where num_threads() above is what this object is
+    /// configured with. The two agree whenever set_num_threads() is the only
+    /// thing that has moved the count, which is the case for every hven caller.
+    /// Neither is the count a sparse MKL session runs on, which is at most 6.
     int session_num_threads() const noexcept { return factor_.threads(); }
 
     /// Drop the factorization, the symbolic analysis and the assembly buffer.
@@ -129,8 +113,9 @@ class KktFactorization {
     /// PatternCheck::kVerify -- if the buffer's sparsity pattern is not the
     /// analyzed one; a pattern change is a caller error here, not a numeric
     /// outcome, and its remedy is compute().
-    /// Performs the analysis that a non-finite matrix left owed; the failure of
-    /// that analysis is recorded as compute() records one.
+    /// Performs the analysis that a non-finite matrix left owed, or that another
+    /// thread count asks for; the failure of that analysis is recorded as
+    /// compute() records one.
     ///
     /// The verification is an O(nnz) walk of the whole KKT matrix, and this
     /// call sits inside the inertia ladder, so on a solve it runs several

@@ -592,7 +592,7 @@ struct SsnResult {
     Index factorizations = 0;
     // Pardiso phase-11 symbolic analyses paid. 1 for the first solve of a new
     // structure on this engine, 0 for every later solve of the same structure
-    // -- banner section 3.
+    // on the same thread count -- banner section 3.
     Index symbolic_analyses = 0;
     // Retained-analysis hits on the engine's factor
     // (QpCounters::diagnostics.symbolic_analysis_reuses; detail/kkt/kkt_factor.h, THE RETAINED

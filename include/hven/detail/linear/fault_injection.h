@@ -503,9 +503,10 @@ struct PardisoIparmObserver {
 // thread scope inside the session were deleted outright; it is not, and
 // cannot be, evidence that the scope engages.
 //
-// It exists for SymmetricFactor::set_threads, and it pins the half of
-// that setter's claim which has no public observable: that a mid-life change
-// lands in the configuration a subsequent backend call reads. The rest of
+// It exists for the rule that one analysis has one count (session_threads,
+// symmetric_factor_mkl.cpp): the analysis, factorize() and the solves of a session
+// are all issued on it, set_threads() reaches it only through a new analysis, and no
+// count is above the cap. None of that has a public observable. The rest of
 // the claim is carried by traced data flow (every phase reaches the backend
 // through the one run_phase call site, which constructs its thread scope
 // from this same field) and by behavioural coverage of the scope itself in
@@ -516,6 +517,9 @@ struct ThreadCountObserver {
     static void reset() {
         recorded = false;
         last_config_num_threads = -1;
+        last_call_num_threads = -1;
+        analysis_config_num_threads = -1;
+        factorize_config_num_threads = -1;
     }
 
     // -1 rather than 0 as the unset value: 0 is a REAL count here (it means
@@ -527,6 +531,15 @@ struct ThreadCountObserver {
     // backend solve was issued. Named for what it is -- see the literal-name
     // paragraph above.
     static inline int last_config_num_threads = -1;
+
+    // The count that same solve asked MKL for: one where the analysis is spent.
+    static inline int last_call_num_threads = -1;
+
+    // The same field as the last symbolic phase and the last factorize() on the platform
+    // session were issued; -1 until one was. The dense arm's fallback is not seen here,
+    // its solves are.
+    static inline int analysis_config_num_threads = -1;
+    static inline int factorize_config_num_threads = -1;
 };
 
 // NOT a fault injector either -- a read-only OBSERVER (both backends), taken at

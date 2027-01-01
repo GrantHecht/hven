@@ -16,7 +16,7 @@
 
 namespace hven::linear::detail {
 
-// THE ANALYSIS TALLY: an exact count, taken at this boundary, of the
+// THE ANALYSIS TALLY: a count, taken at this boundary, of the
 // symbolic analyses the PLATFORM (sparse) backend completes on the calling
 // thread while a tally is open -- every SymmetricFactor instance, including the
 // short-lived ones an engine builds and drops inside one call, which no
@@ -26,13 +26,16 @@ namespace hven::linear::detail {
 // the structural key factorize()'s own pattern guard uses), its order and
 // stored-entry count, and every Options field that reaches the symbolic phase
 // (decomposition, ordering, weighted matching, matrix scaling, pivot strategy,
-// factorization algorithm, pivot perturbation): an analysis a repeat names
-// could have been skipped by reusing the earlier one's symbolic, so the repeat
-// count bounds what symbolic reuse could save.
+// factorization algorithm, pivot perturbation; on MKL also the count of threads
+// the analysis ran on): an analysis a repeat names
+// could have been skipped by reusing the earlier one's symbolic, except one that
+// a solve on fewer threads had spent, so the repeat count bounds what symbolic
+// reuse could save.
 //
-// The dense arm's analyze() runs no symbolic phase and is not counted; nor is a
-// failed analysis (Counters::analyze_count's rule). Tallies nest per thread,
-// and every open tally sees every analysis -- a nested one counts a sub-extent
+// The dense arm's analyze() runs no symbolic phase and is not counted; nor is
+// the analysis of its sparse fallback, or a failed analysis
+// (Counters::analyze_count's rule). Tallies nest per thread, and every open
+// tally sees every counted analysis -- a nested one counts a sub-extent
 // of the enclosing one's. Observation only: opening a tally changes no result.
 // Not shared across threads: an analysis is seen by the tallies open on the
 // thread that ran it.

@@ -255,9 +255,11 @@ backends with no thread control", and Apple stores and applies nothing). Refusin
 at `validate()` would make one options struct valid on one build of the library
 and an error on another, which breaks the one-source-two-builds use (a consumer
 or a test suite that sets `threads = 4` and is then built both ways). MKL itself
-accepts `mkl_set_num_threads_local(n)` under `mkl_sequential` as a no-op, so no
-code path differs and no iparm value changes. `SymmetricFactor::threads()` still
-reports the stored request, not an effective width. A consumer that needs
+accepts `mkl_set_num_threads_local(n)` under `mkl_sequential` as a no-op. hven
+counts one thread there for every sparse factorization, so another count takes no
+new analysis, in the engines as in `SymmetricFactor`, and the count for conditional
+reproducibility is 1. `SymmetricFactor::threads()` still reports the stored request,
+not an effective width. A consumer that needs
 multi-threaded Pardiso must build with `intel`.
 
 ## LTO installs (2026-09-14)

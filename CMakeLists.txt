@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(hven VERSION 0.2.3 LANGUAGES CXX)
+project(hven VERSION 0.2.4 LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -116,6 +116,11 @@ elseif(HVEN_MKL_THREADING STREQUAL "sequential")
     set(MKL_USE_SEQUENTIAL ON)
 else()
     unset(MKL_USE_SEQUENTIAL)
+endif()
+# The MKL adapter asks MKL's OpenMP runtime whether a call can have threads of its own. Defined
+# where MKL comes without that runtime; where it is missing by mistake, the link fails.
+if(MKL_USE_SEQUENTIAL OR (WIN32 AND MKL_USE_TBB))
+    add_compile_definitions(HVEN_MKL_NO_OPENMP)
 endif()
 
 # Floating-point optimization policy, for the library, its tests and its bench alike.

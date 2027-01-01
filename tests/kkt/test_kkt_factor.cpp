@@ -9,6 +9,8 @@
 #include <hven/core/errors.h>
 #include <hven/detail/kkt/kkt_factor.h>
 
+#include "support/mkl_threading.h"
+
 using namespace hven;
 using hven::Index;
 using hven::SpMatRM;
@@ -236,6 +238,35 @@ TEST(KktFactor, NeedsAnalysisPreservesCallSiteCounting) {
     // retained), so the counts are the KktFactor's cumulative ones (kkt_counters()).
     EXPECT_EQ(kkt_counters(k).analyze_count, symbolic_analyses);
     EXPECT_EQ(kkt_counters(k).factorize_count, 3);
+}
+
+// One for an analysis the decision asks for, a factorization that throws included, and on MKL one
+// for the analysis that the factor repeats for another thread count.
+TEST(KktFactor, TheChargeScopeCountsTheAnalysesOfTheDecisionAndOfTheFactor) {
+    KktFactor k(1, hven::linear::DensePolicy::kNever);
+    Index charged = 0;
+    const auto charge_of = [&](const SpMatRM &K) {
+        charged = 0;
+        const AnalysisDecision decision = analysis_decision(k, K);
+        const AnalysisChargeScope charge(k, decision, charged);
+        (void)factorize_checked(k, K, decision);
+    };
+    EXPECT_THROW(charge_of(make_kkt3(std::numeric_limits<double>::infinity())), hven::BackendError);
+    EXPECT_EQ(charged, 1);
+
+    charge_of(make_kkt3_different_pattern());
+    EXPECT_EQ(charged, 1);
+    charge_of(make_kkt3_different_pattern());
+    EXPECT_EQ(charged, 0);
+    k.factor.set_threads(2);
+    charge_of(make_kkt3_different_pattern());
+#if defined(USE_ACCELERATE_SPARSE) || HVEN_TEST_MKL_SEQUENTIAL
+    EXPECT_EQ(charged, 0) << "one analysis serves every count";
+#else
+    EXPECT_EQ(charged, 1);
+#endif
+    charge_of(make_kkt3_different_pattern());
+    EXPECT_EQ(charged, 0);
 }
 
 // The measurement that says NO decline exists on the eliminated
