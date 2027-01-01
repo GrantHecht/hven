@@ -1638,24 +1638,9 @@ void SqpSolverImpl::decide_restoration_status(SolveState &st, AssemblyEvalSeam &
     }
 }
 
-SqpSolverImpl::RestorationOutcome
-SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand,
-                                 bool all_rows) {
-    // Reset every call: a solve may enter restoration more than
-    // once (a resumed restoration followed by a second request),
-    // and this flag must describe only THIS call's outcome. See
-    // its declaration above for what it is for.
-    st.resto.moved_x = false;
-    st.resto.duals_cleared = false;
-    st.resto.stopped_in_recovery = false;
-    if (mj.passed_before_asking) { // the solve ends at x, which has nothing to restore
-        return RestorationOutcome::kRefused;
-    }
-
-    // Majors already spent, on both phases, at this point.
-    const Index spent = iter + 1 + st.out.counters.restoration_iters;
-
+std::optional<SqpSolverImpl::RestorationOutcome>
+SqpSolverImpl::check_restoration_allowed(SolveState &st, const MajorState &mj, Index iter,
+                                         Index spent, bool all_rows) {
     // THE ENTRY RULE (SqpOptions::max_restoration_entries). A first
     // request is serviced. A later one is serviced only below the cap AND only when
     // the main loop has accepted a step since the previous resume: a request from
@@ -1709,6 +1694,234 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.kkt = mj.kkt;
         st.resto.f = st.ev.f;
         return RestorationOutcome::kRefused;
+    }
+    return std::nullopt;
+}
+
+const Vec *SqpSolverImpl::pick_phase_start(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                           const RestorationCandidate &cand, NlpEval &resto_ev) {
+    // THE START, ADOPTED ONLY ON MEASURED EVIDENCE: the phase starts
+    // at an offered candidate iff h THERE is below h at the entry, both read
+    // off the CALLER-scale bundles the wrapper is built from (header note).
+    const Vec *x_start = &st.x;
+    if (cand.continue_from != nullptr) {
+        x_start = cand.x;
+        resto_ev = *cand.continue_from;
+        seam.to_caller_scale(resto_ev);
+    } else if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
+        const double h_entry = constraint_violation_l1(resto_ev);
+        NlpEval ev_cand;
+        bool take = false;
+        if (cand.values_ev == nullptr) {
+            // UNMEASURED (the elastic route): the evaluation that
+            // supplies h is the one the wrapper needs anyway, so the
+            // guard costs one full eval whether or not it passes.
+            ev_cand = trial_full(seam, *cand.x, st.lambda_e, st.lambda_i, st.out.evaluation_errors,
+                                 "at a restoration start candidate");
+            ++st.out.counters.evals_full;
+            seam.to_caller_scale(ev_cand);
+            take = ev_cand.all_finite && jacobian_values_finite(ev_cand) &&
+                   constraint_violation_l1(ev_cand) < h_entry;
+        } else if (cand.values_ev->all_finite) {
+            // MEASURED (a rejected trial): the guard reads a MAPPED COPY of
+            // the trial's own values bundle -- no model query, so a refusal
+            // HERE costs nothing at all.
+            // THE FINITENESS SCREENS ARE TAKEN AT ENGINE SCALE HERE and after the map on
+            // the arm above: `to_caller_scale` multiplies by POSITIVE FINITE factors, and
+            // finiteness is invariant under those, so the two arms screen one predicate.
+            NlpEval probe = *cand.values_ev;
+            seam.to_caller_scale(probe);
+            // AND THE MAP CANNOT MANUFACTURE A TAKE: the row factors are positive, so an
+            // overflow there can only RAISE this probe's h, which the comparison refuses.
+            if (constraint_violation_l1(probe) < h_entry) {
+                // The values-only query already charged is UPGRADED in
+                // place -- one query RECLASSIFIED, never a second one
+                // charged (solver_counters.h's EVAL ECONOMICS exception).
+                // A failure here leaves the bundle non-finite, which the screen
+                // below refuses: counted here, for no rollback follows it -- once
+                // per rejected trial, so not where the read for the quasi-Newton
+                // pair has just failed at the same trial and was counted.
+                std::string cand_failure;
+                refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
+                if (!mj.trial_derivatives_counted) {
+                    note_derivative_failure(st.out.evaluation_errors, *cand.values_ev, cand_failure,
+                                            "at a restoration start candidate");
+                }
+                ++st.out.counters.evals_full;
+                --st.out.counters.diagnostics.evals_values;
+                // Charged even if the finiteness screen below then refuses:
+                // the query really did fetch the derivatives.
+                if (cand.values_ev->all_finite && jacobian_values_finite(*cand.values_ev)) {
+                    ev_cand = std::move(*cand.values_ev);
+                    seam.to_caller_scale(ev_cand);
+                    take = true;
+                }
+            }
+        }
+        if (take) {
+            x_start = cand.x;
+            resto_ev = std::move(ev_cand);
+            // THE FLAG IS WRITTEN ON THE ROW, NOT ON `history.back()`:
+            // every request site now pushes AFTER
+            // this call, so the row carries its final value.
+            //
+            // Writing it to the ALREADY-PUSHED row left the emitted
+            // `sqp.major` line stale by one field.
+            mj.row.restoration_seed_used = true;
+        }
+    }
+    return x_start;
+}
+
+SqpSolverImpl::RestorationOutcome
+SqpSolverImpl::leave_phase_without_resume(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                          NlpModelAssembly &bridge, Index iter,
+                                          RestorationPhase &ph) {
+    // NOT FEASIBLE ENOUGH: the phase's other outcome. The restored
+    // point and the restoration's own multipliers are what is
+    // returned -- on the kOptimal arm they are the SUBGRADIENT
+    // CERTIFICATE (sqp_solver_types.h's SqpResult note); on the others
+    // they are the best evidence available at that point and not a
+    // certificate. The status does not encode which, deliberately:
+    // a caller that needs the distinction checks the certificate
+    // (four lines -- tests/sqp/test_sqp_restoration.cpp does exactly
+    // that) rather than reading it off a bool bolted on
+    // here.
+    //
+    // AND THE EXCURSION RECORD IS WRITTEN HERE TOO, on
+    // the same terms as the resume arm's: this is the phase's other MEASURED
+    // outcome, `feas_out` is above `feas_tol` by the test above, and `f_out` is
+    // the objective of the phase's last point, whichever point this exit reports. Written before
+    // the switch below, which decides only how the exit is SPELLED and not what was measured.
+    record_restoration_excursion(st.out.counters, ph.excursion_h_in, ph.h_r, ph.excursion_f_in,
+                                 ph.ev_r.f, ph.rs.status, ph.kkt_r.feasibility);
+    // The entry point's own multipliers and start flag, for the no-worse exit below.
+    Vec entry_x = st.x;
+    Vec entry_lambda_e = st.lambda_e;
+    Vec entry_lambda_i = st.lambda_i;
+    const bool entry_at_start = st.at_start;
+    st.x = ph.x_r;
+    st.ev_lags_x = true;
+    st.at_start = false;
+    // The point being reported is now the RESTORED point, which
+    // no in-loop QpSolution (qs/seed) was ever solved at -- see
+    // this flag's own declaration note.
+    st.resto.moved_x = true;
+    st.lambda_e = ph.rs_lambda_e;
+    st.lambda_i = detail::engine_rows(ph.rs).lambda_i;
+    // AND THEY ARRIVE ALREADY IN THE CALLER'S UNITS. The
+    // sub-solve above ran with `ropts.row_scaling = false` over the
+    // RAW model, so these selectors -- and `rs.z` below -- carry no
+    // factor of this solve's. The export boundary is told so, and skips
+    // the ENGINE->CALLER map for exactly these blocks; applying it
+    // would divide a caller-scale price by `sf` a second time.
+    st.resto.multipliers_are_caller_scale = true;
+    st.resto.kkt = ph.kkt_r;
+    // THE BOUND PRICE MUST COME FROM THE RESTORATION PROBLEM, not
+    // from kkt_r. evaluate_kkt reports z = grad L at an active
+    // bound, and grad L carries grad f -- which is exactly the
+    // term a subgradient certificate of h must NOT contain. The
+    // sub-solve's own z is the price of the SAME box in the
+    // feasibility problem, whose objective has no x-block, so its
+    // x-part is precisely the normal-cone component of
+    // Je^T lambda_e + Ji^T lambda_i. Without this the certificate
+    // fails on every problem whose infeasible stationary point
+    // sits on a bound -- MEASURED: the box-blocked equality
+    // fixture reports z = 0 and a residual of 1 where the
+    // certificate calls for z = -1 and 0.
+    st.resto.kkt.z = ph.phase_wrapper->original_x(ph.rs.z);
+    st.resto.f = ph.ev_r.f;
+    // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, taken HERE because
+    // `ev_r` is a local of this function and dies at its end: nothing of it
+    // reaches `finish` except `f` and the engine-unit `kkt_r`, and `st.ev` is
+    // NOT replaced on this path -- it is still the PRE-restoration evaluation,
+    // at a point this solve is no longer returning. Measured against
+    // `st.resto.kkt`, whose `z` is the restoration problem's own bound price
+    // (substituted just above, for the reason stated there), so the
+    // stationarity read here is the one the certificate is stated in.
+    st.resto.diag = stash_declared_diagnostics(ph.ev_r, st.resto.kkt, ph.x_r,
+                                               detail::engine_rows(ph.rs).lambda_i, seam.lower(),
+                                               seam.upper(), true, opts_.common.feasibility_tol);
+    decide_restoration_status(st, seam, bridge, ph);
+    // The least point in place of the last. Not on an infeasible verdict: it speaks of the point
+    // the phase ended at.
+    // Nor in a stopped phase, which returns the point it was entered from.
+    const bool reports_least = st.resto.status != SolveStatus::kInfeasible &&
+                               !ph.stopped_in_recovery &&
+                               report_least(st, mj, seam, ph, ph.gates_r.reported());
+    // THE NO-WORSE EXIT. A restoration that ends here has failed to restore, and
+    // the point it reports must be no worse, in the feasibility that the solve reports (the
+    // inf-norm over rows and box, in the caller's units), than the point it was entered from: the
+    // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
+    // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
+    // point is reported with its own multipliers and measurement, and the verdict stands. The
+    // verdict kInfeasible with kNone keeps the restored point, whether or not its linearized
+    // constraints are proved infeasible later: it is a statement about that point. A point that the
+    // second-order check refuted is a failed restoration like any other and is held to the rule,
+    // its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
+    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    // A STALLED END HAS NO USE FOR A POINT WITHOUT AN OBJECTIVE: only a statement about the
+    // constraints can rest on one. The entry point, whose objective was measured, is reported.
+    const bool stalled_without_objective =
+        st.resto.status == SolveStatus::kStalled && !objective_finite(ph.ev_r);
+    if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
+        !ph.stopped_in_recovery && !reports_least &&
+        (stalled_without_objective || !ph.gates_r.no_worse_than(ph.entry_gates))) {
+        st.x = std::move(entry_x);
+        st.resto.moved_x = false;
+        st.resto.multipliers_are_caller_scale = false;
+        st.resto.kkt = mj.kkt;
+        st.resto.f = st.ev.f;
+        st.lambda_e = std::move(entry_lambda_e);
+        st.lambda_i = std::move(entry_lambda_i);
+        st.at_start = entry_at_start;
+        st.ev_lags_x = false;
+    }
+    if (st.resto.moved_x && !reports_least && !objective_finite(ph.ev_r)) {
+        // Not asked for again by a scaled solve's final measurement.
+        missing_at_return_.f = !std::isfinite(ph.ev_r.f);
+        missing_at_return_.gradient = !ph.ev_r.grad.allFinite();
+        unmeasured_reason_ = ph.reading.failure;
+    }
+    note_exit(st, iter,
+              st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
+              : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
+                                                             : "failed",
+              st.resto.moved_x ? std::optional<double>(reports_least ? ph.least_h : ph.h_r)
+                               : std::optional<double>(constraint_violation_l1(st.ev)));
+    if (ph.stopped_in_recovery) {
+        return_entry_point(st, mj, ph);
+    } else if (ph.latch_is_phase_terminal_stop) {
+        // The stop landed on the converged phase's own terminal row and no second-order check
+        // was due (a due one ends with the stop, which leaves rs.status kInterrupted and the
+        // branch above): no-op, so the verdict above, which claims no infeasibility, is the exit.
+        st.interrupted = false;
+        st.stop_return_best = false;
+    }
+    return RestorationOutcome::kExited;
+}
+
+SqpSolverImpl::RestorationOutcome
+SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand,
+                                 bool all_rows) {
+    // Reset every call: a solve may enter restoration more than
+    // once (a resumed restoration followed by a second request),
+    // and this flag must describe only THIS call's outcome. See
+    // its declaration above for what it is for.
+    st.resto.moved_x = false;
+    st.resto.duals_cleared = false;
+    st.resto.stopped_in_recovery = false;
+    if (mj.passed_before_asking) { // the solve ends at x, which has nothing to restore
+        return RestorationOutcome::kRefused;
+    }
+
+    // Majors already spent, on both phases, at this point.
+    const Index spent = iter + 1 + st.out.counters.restoration_iters;
+
+    const bool continuation = all_rows;
+    if (const auto refused = check_restoration_allowed(st, mj, iter, spent, all_rows)) {
+        return *refused;
     }
     st.resto.used = true;
     if (!continuation) {
@@ -1799,76 +2012,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // costs one O(me + mi) pass and no model query.
     ph.excursion_h_in = constraint_violation_l1(st.ev);
     ph.excursion_f_in = st.ev.f;
-    // THE START, ADOPTED ONLY ON MEASURED EVIDENCE: the phase starts
-    // at an offered candidate iff h THERE is below h at the entry, both read
-    // off the CALLER-scale bundles the wrapper is built from (header note).
-    const Vec *x_start = &st.x;
-    if (cand.continue_from != nullptr) {
-        x_start = cand.x;
-        resto_ev = *cand.continue_from;
-        seam.to_caller_scale(resto_ev);
-    } else if (cand.x != nullptr && cand.x->size() == st.x.size() && cand.x->allFinite()) {
-        const double h_entry = constraint_violation_l1(resto_ev);
-        NlpEval ev_cand;
-        bool take = false;
-        if (cand.values_ev == nullptr) {
-            // UNMEASURED (the elastic route): the evaluation that
-            // supplies h is the one the wrapper needs anyway, so the
-            // guard costs one full eval whether or not it passes.
-            ev_cand = trial_full(seam, *cand.x, st.lambda_e, st.lambda_i, st.out.evaluation_errors,
-                                 "at a restoration start candidate");
-            ++st.out.counters.evals_full;
-            seam.to_caller_scale(ev_cand);
-            take = ev_cand.all_finite && jacobian_values_finite(ev_cand) &&
-                   constraint_violation_l1(ev_cand) < h_entry;
-        } else if (cand.values_ev->all_finite) {
-            // MEASURED (a rejected trial): the guard reads a MAPPED COPY of
-            // the trial's own values bundle -- no model query, so a refusal
-            // HERE costs nothing at all.
-            // THE FINITENESS SCREENS ARE TAKEN AT ENGINE SCALE HERE and after the map on
-            // the arm above: `to_caller_scale` multiplies by POSITIVE FINITE factors, and
-            // finiteness is invariant under those, so the two arms screen one predicate.
-            NlpEval probe = *cand.values_ev;
-            seam.to_caller_scale(probe);
-            // AND THE MAP CANNOT MANUFACTURE A TAKE: the row factors are positive, so an
-            // overflow there can only RAISE this probe's h, which the comparison refuses.
-            if (constraint_violation_l1(probe) < h_entry) {
-                // The values-only query already charged is UPGRADED in
-                // place -- one query RECLASSIFIED, never a second one
-                // charged (solver_counters.h's EVAL ECONOMICS exception).
-                // A failure here leaves the bundle non-finite, which the screen
-                // below refuses: counted here, for no rollback follows it -- once
-                // per rejected trial, so not where the read for the quasi-Newton
-                // pair has just failed at the same trial and was counted.
-                std::string cand_failure;
-                refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
-                if (!mj.trial_derivatives_counted) {
-                    note_derivative_failure(st.out.evaluation_errors, *cand.values_ev, cand_failure,
-                                            "at a restoration start candidate");
-                }
-                ++st.out.counters.evals_full;
-                --st.out.counters.diagnostics.evals_values;
-                // Charged even if the finiteness screen below then refuses:
-                // the query really did fetch the derivatives.
-                if (cand.values_ev->all_finite && jacobian_values_finite(*cand.values_ev)) {
-                    ev_cand = std::move(*cand.values_ev);
-                    seam.to_caller_scale(ev_cand);
-                    take = true;
-                }
-            }
-        }
-        if (take) {
-            x_start = cand.x;
-            resto_ev = std::move(ev_cand);
-            // THE FLAG IS WRITTEN ON THE ROW, NOT ON `history.back()`:
-            // every request site now pushes AFTER
-            // this call, so the row carries its final value.
-            //
-            // Writing it to the ALREADY-PUSHED row left the emitted
-            // `sqp.major` line stale by one field.
-            mj.row.restoration_seed_used = true;
-        }
-    }
+    const Vec *x_start = pick_phase_start(st, mj, seam, cand, resto_ev);
     // UNDER A REDUCED EQUALITY BASIS the phase restores the retained rows only, so its pinned
     // end-game cannot re-create the dependence the split removed.
     const NlpModel &phase_model = bridge.model();
@@ -2099,128 +2243,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         return resume_from_restoration(st, iter, ph, reduction_resume);
     }
 
-    // NOT FEASIBLE ENOUGH: the phase's other outcome. The restored
-    // point and the restoration's own multipliers are what is
-    // returned -- on the kOptimal arm they are the SUBGRADIENT
-    // CERTIFICATE (sqp_solver_types.h's SqpResult note); on the others
-    // they are the best evidence available at that point and not a
-    // certificate. The status does not encode which, deliberately:
-    // a caller that needs the distinction checks the certificate
-    // (four lines -- tests/sqp/test_sqp_restoration.cpp does exactly
-    // that) rather than reading it off a bool bolted on
-    // here.
-    //
-    // AND THE EXCURSION RECORD IS WRITTEN HERE TOO, on
-    // the same terms as the resume arm's: this is the phase's other MEASURED
-    // outcome, `feas_out` is above `feas_tol` by the test above, and `f_out` is
-    // the objective of the phase's last point, whichever point this exit reports. Written before
-    // the switch below, which decides only how the exit is SPELLED and not what was measured.
-    record_restoration_excursion(st.out.counters, ph.excursion_h_in, ph.h_r, ph.excursion_f_in,
-                                 ph.ev_r.f, ph.rs.status, ph.kkt_r.feasibility);
-    // The entry point's own multipliers and start flag, for the no-worse exit below.
-    Vec entry_x = st.x;
-    Vec entry_lambda_e = st.lambda_e;
-    Vec entry_lambda_i = st.lambda_i;
-    const bool entry_at_start = st.at_start;
-    st.x = ph.x_r;
-    st.ev_lags_x = true;
-    st.at_start = false;
-    // The point being reported is now the RESTORED point, which
-    // no in-loop QpSolution (qs/seed) was ever solved at -- see
-    // this flag's own declaration note.
-    st.resto.moved_x = true;
-    st.lambda_e = ph.rs_lambda_e;
-    st.lambda_i = detail::engine_rows(ph.rs).lambda_i;
-    // AND THEY ARRIVE ALREADY IN THE CALLER'S UNITS. The
-    // sub-solve above ran with `ropts.row_scaling = false` over the
-    // RAW model, so these selectors -- and `rs.z` below -- carry no
-    // factor of this solve's. The export boundary is told so, and skips
-    // the ENGINE->CALLER map for exactly these blocks; applying it
-    // would divide a caller-scale price by `sf` a second time.
-    st.resto.multipliers_are_caller_scale = true;
-    st.resto.kkt = ph.kkt_r;
-    // THE BOUND PRICE MUST COME FROM THE RESTORATION PROBLEM, not
-    // from kkt_r. evaluate_kkt reports z = grad L at an active
-    // bound, and grad L carries grad f -- which is exactly the
-    // term a subgradient certificate of h must NOT contain. The
-    // sub-solve's own z is the price of the SAME box in the
-    // feasibility problem, whose objective has no x-block, so its
-    // x-part is precisely the normal-cone component of
-    // Je^T lambda_e + Ji^T lambda_i. Without this the certificate
-    // fails on every problem whose infeasible stationary point
-    // sits on a bound -- MEASURED: the box-blocked equality
-    // fixture reports z = 0 and a residual of 1 where the
-    // certificate calls for z = -1 and 0.
-    st.resto.kkt.z = ph.phase_wrapper->original_x(ph.rs.z);
-    st.resto.f = ph.ev_r.f;
-    // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, taken HERE because
-    // `ev_r` is a local of this function and dies at its end: nothing of it
-    // reaches `finish` except `f` and the engine-unit `kkt_r`, and `st.ev` is
-    // NOT replaced on this path -- it is still the PRE-restoration evaluation,
-    // at a point this solve is no longer returning. Measured against
-    // `st.resto.kkt`, whose `z` is the restoration problem's own bound price
-    // (substituted just above, for the reason stated there), so the
-    // stationarity read here is the one the certificate is stated in.
-    st.resto.diag = stash_declared_diagnostics(ph.ev_r, st.resto.kkt, ph.x_r,
-                                               detail::engine_rows(ph.rs).lambda_i, seam.lower(),
-                                               seam.upper(), true, opts_.common.feasibility_tol);
-    decide_restoration_status(st, seam, bridge, ph);
-    // The least point in place of the last. Not on an infeasible verdict: it speaks of the point
-    // the phase ended at.
-    // Nor in a stopped phase, which returns the point it was entered from.
-    const bool reports_least = st.resto.status != SolveStatus::kInfeasible &&
-                               !ph.stopped_in_recovery &&
-                               report_least(st, mj, seam, ph, ph.gates_r.reported());
-    // THE NO-WORSE EXIT. A restoration that ends here has failed to restore, and
-    // the point it reports must be no worse, in the feasibility that the solve reports (the
-    // inf-norm over rows and box, in the caller's units), than the point it was entered from: the
-    // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
-    // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
-    // point is reported with its own multipliers and measurement, and the verdict stands. The
-    // verdict kInfeasible with kNone keeps the restored point, whether or not its linearized
-    // constraints are proved infeasible later: it is a statement about that point. A point that the
-    // second-order check refuted is a failed restoration like any other and is held to the rule,
-    // its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
-    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
-    // A STALLED END HAS NO USE FOR A POINT WITHOUT AN OBJECTIVE: only a statement about the
-    // constraints can rest on one. The entry point, whose objective was measured, is reported.
-    const bool stalled_without_objective =
-        st.resto.status == SolveStatus::kStalled && !objective_finite(ph.ev_r);
-    if (!(st.resto.status == SolveStatus::kInfeasible && st.resto.reason == StopReason::kNone) &&
-        !ph.stopped_in_recovery && !reports_least &&
-        (stalled_without_objective || !ph.gates_r.no_worse_than(ph.entry_gates))) {
-        st.x = std::move(entry_x);
-        st.resto.moved_x = false;
-        st.resto.multipliers_are_caller_scale = false;
-        st.resto.kkt = mj.kkt;
-        st.resto.f = st.ev.f;
-        st.lambda_e = std::move(entry_lambda_e);
-        st.lambda_i = std::move(entry_lambda_i);
-        st.at_start = entry_at_start;
-        st.ev_lags_x = false;
-    }
-    if (st.resto.moved_x && !reports_least && !objective_finite(ph.ev_r)) {
-        // Not asked for again by a scaled solve's final measurement.
-        missing_at_return_.f = !std::isfinite(ph.ev_r.f);
-        missing_at_return_.gradient = !ph.ev_r.grad.allFinite();
-        unmeasured_reason_ = ph.reading.failure;
-    }
-    note_exit(st, iter,
-              st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
-              : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
-                                                             : "failed",
-              st.resto.moved_x ? std::optional<double>(reports_least ? ph.least_h : ph.h_r)
-                               : std::optional<double>(constraint_violation_l1(st.ev)));
-    if (ph.stopped_in_recovery) {
-        return_entry_point(st, mj, ph);
-    } else if (ph.latch_is_phase_terminal_stop) {
-        // The stop landed on the converged phase's own terminal row and no second-order check
-        // was due (a due one ends with the stop, which leaves rs.status kInterrupted and the
-        // branch above): no-op, so the verdict above, which claims no infeasibility, is the exit.
-        st.interrupted = false;
-        st.stop_return_best = false;
-    }
-    return RestorationOutcome::kExited;
+    return leave_phase_without_resume(st, mj, seam, bridge, iter, ph);
 }
 
 double SqpSolverImpl::restoration_restart_radius() const {

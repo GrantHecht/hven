@@ -2687,6 +2687,22 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The phase's other outcome: the restored point is returned, or the entry point is put back.
+    RestorationOutcome leave_phase_without_resume(SolveState &st, MajorState &mj,
+                                                  AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
+                                                  Index iter, RestorationPhase &ph);
+
+    /// The point the phase starts at: &st.x or cand.x, so it lives as long as the caller's own; the
+    /// bundle of a candidate that is taken goes into `resto_ev`.
+    const Vec *pick_phase_start(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                const RestorationCandidate &cand, NlpEval &resto_ev);
+
+    /// The refusals of a restoration request: the entry rule and the budget. Empty where it is
+    /// serviced.
+    std::optional<RestorationOutcome> check_restoration_allowed(SolveState &st,
+                                                                const MajorState &mj, Index iter,
+                                                                Index spent, bool all_rows);
+
     /// The first model evaluation, and the fall back to a cold start where the seeded prices
     /// refuse.
     void evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0, bool warm_ingest);
