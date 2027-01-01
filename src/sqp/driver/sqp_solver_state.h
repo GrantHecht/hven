@@ -334,14 +334,9 @@ struct SqpSolverImpl::SolveState {
     // x restarts the window, and so does the entry of an elastic/restoration phase
     // (enter_restoration).
     detail::RefusalWindow guard_window;
-    bool guard_stalled = false;
-    // Which caller-unit test refused the major the stall exit ended on (its stop detail).
-    bool guard_stall_stationarity = false;
-    bool guard_stall_complementarity = false;
     // THE MAIN QPs ASKED SINCE THE LAST JUDGED STEP (asked_subproblems.h), and whether the solve
     // ended because one came up again.
     detail::AskedSubproblems asked;
-    bool repeated_qp = false;
     // PRICES ESTIMATED AGAIN (fit_standing_prices): whether the last commit was an unjudged step
     // that left x as it was, and the points already tried.
     bool x_stood = false;
@@ -651,8 +646,6 @@ struct SqpSolverImpl::SolveState {
     // can still move; so it can after a step that moves the point and only counts as no motion.
     bool stepped_zero = false;
     Vec zero_step_lambda_e, zero_step_lambda_i;
-    // THE PHASE'S STALL WINDOW FIRED at the last measured pass.
-    bool resto_stalled = false;
     // EVENTS FIRED, beside `rows_pushed` and for the same reason: the identity
     // `events_fired == rows_pushed` is what proves nothing but `push_history`
     // fires the callback, exactly as `rows_pushed == history.size()` proves
@@ -891,6 +884,13 @@ struct SqpSolverImpl::MajorState {
     // callback stop was latched. Selects StopReason::kStopRequested over
     // kCallbackStop and nothing else.
     bool token_exit = false;
+    bool guard_stalled = false;
+    // Which caller-unit test refused the major the stall exit ended on (its stop detail).
+    bool guard_stall_stationarity = false;
+    bool guard_stall_complementarity = false;
+    bool repeated_qp = false;
+    // THE PHASE'S STALL WINDOW FIRED at the last measured pass.
+    bool resto_stalled = false;
 #ifdef HVEN_TESTING
     // The walk engine this major's walk ran on (solve_with_walk), for the ladder seam's stand-in
     // for that walk's own failed exit (SqpLadderSeam::fail_walk_qps), which invalidates its cache.

@@ -1367,7 +1367,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 put_back_row_values(st);
             }
             {
-                const bool guard_stall = !mj.converged && !mj.interrupted_exit && !st.repeated_qp &&
+                const bool guard_stall = !mj.converged && !mj.interrupted_exit && !mj.repeated_qp &&
                                          st.limit_exit == SolveStatus::kStalled;
                 // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
                 // complementarity, or both, at the major that completed the window.
@@ -1375,20 +1375,20 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 if (mj.converged && st.moved_onto_bounds) {
                     guard_detail = kMovedOntoBoundsNote;
                 }
-                if (st.repeated_qp && !mj.converged) {
+                if (mj.repeated_qp && !mj.converged) {
                     guard_detail = st.exit_detail;
                 }
                 if (guard_stall) {
                     const char *stationarity = "a stationarity component stayed above "
                                                "optimality_tol";
                     const char *complementarity = "the complementarity stayed above optimality_tol";
-                    guard_detail = st.guard_stall_stationarity && st.guard_stall_complementarity
+                    guard_detail = mj.guard_stall_stationarity && mj.guard_stall_complementarity
                                        ? fmt::format("{}, and {}", stationarity, complementarity)
-                                   : st.guard_stall_complementarity ? std::string(complementarity)
+                                   : mj.guard_stall_complementarity ? std::string(complementarity)
                                                                     : std::string(stationarity);
                 }
                 // At the iteration limit after a refusal by a row or bound: what fails.
-                if (!mj.converged && !mj.interrupted_exit && !st.repeated_qp && mj.refused_by_row &&
+                if (!mj.converged && !mj.interrupted_exit && !mj.repeated_qp && mj.refused_by_row &&
                     st.limit_exit == SolveStatus::kOptimal && !is_restoration_sub_driver_) {
                     guard_detail = describe_failing_test(st, mj, seam);
                 }
@@ -1430,7 +1430,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // returned x has moved away from, exactly the st.resto.moved_x
             // reasoning elsewhere in this loop.
             check_major_pushed_once(iter);
-            if (st.repeated_qp) {
+            if (mj.repeated_qp) {
                 publish_stop_at(iter, StopReason::kNone, st.exit_detail);
             }
             return finish_best(st.limit_exit != SolveStatus::kOptimal

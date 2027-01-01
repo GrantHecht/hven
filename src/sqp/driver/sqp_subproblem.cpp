@@ -1255,7 +1255,7 @@ SqpSolverImpl::handle_repeated_subproblem(SolveState &st, MajorState &mj, Assemb
             push_history(st, mj, mj.row);
             return MajorOutcome::kFinishCurrent;
         }
-        st.repeated_qp = true;
+        mj.repeated_qp = true;
         st.exit_detail = "the same QP subproblem came up again with no step judged since, also "
                          "after one was solved with nothing kept from earlier subproblems";
         // The restoration's own problem has other variables, rows and units than the caller's.

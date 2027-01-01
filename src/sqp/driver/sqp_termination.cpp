@@ -588,9 +588,9 @@ void SqpSolverImpl::test_convergence(SolveState &st, MajorState &mj, AssemblyEva
                 // measure has not fallen by kRefusalStallFactor. An iterate still moving is
                 // making progress the measure may not show yet; it restarts the window.
                 if (st.guard_window.refuse(verdict.refusal_measure(), st.x)) {
-                    st.guard_stalled = true;
-                    st.guard_stall_stationarity = !verdict.stationarity.accepted;
-                    st.guard_stall_complementarity = !verdict.complementarity_accepted;
+                    mj.guard_stalled = true;
+                    mj.guard_stall_stationarity = !verdict.stationarity.accepted;
+                    mj.guard_stall_complementarity = !verdict.complementarity_accepted;
                     caller_guard_acceptable_ =
                         detail::caller_stationarity_guard(
                             mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(),

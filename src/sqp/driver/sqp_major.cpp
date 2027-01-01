@@ -764,7 +764,7 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
         // walk-tolerance iterates are not yet capturable still shows its progress. The window
         // keeps the running minimum.
         if (phase_.stall != nullptr) {
-            st.resto_stalled = phase_.stall->observe(
+            mj.resto_stalled = phase_.stall->observe(
                 phase_.stall_offset + detail::restoration_work(st.out.counters, kernel_alone()),
                 parent_h);
         }
@@ -2673,7 +2673,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     // THE RESTORATION PHASE'S STALL, on the sub-driver only: a work limit of
     // the phase's own, labelled for the parent by `phase_.stall_fired`. The caller's
     // ceiling wins the label when both hold.
-    const bool stall_exhausted = !mj.converged && !work_exhausted && st.resto_stalled;
+    const bool stall_exhausted = !mj.converged && !work_exhausted && mj.resto_stalled;
     const auto time_spent = [&] {
         return opts_.common.time_limit_seconds &&
                std::chrono::duration<double>(std::chrono::steady_clock::now() -
@@ -2698,7 +2698,7 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     const bool token_stop = !mj.converged && !st.interrupted && budget.stop.stop_requested();
     // THE GUARD'S STALL ends the solve on the limits' terms: never costing an answer
     // already found, never buying another major.
-    const bool guard_stall_exhausted = !mj.converged && st.guard_stalled;
+    const bool guard_stall_exhausted = !mj.converged && mj.guard_stalled;
     // THE MOVE ONTO THE BOUNDS, after the work limits are polled: where only the bounds' price
     // times distance keeps x from passing, the variables it charges are moved onto their sides
     // and the whole test decides there. It costs one evaluation and no major.
