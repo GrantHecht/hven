@@ -53,6 +53,77 @@ void SqpSolverImpl::choose_failure_route(SolveState &st, MajorState &mj,
     route.without_proof = elastic_reasons_without_proof(st, mj, seam, retryable, rung_left);
 }
 
+bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
+    switch (qs.status) {
+    case QpStatus::kNumericalError:
+    case QpStatus::kIterationLimit:
+    case QpStatus::kInexact: // resolved before any consumer reads it; a failure if not
+        break;
+    case QpStatus::kOptimal:
+    case QpStatus::kInfeasible:
+        return false;
+    }
+    if (qs.x.size() != qp.n() || !qs.x.allFinite()) {
+        return false;
+    }
+    for (Index i = 0; i < qp.n(); ++i) {
+        if (qs.x(i) < qp.lower(i) - bound_tol || qs.x(i) > qp.upper(i) + bound_tol) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// THE RETRY LADDER'S NEXT RUNG, read and not taken: each rung is used at most once until a
+// subproblem is answered, and is skipped when it would not change the QP or its start.
+RetryRung SqpSolverImpl::next_rung(SolveState &st, MajorState &mj) {
+    const QpSolution &q = mj.qs;
+    detail::RetryRungInputs in;
+    in.used = st.subproblem.retry_rungs_used;
+    in.window_active =
+        std::any_of(q.tr_active.begin(), q.tr_active.end(), [](bool b) { return b; });
+    // The length of a step that stands in for one the engine did not give is not known: a
+    // smaller region is tried.
+    in.step_inf = q.x_stands_in                       ? std::numeric_limits<double>::infinity()
+                  : q.x.size() > 0 && q.x.allFinite() ? q.x.lpNorm<Eigen::Infinity>()
+                                                      : 0.0;
+    in.shrunk_radius = shrunk_radius(st.iterate.delta);
+    in.warm_nonempty = st.subproblem.last_solve_warm_nonempty;
+    // R3 and R4 change the walk: they are no other question to the kernel.
+    in.walk_owned = mj.walk_owns_this_qp && !kernel_alone();
+    in.dependent_or_zero_motion = q.counters.diagnostics.dep_blocker_terminations > 0 ||
+                                  q.counters.diagnostics.zero_motion_cap_hits > 0;
+    in.primal_regularization = opts_.qp.primal_regularization;
+    return detail::choose_retry_rung(in);
+}
+
+detail::RetryRung choose_retry_rung(const RetryRungInputs &in) {
+    const auto unused = [&](RetryRung r) { return (in.used & static_cast<std::uint8_t>(r)) == 0; };
+    // R1 only when the shrink CUTS the failed walk: its window was active, or its reach exceeds
+    // the shrunk radius. Otherwise the retry would replay the failure.
+    if (unused(RetryRung::kShrink) && (in.window_active || in.step_inf > in.shrunk_radius)) {
+        return RetryRung::kShrink;
+    }
+    // R2 only after a start with a side, or one made for a warm start: else the cold start IS it.
+    if (unused(RetryRung::kCold) && in.warm_nonempty) {
+        return RetryRung::kCold;
+    }
+    // R3 and R4 change the walk's engine or override, so only a walk failure takes them.
+    if (!in.walk_owned) {
+        return RetryRung::kNone;
+    }
+    if (unused(RetryRung::kAlgebra)) {
+        return RetryRung::kAlgebra;
+    }
+    // R4 only after a dependent-blocker or zero-motion termination, and only when the raised
+    // value differs from the configured one.
+    if (unused(RetryRung::kRegularization) && in.dependent_or_zero_motion &&
+        retry_regularization(in.primal_regularization) != in.primal_regularization) {
+        return RetryRung::kRegularization;
+    }
+    return RetryRung::kNone;
+}
+
 // A failed subproblem with no step to judge: the next rung of the retry ladder, and where none is
 // left whether the solve ends or asks for a restoration.
 SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &st, MajorState &mj,
@@ -170,85 +241,29 @@ SqpSolverImpl::AfterFailure SqpSolverImpl::retry_failed_subproblem(SolveState &s
     return AfterFailure::kEnd;
 }
 
-// The same decision where the elastic ladder gave no answer either.
-SqpSolverImpl::AfterFailure
-SqpSolverImpl::retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
-                                                 const AssemblyEvalSeam &seam, Index iter) {
-    // AN EXHAUSTED LADDER INSIDE THE PHASE IS A ROUTED FAILURE FIRST:
-    // its nested restoration request is always refused, so a rung left at this
-    // iterate is tried before it. The curvature switch still reads the refusal.
-    //
-    // THE SAME IN THE MAIN DRIVER WHEN NOTHING ELSE IS LEFT (qp-degen D3): the two exits
-    // below that end the solve at once -- the no-restoration-at-a-feasible-point rule
-    // (G2), and a restoration request the entry rule refuses (no step accepted since the
-    // last resume, or the entry cap spent; or restoration not allowed) -- are taken only
-    // after the rungs left at this iterate. Prior art: at a QP failure at a feasible point,
-    // shrink, then a terminal exit (docs/notes/2026-12-restoration-invariant.md section 4).
-    // A request restoration would service keeps its place (KLV's trigger).
-    const bool ladder_exit_is_terminal =
-        is_restoration_sub_driver_ || !allow_restoration_ ||
-        (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) ||
-        !detail::restoration_entry_admissible(
-            st.resto.entries, opts_.advanced.max_restoration_entries,
-            st.record.out.counters.steps_accepted, st.resto.accepted_at_resume);
-    if (ladder_exit_is_terminal && !phase_.stop_on_qp_failure && mj.walk_owns_this_qp &&
-        st.subproblem.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
-        mj.qs.x.size() == st.subproblem.qp.n() && mj.qs.x.allFinite()) {
-        const RetryRung rung = next_rung(st, mj);
-        if (rung != RetryRung::kNone &&
-            !(rung == RetryRung::kShrink && shrink_hits_floor(st.iterate.delta))) {
-            ++st.subproblem.qp_failures_in_a_row;
-            ++st.record.out.counters.qp_failures_routed;
-            st.record.out.counters.diagnostics.qp_failures_in_a_row_peak =
-                std::max(st.record.out.counters.diagnostics.qp_failures_in_a_row_peak,
-                         st.subproblem.qp_failures_in_a_row);
-            // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
-            // subproblem: counted by what it was, traced once, a notice (the solve goes
-            // on).
-            note_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
-            count_rejected_step(st, detail::RejectCause::kNone);
-            mj.row.verdict = StepVerdict::kReject;
-            push_history(st, mj, mj.row);
-            take_rung(st, mj, seam, iter, rung);
-            return AfterFailure::kRetry;
-        }
+void SqpSolverImpl::note_qp_failure(SolveState &st, Index iter, const char *failure_s,
+                                    bool ends_solve) {
+    if (failure_s == nullptr) {
+        return;
     }
-    // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT. The main QP
-    // failed (a solver failure, not a verified-infeasible linearization) at a point the
-    // convergence test already calls feasible, and the elastic tier could not finish it
-    // either: restoration has nothing to restore there -- it resumes at once, resets the
-    // radius and hands the same QP back, up to `max_restoration_entries` times. Ends as
-    // the subproblem failure it is (IPOPT refuses restoration at an almost-feasible point;
-    // Uno enters it only on an infeasible subproblem).
-    if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
-        mj.row.verdict = StepVerdict::kReject;
-        note_qp_failure(st, iter, count_qp_failure(st.record, mj), true);
-        return AfterFailure::kEnd;
-    }
-    return AfterFailure::kRestore;
+    emit_message([&] {
+        MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
+        m.s = failure_s;
+        m.k = st.subproblem.qp_failures_in_a_row;
+        m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
+        return m;
+    });
 }
 
-// THE RETRY LADDER'S NEXT RUNG, read and not taken: each rung is used at most once until a
-// subproblem is answered, and is skipped when it would not change the QP or its start.
-RetryRung SqpSolverImpl::next_rung(SolveState &st, MajorState &mj) {
-    const QpSolution &q = mj.qs;
-    detail::RetryRungInputs in;
-    in.used = st.subproblem.retry_rungs_used;
-    in.window_active =
-        std::any_of(q.tr_active.begin(), q.tr_active.end(), [](bool b) { return b; });
-    // The length of a step that stands in for one the engine did not give is not known: a
-    // smaller region is tried.
-    in.step_inf = q.x_stands_in                       ? std::numeric_limits<double>::infinity()
-                  : q.x.size() > 0 && q.x.allFinite() ? q.x.lpNorm<Eigen::Infinity>()
-                                                      : 0.0;
-    in.shrunk_radius = shrunk_radius(st.iterate.delta);
-    in.warm_nonempty = st.subproblem.last_solve_warm_nonempty;
-    // R3 and R4 change the walk: they are no other question to the kernel.
-    in.walk_owned = mj.walk_owns_this_qp && !kernel_alone();
-    in.dependent_or_zero_motion = q.counters.diagnostics.dep_blocker_terminations > 0 ||
-                                  q.counters.diagnostics.zero_motion_cap_hits > 0;
-    in.primal_regularization = opts_.qp.primal_regularization;
-    return detail::choose_retry_rung(in);
+bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) const {
+    return !is_restoration_sub_driver_ &&
+           detail::subproblem_failure_at_feasible_point_applies(
+               mj.qs.status, mj.feasibility_gates().within(opts_.common.feasibility_tol));
+}
+
+bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
+    return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
+           feasible;
 }
 
 // THE RUNG, TAKEN: the change it makes to the next solve and the seed it
@@ -307,77 +322,62 @@ void SqpSolverImpl::take_rung(SolveState &st, MajorState &mj, const AssemblyEval
     }
 }
 
-void SqpSolverImpl::note_qp_failure(SolveState &st, Index iter, const char *failure_s,
-                                    bool ends_solve) {
-    if (failure_s == nullptr) {
-        return;
-    }
-    emit_message([&] {
-        MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
-        m.s = failure_s;
-        m.k = st.subproblem.qp_failures_in_a_row;
-        m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
-        return m;
-    });
-}
-
-bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) const {
-    return !is_restoration_sub_driver_ &&
-           detail::subproblem_failure_at_feasible_point_applies(
-               mj.qs.status, mj.feasibility_gates().within(opts_.common.feasibility_tol));
-}
-
-bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
-    switch (qs.status) {
-    case QpStatus::kNumericalError:
-    case QpStatus::kIterationLimit:
-    case QpStatus::kInexact: // resolved before any consumer reads it; a failure if not
-        break;
-    case QpStatus::kOptimal:
-    case QpStatus::kInfeasible:
-        return false;
-    }
-    if (qs.x.size() != qp.n() || !qs.x.allFinite()) {
-        return false;
-    }
-    for (Index i = 0; i < qp.n(); ++i) {
-        if (qs.x(i) < qp.lower(i) - bound_tol || qs.x(i) > qp.upper(i) + bound_tol) {
-            return false;
+// The same decision where the elastic ladder gave no answer either.
+SqpSolverImpl::AfterFailure
+SqpSolverImpl::retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
+                                                 const AssemblyEvalSeam &seam, Index iter) {
+    // AN EXHAUSTED LADDER INSIDE THE PHASE IS A ROUTED FAILURE FIRST:
+    // its nested restoration request is always refused, so a rung left at this
+    // iterate is tried before it. The curvature switch still reads the refusal.
+    //
+    // THE SAME IN THE MAIN DRIVER WHEN NOTHING ELSE IS LEFT (qp-degen D3): the two exits
+    // below that end the solve at once -- the no-restoration-at-a-feasible-point rule
+    // (G2), and a restoration request the entry rule refuses (no step accepted since the
+    // last resume, or the entry cap spent; or restoration not allowed) -- are taken only
+    // after the rungs left at this iterate. Prior art: at a QP failure at a feasible point,
+    // shrink, then a terminal exit (docs/notes/2026-12-restoration-invariant.md section 4).
+    // A request restoration would service keeps its place (KLV's trigger).
+    const bool ladder_exit_is_terminal =
+        is_restoration_sub_driver_ || !allow_restoration_ ||
+        (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) ||
+        !detail::restoration_entry_admissible(
+            st.resto.entries, opts_.advanced.max_restoration_entries,
+            st.record.out.counters.steps_accepted, st.resto.accepted_at_resume);
+    if (ladder_exit_is_terminal && !phase_.stop_on_qp_failure && mj.walk_owns_this_qp &&
+        st.subproblem.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
+        mj.qs.x.size() == st.subproblem.qp.n() && mj.qs.x.allFinite()) {
+        const RetryRung rung = next_rung(st, mj);
+        if (rung != RetryRung::kNone &&
+            !(rung == RetryRung::kShrink && shrink_hits_floor(st.iterate.delta))) {
+            ++st.subproblem.qp_failures_in_a_row;
+            ++st.record.out.counters.qp_failures_routed;
+            st.record.out.counters.diagnostics.qp_failures_in_a_row_peak =
+                std::max(st.record.out.counters.diagnostics.qp_failures_in_a_row_peak,
+                         st.subproblem.qp_failures_in_a_row);
+            // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
+            // subproblem: counted by what it was, traced once, a notice (the solve goes
+            // on).
+            note_qp_failure(st, iter, count_qp_failure(st.record, mj), false);
+            count_rejected_step(st, detail::RejectCause::kNone);
+            mj.row.verdict = StepVerdict::kReject;
+            push_history(st, mj, mj.row);
+            take_rung(st, mj, seam, iter, rung);
+            return AfterFailure::kRetry;
         }
     }
-    return true;
-}
-
-detail::RetryRung choose_retry_rung(const RetryRungInputs &in) {
-    const auto unused = [&](RetryRung r) { return (in.used & static_cast<std::uint8_t>(r)) == 0; };
-    // R1 only when the shrink CUTS the failed walk: its window was active, or its reach exceeds
-    // the shrunk radius. Otherwise the retry would replay the failure.
-    if (unused(RetryRung::kShrink) && (in.window_active || in.step_inf > in.shrunk_radius)) {
-        return RetryRung::kShrink;
+    // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT. The main QP
+    // failed (a solver failure, not a verified-infeasible linearization) at a point the
+    // convergence test already calls feasible, and the elastic tier could not finish it
+    // either: restoration has nothing to restore there -- it resumes at once, resets the
+    // radius and hands the same QP back, up to `max_restoration_entries` times. Ends as
+    // the subproblem failure it is (IPOPT refuses restoration at an almost-feasible point;
+    // Uno enters it only on an infeasible subproblem).
+    if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
+        mj.row.verdict = StepVerdict::kReject;
+        note_qp_failure(st, iter, count_qp_failure(st.record, mj), true);
+        return AfterFailure::kEnd;
     }
-    // R2 only after a start with a side, or one made for a warm start: else the cold start IS it.
-    if (unused(RetryRung::kCold) && in.warm_nonempty) {
-        return RetryRung::kCold;
-    }
-    // R3 and R4 change the walk's engine or override, so only a walk failure takes them.
-    if (!in.walk_owned) {
-        return RetryRung::kNone;
-    }
-    if (unused(RetryRung::kAlgebra)) {
-        return RetryRung::kAlgebra;
-    }
-    // R4 only after a dependent-blocker or zero-motion termination, and only when the raised
-    // value differs from the configured one.
-    if (unused(RetryRung::kRegularization) && in.dependent_or_zero_motion &&
-        retry_regularization(in.primal_regularization) != in.primal_regularization) {
-        return RetryRung::kRegularization;
-    }
-    return RetryRung::kNone;
-}
-
-bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
-    return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
-           feasible;
+    return AfterFailure::kRestore;
 }
 
 } // namespace hven::detail

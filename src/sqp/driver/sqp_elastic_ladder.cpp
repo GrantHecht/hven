@@ -153,6 +153,65 @@ static QpSolution elastic_evidence_seed(const ElasticQp &e, const QpProblem &qp,
     return s;
 }
 
+// One climb of the ladder: where it stands and what it has cost.
+struct ElasticClimb {
+    QpSolution qs_e;      ///< the answer of the rung that the climb stands on
+    QpSolution qs_e_prev; ///< the rung before, where has_prev_rung: the stall test compares the two
+    bool has_prev_rung = false;
+    /// `qs_e` is a step that the rule refuses, taken as one (KernelQpAnswer::taken_refused). It is
+    /// no minimizer, so the evidence at the cap reads neither this rung nor the one before.
+    bool taken = false;
+    bool prev_taken = false; ///< the same of `qs_e_prev`
+    /// The climb ended on the proof of the multiplier stop, or at the cap on the evidence that
+    /// raising the weight no longer lowers the violation. The stall test sets nothing here.
+    bool exhausted_exit = false;
+    double rho = 0.0;       ///< the penalty of the last rung
+    double row_limit = 0.0; ///< the miss of a row that the kernel's rungs relax from
+    Index rungs_climbed = 0;
+    Index ladder_minor_total = 0; // report-only, as the next
+    Index ladder_fact_total = 0;
+};
+
+// One rung. One that is called infeasible, which it cannot be, is a failed one
+// (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
+// rows. A rung does not look for a way down where its second order is not verified: measured, that
+// wins nothing.
+static QpSolution solve_elastic_rung_on_kernel(const QpEngine &engine, const QpProblem &qp,
+                                               const QpSolution &seed, const SqpOptions &opts,
+                                               const ElasticLadderServices &services,
+                                               bool &taken_refused,
+                                               const detail::kernel::KernelStart *start) {
+    detail::ElasticRungKernel &kernel = *services.kernel;
+    const detail::DualSignUnits *const units = services.dual_sign_units;
+    detail::InnerFailures *const failures = services.failures;
+    detail::QnLiftBridge *const qn = services.qn;
+    const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
+    SideAnswer a = solve_side_on_kernel(
+        detail::InnerPlace::kElasticKernel, kernel.adapter, engine, qp, kernel.counts,
+        /*infeasible_is_failure=*/true, failures, qn, [&] {
+            return detail::KernelQpRequest{.qp = with_hessian(qp, qn),
+                                           .seed = &seed,
+                                           .stop = kernel.stop,
+                                           .deadline = kernel.deadline,
+                                           .inexact = &bounds,
+                                           .compare_with_zero = false,
+                                           .nlp_feasibility_tol = opts.common.feasibility_tol,
+                                           .take_lower_step = true,
+                                           .leave_points = false,
+                                           .use_declaration =
+                                               qn == nullptr || qn->declares_convex_hessian(),
+                                           .row_limit = kernel.row_limit,
+                                           .start = start,
+                                           .low_rank = low_rank_of(qn)};
+        });
+    if (start != nullptr) {
+        ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
+    }
+    taken_refused = a.taken_refused;
+    kernel.counts.taken_refused += taken_refused ? 1 : 0;
+    return std::move(a.solution);
+}
+
 // THE TIER-SOLVED RUNG. One elastic rung, solved by the interior-point kernel
 // instead of the walk, and mapped back into the `QpSolution` shape the ladder reads.
 //
@@ -234,115 +293,6 @@ static double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &
     }
     return r;
 }
-
-// One rung. One that is called infeasible, which it cannot be, is a failed one
-// (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
-// rows. A rung does not look for a way down where its second order is not verified: measured, that
-// wins nothing.
-static QpSolution solve_elastic_rung_on_kernel(const QpEngine &engine, const QpProblem &qp,
-                                               const QpSolution &seed, const SqpOptions &opts,
-                                               const ElasticLadderServices &services,
-                                               bool &taken_refused,
-                                               const detail::kernel::KernelStart *start) {
-    detail::ElasticRungKernel &kernel = *services.kernel;
-    const detail::DualSignUnits *const units = services.dual_sign_units;
-    detail::InnerFailures *const failures = services.failures;
-    detail::QnLiftBridge *const qn = services.qn;
-    const detail::QpInexactBounds bounds = scaled_solve_bounds(opts, units);
-    SideAnswer a = solve_side_on_kernel(
-        detail::InnerPlace::kElasticKernel, kernel.adapter, engine, qp, kernel.counts,
-        /*infeasible_is_failure=*/true, failures, qn, [&] {
-            return detail::KernelQpRequest{.qp = with_hessian(qp, qn),
-                                           .seed = &seed,
-                                           .stop = kernel.stop,
-                                           .deadline = kernel.deadline,
-                                           .inexact = &bounds,
-                                           .compare_with_zero = false,
-                                           .nlp_feasibility_tol = opts.common.feasibility_tol,
-                                           .take_lower_step = true,
-                                           .leave_points = false,
-                                           .use_declaration =
-                                               qn == nullptr || qn->declares_convex_hessian(),
-                                           .row_limit = kernel.row_limit,
-                                           .start = start,
-                                           .low_rank = low_rank_of(qn)};
-        });
-    if (start != nullptr) {
-        ++(a.start_refused ? kernel.counts.failed_end_refused : kernel.counts.started_from_failed);
-    }
-    taken_refused = a.taken_refused;
-    kernel.counts.taken_refused += taken_refused ? 1 : 0;
-    return std::move(a.solution);
-}
-
-#ifdef HVEN_TESTING
-// THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
-// way the guard exists for, after the kernel returned it and before the guard reads it.
-void corrupt_optimal_answer(QpSolution &qs) {
-    using detail::testing::SqpLadderSeam;
-    ++SqpLadderSeam::corrupted;
-    switch (SqpLadderSeam::corrupt_kind) {
-    case 1: // one NaN in the step, the rest as solved
-        qs.x(0) = std::numeric_limits<double>::quiet_NaN();
-        break;
-    case 2: // the step one entry too long
-        qs.x.conservativeResize(qs.x.size() + 1);
-        qs.x(qs.x.size() - 1) = 0.0;
-        break;
-    case 3: // one NaN equality multiplier
-        qs.lambda_e(0) = std::numeric_limits<double>::quiet_NaN();
-        break;
-    case 4: // the inequality multipliers one entry too long
-        qs.lambda_i.conservativeResize(qs.lambda_i.size() + 1);
-        qs.lambda_i(qs.lambda_i.size() - 1) = 0.0;
-        break;
-    case 5: // one NaN in the LAST entry of the step (an elastic rung's last slack)
-        qs.x(qs.x.size() - 1) = std::numeric_limits<double>::quiet_NaN();
-        break;
-    default:
-        break;
-    }
-}
-#endif
-
-SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
-                                            SqpElasticEntry entry, QpStatus main_status,
-                                            bool usable) {
-    SqpElasticLadderRow lr;
-    lr.entry = entry;
-    lr.main_status = main_status;
-    lr.rung_status = report.taken_for_step ? QpStatus::kInexact : report.qp_status;
-    lr.rho = report.rho_final;
-    lr.rungs = report.rungs_climbed;
-    lr.closed = report.closed;
-    lr.reduced = report.reduced;
-    lr.promises_f = report.promises_f;
-    lr.slack_l1 = report.slack_l1;
-    lr.exhausted = !usable;
-    lr.rho_0 = report.rho_0;
-    lr.minor_iterations = report.total_minor_iters;
-    lr.factorizations = report.total_factorizations;
-    return lr;
-}
-
-// One climb of the ladder: where it stands and what it has cost.
-struct ElasticClimb {
-    QpSolution qs_e;      ///< the answer of the rung that the climb stands on
-    QpSolution qs_e_prev; ///< the rung before, where has_prev_rung: the stall test compares the two
-    bool has_prev_rung = false;
-    /// `qs_e` is a step that the rule refuses, taken as one (KernelQpAnswer::taken_refused). It is
-    /// no minimizer, so the evidence at the cap reads neither this rung nor the one before.
-    bool taken = false;
-    bool prev_taken = false; ///< the same of `qs_e_prev`
-    /// The climb ended on the proof of the multiplier stop, or at the cap on the evidence that
-    /// raising the weight no longer lowers the violation. The stall test sets nothing here.
-    bool exhausted_exit = false;
-    double rho = 0.0;       ///< the penalty of the last rung
-    double row_limit = 0.0; ///< the miss of a row that the kernel's rungs relax from
-    Index rungs_climbed = 0;
-    Index ladder_minor_total = 0; // report-only, as the next
-    Index ladder_fact_total = 0;
-};
 
 // Solves rung after rung at rising weights until one of the ladder's reasons to end holds.
 static void climb_elastic_ladder(QpEngine &engine, const QpProblem &qp, ElasticQp &elastic,
@@ -801,6 +751,56 @@ ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
     report.elastic = std::move(elastic);
     report.qs_e = std::move(climb.qs_e);
     return report;
+}
+
+#ifdef HVEN_TESTING
+// THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
+// way the guard exists for, after the kernel returned it and before the guard reads it.
+void corrupt_optimal_answer(QpSolution &qs) {
+    using detail::testing::SqpLadderSeam;
+    ++SqpLadderSeam::corrupted;
+    switch (SqpLadderSeam::corrupt_kind) {
+    case 1: // one NaN in the step, the rest as solved
+        qs.x(0) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    case 2: // the step one entry too long
+        qs.x.conservativeResize(qs.x.size() + 1);
+        qs.x(qs.x.size() - 1) = 0.0;
+        break;
+    case 3: // one NaN equality multiplier
+        qs.lambda_e(0) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    case 4: // the inequality multipliers one entry too long
+        qs.lambda_i.conservativeResize(qs.lambda_i.size() + 1);
+        qs.lambda_i(qs.lambda_i.size() - 1) = 0.0;
+        break;
+    case 5: // one NaN in the LAST entry of the step (an elastic rung's last slack)
+        qs.x(qs.x.size() - 1) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    default:
+        break;
+    }
+}
+#endif
+
+SqpElasticLadderRow make_elastic_ladder_row(const ElasticLadderReport &report,
+                                            SqpElasticEntry entry, QpStatus main_status,
+                                            bool usable) {
+    SqpElasticLadderRow lr;
+    lr.entry = entry;
+    lr.main_status = main_status;
+    lr.rung_status = report.taken_for_step ? QpStatus::kInexact : report.qp_status;
+    lr.rho = report.rho_final;
+    lr.rungs = report.rungs_climbed;
+    lr.closed = report.closed;
+    lr.reduced = report.reduced;
+    lr.promises_f = report.promises_f;
+    lr.slack_l1 = report.slack_l1;
+    lr.exhausted = !usable;
+    lr.rho_0 = report.rho_0;
+    lr.minor_iterations = report.total_minor_iters;
+    lr.factorizations = report.total_factorizations;
+    return lr;
 }
 
 QpSolution certified_feasibility_fallback(QpEngine &engine, const QpProblem &qp, const NlpEval &ev,

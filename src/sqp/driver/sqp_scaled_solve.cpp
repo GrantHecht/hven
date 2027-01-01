@@ -31,30 +31,6 @@
 
 namespace hven::detail {
 
-// True when no bound of the bridge's box (read through its absent-bound threshold, as
-// ColumnScaledModel reads it) and no entry of `x0` leaves the double range on the wrong side when
-// divided by its column factor `d` (column_scaling.h, OVERFLOW). A negative lower or a positive
-// upper bound that overflows becomes the infinity of its own side, which is exactly a dropped
-// bound, so it is not a veto; a positive lower or a negative upper bound that overflows would
-// describe no point. A warm-start point is not checked: one that overflows is non-finite after
-// the division and the ingest gate then starts the solve from `x0` rather than throwing.
-static bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0,
-                                         const Vec &d) {
-    const Vec &lower = bridge.model().lower();
-    const Vec &upper = bridge.model().upper();
-    const double threshold = bridge.infinite_bound();
-    for (Index j = 0; j < d.size(); ++j) {
-        const double lo = detail::normalize_bound(lower(j), threshold);
-        const double up = detail::normalize_bound(upper(j), threshold);
-        if ((std::isfinite(lo) && lo > 0.0 && !std::isfinite(lo / d(j))) ||
-            (std::isfinite(up) && up < 0.0 && !std::isfinite(up / d(j))) ||
-            !std::isfinite(x0(j) / d(j))) {
-            return false;
-        }
-    }
-    return true;
-}
-
 // THE CARRIED COLUMN DECISION (SqpWarmState::column_factors): usable
 // when it is sized to this problem and every factor is a finite positive power of
 // two inside [1/limit, limit] -- the only values the rule produces. A record that is
@@ -87,6 +63,30 @@ static detail::ColumnScaling carried_column_scaling(const Vec &f) {
         cs.cols = f;
     }
     return cs;
+}
+
+// True when no bound of the bridge's box (read through its absent-bound threshold, as
+// ColumnScaledModel reads it) and no entry of `x0` leaves the double range on the wrong side when
+// divided by its column factor `d` (column_scaling.h, OVERFLOW). A negative lower or a positive
+// upper bound that overflows becomes the infinity of its own side, which is exactly a dropped
+// bound, so it is not a veto; a positive lower or a negative upper bound that overflows would
+// describe no point. A warm-start point is not checked: one that overflows is non-finite after
+// the division and the ingest gate then starts the solve from `x0` rather than throwing.
+static bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0,
+                                         const Vec &d) {
+    const Vec &lower = bridge.model().lower();
+    const Vec &upper = bridge.model().upper();
+    const double threshold = bridge.infinite_bound();
+    for (Index j = 0; j < d.size(); ++j) {
+        const double lo = detail::normalize_bound(lower(j), threshold);
+        const double up = detail::normalize_bound(upper(j), threshold);
+        if ((std::isfinite(lo) && lo > 0.0 && !std::isfinite(lo / d(j))) ||
+            (std::isfinite(up) && up < 0.0 && !std::isfinite(up / d(j))) ||
+            !std::isfinite(x0(j) / d(j))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // ===========================================================================

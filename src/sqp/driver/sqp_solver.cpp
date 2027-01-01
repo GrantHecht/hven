@@ -50,24 +50,25 @@
 
 namespace hven::detail {
 
-SqpResult SqpSolverImpl::solve(const NlpModel &model) {
-    // The shared clock on THIS overload too (the boundary is
-    // stated per public entry). It has no argument refusal of its own, so the
-    // clock starts first and the start_point() read it delegates through is
-    // inside it.
-    const auto entry = std::chrono::steady_clock::now();
-    SqpResult out = solve(model, model.start_point());
-    out.wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
-    return out;
+SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
+    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
+      engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
+                                         opts.linear.dense_policy, experimental_.qp)) {
+    engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
 
-void SqpSolverImpl::attach_ledger(Ledger *ledger, std::string label_prefix) {
-    ledger_ = ledger;
-    label_prefix_ = std::move(label_prefix);
-    solve_counter_ = 0;
-    engine_->attach_ledger(ledger, label_prefix_ + "_qp");
+SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
+    : SqpSolverImpl(opts) {
+    allow_restoration_ = false;
+    is_restoration_sub_driver_ = true;
 }
+
+// OUT OF LINE FOR THE FORWARD-DECLARED SINKS. Defaulted, and
+// deliberately here rather than in the header: the two `unique_ptr` members'
+// deleters are instantiated at this point, where both types are complete, so no
+// consumer of `sqp/sqp_solver.h` has to see `trace/console_trace_sink.h`
+// (or the `fmt/color.h` it pulls) to destroy a driver.
+SqpSolverImpl::~SqpSolverImpl() = default;
 
 void SqpSolverImpl::set_options(SqpOptions o) {
     if (solve_in_flight_ || public_solve_in_flight_) {
@@ -128,10 +129,88 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     opts_ = std::move(o);
 }
 
+void SqpSolverImpl::attach_ledger(Ledger *ledger, std::string label_prefix) {
+    ledger_ = ledger;
+    label_prefix_ = std::move(label_prefix);
+    solve_counter_ = 0;
+    engine_->attach_ledger(ledger, label_prefix_ + "_qp");
+}
+
 void SqpSolverImpl::use_active_set_kernel(bool on) {
     SqpOptions o = opts_;
     o.experimental.set("sqp.active_set_kernel", on ? "true" : "false");
     set_options(std::move(o));
+}
+
+SqpResult SqpSolverImpl::solve(const NlpModel &model) {
+    // The shared clock on THIS overload too (the boundary is
+    // stated per public entry). It has no argument refusal of its own, so the
+    // clock starts first and the start_point() read it delegates through is
+    // inside it.
+    const auto entry = std::chrono::steady_clock::now();
+    SqpResult out = solve(model, model.start_point());
+    out.wall_seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry).count();
+    return out;
+}
+
+// The two model-taking overloads are wrappers. Each validates the model's box,
+// borrows it into a bridge that lives exactly as long as the call, and delegates
+// to its bridge-taking twin: the same argument checks fire in the same order
+// with the same messages, and the solve they run is the same solve.
+//
+// The bridge is built per call, deliberately. Laying it walks the model's three
+// derivative patterns once (model/nlp_model_assembly.h) -- real work, outside
+// the timed region below because it is setup, and paid per solve rather than
+// per major. A caller who solves the same model repeatedly and does not want
+// to pay it can hold its own NlpModelAssembly and call the bridge-taking
+// overload directly, which is the whole reason that overload is public.
+SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0) {
+    return solve(model, x0, SolveBudget{});
+}
+
+SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, SolveBudget budget) {
+    return solve_on_model(model, x0, budget);
+}
+
+SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0,
+                               const detail::SqpWarmState &warm, SolveBudget budget) {
+    return solve_on_model(model, x0, warm, budget);
+}
+
+SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0) {
+    return solve(bridge, x0, SolveBudget{});
+}
+
+SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget) {
+    return solve_from_entry(bridge, x0, budget, std::nullopt);
+}
+
+SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0,
+                               const detail::SqpWarmState &warm, SolveBudget budget) {
+    return solve_from_entry(bridge, x0, warm, budget, std::nullopt);
+}
+
+// --- THE PAYLOAD OVERLOADS: the shared protocol ---------------
+//
+// The hand-over checks run HERE, in the caller's frame, for the reason the
+// staging call ran them: they are the refusals a caller can act on without
+// knowing which problem the value will meet, and a caller standing at this
+// entry is the last frame that still holds the value it built. Everything that
+// needs a PROBLEM -- the block lengths and the declaration stamp -- waits for
+// consume_payload, below the seam lay.
+
+SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, const WarmStart &warm,
+                               SolveBudget budget) {
+    // THE MODEL'S OWN DEFECT FIRST, before the payload is looked at and before
+    // the bridge lay: a model that cannot describe a problem is not worth a
+    // derivative-pattern walk, and its diagnostic is the more actionable one.
+    return solve_on_model(model, x0, warm, budget);
+}
+
+SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,
+                               SolveBudget budget) {
+    return solve_from_entry(bridge, x0, warm, budget, std::nullopt);
 }
 
 // THE TWO CONSTRUCTORS AND THE DESTRUCTOR, ALL THREE OUT OF LINE.
@@ -152,71 +231,6 @@ void SqpSolverImpl::use_active_set_kernel(bool on) {
 const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
     validate(opts);
     return opts;
-}
-
-SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
-    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
-      engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_policy, experimental_.qp)) {
-    engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
-}
-
-SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
-    : SqpSolverImpl(opts) {
-    allow_restoration_ = false;
-    is_restoration_sub_driver_ = true;
-}
-
-// OUT OF LINE FOR THE FORWARD-DECLARED SINKS. Defaulted, and
-// deliberately here rather than in the header: the two `unique_ptr` members'
-// deleters are instantiated at this point, where both types are complete, so no
-// consumer of `sqp/sqp_solver.h` has to see `trace/console_trace_sink.h`
-// (or the `fmt/color.h` it pulls) to destroy a driver.
-SqpSolverImpl::~SqpSolverImpl() = default;
-
-// A second solve on this driver would run through the running one's QP engines,
-// counters, clock and callback state.
-PublicSolveScope SqpSolverImpl::enter_public_solve() {
-    refuse_public_solve_in_flight();
-    return PublicSolveScope(public_solve_in_flight_);
-}
-
-void SqpSolverImpl::clear_call_records() {
-    last_stop_reason_ = StopReason::kNone;
-    stop_detail_.clear();
-    unmeasured_reason_.clear();
-    inner_failures_ = {};
-    interrupted_ready_ = false;
-    interrupted_result_ = SqpResult{};
-    finish_record_.absolute_at_cut = true;
-    proved_distance_.clear();
-    kernel_counts_ = {};
-    elastic_kernel_counts_ = {};
-    correction_kernel_counts_ = {};
-    restoration_kernel_counts_.clear();
-    elastic_stop_counts_ = {};
-}
-
-void SqpSolverImpl::refuse_public_solve_in_flight() const {
-    if (public_solve_in_flight_) {
-        throw std::logic_error("SqpSolver::solve: a solve is in flight on this driver; another may "
-                               "only be started between calls");
-    }
-}
-
-// The two model-taking overloads are wrappers. Each validates the model's box,
-// borrows it into a bridge that lives exactly as long as the call, and delegates
-// to its bridge-taking twin: the same argument checks fire in the same order
-// with the same messages, and the solve they run is the same solve.
-//
-// The bridge is built per call, deliberately. Laying it walks the model's three
-// derivative patterns once (model/nlp_model_assembly.h) -- real work, outside
-// the timed region below because it is setup, and paid per solve rather than
-// per major. A caller who solves the same model repeatedly and does not want
-// to pay it can hold its own NlpModelAssembly and call the bridge-taking
-// overload directly, which is the whole reason that overload is public.
-SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0) {
-    return solve(model, x0, SolveBudget{});
 }
 
 template <class... Rest>
@@ -241,33 +255,52 @@ SqpResult SqpSolverImpl::solve_on_model(const NlpModel &model, Rest &&...rest) {
     return out;
 }
 
-SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, SolveBudget budget) {
-    return solve_on_model(model, x0, budget);
+SqpResult
+SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
+                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
+    // A COLD SOLVE: this entry has no warm-start source to consult. The tier seed is still cleared,
+    // for the reason the native overload below states.
+    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &) {
+        ipqp_staged_seed_.reset();
+        payload_polish_ignored_ = 0;
+        return detail::SqpWarmState{};
+    });
 }
 
-SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0,
-                               const detail::SqpWarmState &warm, SolveBudget budget) {
-    return solve_on_model(model, x0, warm, budget);
+SqpResult
+SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0,
+                                const detail::SqpWarmState &warm, SolveBudget budget,
+                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
+    // THE NATIVE ROUTE BUILDS NO TIER SEED, so it must still CLEAR one: a previous solve that armed
+    // one and never entered the tier would otherwise seed this solve's first subproblem. Same
+    // reason the payload route's own consume clears it first.
+    ipqp_staged_seed_.reset();
+    payload_polish_ignored_ = 0;
+    return solve_at_entry(
+        bridge, x0, budget, outer_entry,
+        [&](const AssemblyEvalSeam &) -> const detail::SqpWarmState & { return warm; });
 }
 
-SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0) {
-    return solve(bridge, x0, SolveBudget{});
-}
+SqpResult
+SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,
+                                SolveBudget budget,
+                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
+    // THE HAND-OVER CHECKS, in the order the staging call ran them and with
+    // the same messages, less the entry name: the core's own consistency (with
+    // the multipliers-only seed named), finiteness on every core block, and the
+    // known extension decoded and checked against the core beside it. They run
+    // HERE rather than in the public wrapper so that a model-taking caller
+    // meets them in the order it always did -- after its own box refusal and
+    // after the bridge lay.
+    require_consistent_core(warm);
+    require_finite_core(warm);
+    validate_staged_polish(warm);
 
-SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget) {
-    return solve_from_entry(bridge, x0, budget, std::nullopt);
-}
-
-void SqpSolverImpl::adopt_bridge_threshold(const NlpModelAssembly &bridge) {
-    if (bridge.infinite_bound() != opts_.common.infinite_bound) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver::solve: the bridge was laid under infinite_bound = {}, and this solve's "
-            "common.infinite_bound is {}. A bridge reads its box once, under its own threshold; "
-            "lay it under {} (NlpModelAssembly(model, {})) or solve it under {}",
-            bridge.infinite_bound(), opts_.common.infinite_bound, opts_.common.infinite_bound,
-            opts_.common.infinite_bound, bridge.infinite_bound()));
-    }
-    solve_absent_bounds_ = bridge.absent_bounds() + bridge.model().absent_bounds();
+    // THE PAYLOAD'S ONE INGEST, after the lay so the dimensions and the key are this solve's. It
+    // also owns the tier-seed reset and the polish-ignored count for this call.
+    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &seam) {
+        return consume_payload(seam, bridge, x0, warm);
+    });
 }
 
 template <class MakeWarm>
@@ -312,79 +345,16 @@ SqpSolverImpl::solve_at_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudg
     return done;
 }
 
-SqpResult
-SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, SolveBudget budget,
-                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // A COLD SOLVE: this entry has no warm-start source to consult. The tier seed is still cleared,
-    // for the reason the native overload below states.
-    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &) {
-        ipqp_staged_seed_.reset();
-        payload_polish_ignored_ = 0;
-        return detail::SqpWarmState{};
-    });
-}
-
-SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0,
-                               const detail::SqpWarmState &warm, SolveBudget budget) {
-    return solve_from_entry(bridge, x0, warm, budget, std::nullopt);
-}
-
-SqpResult
-SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0,
-                                const detail::SqpWarmState &warm, SolveBudget budget,
-                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE NATIVE ROUTE BUILDS NO TIER SEED, so it must still CLEAR one: a previous solve that armed
-    // one and never entered the tier would otherwise seed this solve's first subproblem. Same
-    // reason the payload route's own consume clears it first.
-    ipqp_staged_seed_.reset();
-    payload_polish_ignored_ = 0;
-    return solve_at_entry(
-        bridge, x0, budget, outer_entry,
-        [&](const AssemblyEvalSeam &) -> const detail::SqpWarmState & { return warm; });
-}
-
-// --- THE PAYLOAD OVERLOADS: the shared protocol ---------------
-//
-// The hand-over checks run HERE, in the caller's frame, for the reason the
-// staging call ran them: they are the refusals a caller can act on without
-// knowing which problem the value will meet, and a caller standing at this
-// entry is the last frame that still holds the value it built. Everything that
-// needs a PROBLEM -- the block lengths and the declaration stamp -- waits for
-// consume_payload, below the seam lay.
-
-SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, const WarmStart &warm,
-                               SolveBudget budget) {
-    // THE MODEL'S OWN DEFECT FIRST, before the payload is looked at and before
-    // the bridge lay: a model that cannot describe a problem is not worth a
-    // derivative-pattern walk, and its diagnostic is the more actionable one.
-    return solve_on_model(model, x0, warm, budget);
-}
-
-SqpResult SqpSolverImpl::solve(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,
-                               SolveBudget budget) {
-    return solve_from_entry(bridge, x0, warm, budget, std::nullopt);
-}
-
-SqpResult
-SqpSolverImpl::solve_from_entry(NlpModelAssembly &bridge, const Vec &x0, const WarmStart &warm,
-                                SolveBudget budget,
-                                std::optional<std::chrono::steady_clock::time_point> outer_entry) {
-    // THE HAND-OVER CHECKS, in the order the staging call ran them and with
-    // the same messages, less the entry name: the core's own consistency (with
-    // the multipliers-only seed named), finiteness on every core block, and the
-    // known extension decoded and checked against the core beside it. They run
-    // HERE rather than in the public wrapper so that a model-taking caller
-    // meets them in the order it always did -- after its own box refusal and
-    // after the bridge lay.
-    require_consistent_core(warm);
-    require_finite_core(warm);
-    validate_staged_polish(warm);
-
-    // THE PAYLOAD'S ONE INGEST, after the lay so the dimensions and the key are this solve's. It
-    // also owns the tier-seed reset and the polish-ignored count for this call.
-    return solve_at_entry(bridge, x0, budget, outer_entry, [&](const AssemblyEvalSeam &seam) {
-        return consume_payload(seam, bridge, x0, warm);
-    });
+void SqpSolverImpl::adopt_bridge_threshold(const NlpModelAssembly &bridge) {
+    if (bridge.infinite_bound() != opts_.common.infinite_bound) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver::solve: the bridge was laid under infinite_bound = {}, and this solve's "
+            "common.infinite_bound is {}. A bridge reads its box once, under its own threshold; "
+            "lay it under {} (NlpModelAssembly(model, {})) or solve it under {}",
+            bridge.infinite_bound(), opts_.common.infinite_bound, opts_.common.infinite_bound,
+            opts_.common.infinite_bound, bridge.infinite_bound()));
+    }
+    solve_absent_bounds_ = bridge.absent_bounds() + bridge.model().absent_bounds();
 }
 
 SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
@@ -555,6 +525,36 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
     // nullopt: every exit, the non-finite start included, returns a finite
     // point with zero multipliers and a valid stamp.
     out.warm_start = completed_warm_;
+}
+
+// A second solve on this driver would run through the running one's QP engines,
+// counters, clock and callback state.
+PublicSolveScope SqpSolverImpl::enter_public_solve() {
+    refuse_public_solve_in_flight();
+    return PublicSolveScope(public_solve_in_flight_);
+}
+
+void SqpSolverImpl::refuse_public_solve_in_flight() const {
+    if (public_solve_in_flight_) {
+        throw std::logic_error("SqpSolver::solve: a solve is in flight on this driver; another may "
+                               "only be started between calls");
+    }
+}
+
+void SqpSolverImpl::clear_call_records() {
+    last_stop_reason_ = StopReason::kNone;
+    stop_detail_.clear();
+    unmeasured_reason_.clear();
+    inner_failures_ = {};
+    interrupted_ready_ = false;
+    interrupted_result_ = SqpResult{};
+    finish_record_.absolute_at_cut = true;
+    proved_distance_.clear();
+    kernel_counts_ = {};
+    elastic_kernel_counts_ = {};
+    correction_kernel_counts_ = {};
+    restoration_kernel_counts_.clear();
+    elastic_stop_counts_ = {};
 }
 
 SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &bridge, const Vec &x0,
@@ -878,373 +878,6 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     return out;
 }
 
-// THE LAST MAJOR'S OWN EXACTLY-ONCE CHECK. The entry check above
-// never sees the major the solve LEAVES from -- there is no next entry,
-// so every `return` out of this loop must call this one first.
-void SqpSolverImpl::check_major_pushed_once(const RecordState &record, Index at_major) {
-    if (record.rows_pushed != record.rows_at_major_entry + 1 + record.terminal_rows) {
-        throw std::logic_error(fmt::format(
-            "SqpSolver::solve: major {} pushed {} history rows before the solve returned, "
-            "expected exactly 1 -- every path through a major records its iterate exactly "
-            "once, and the exit taken here did not",
-            at_major, record.rows_pushed - record.rows_at_major_entry));
-    }
-}
-
-SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, AssemblyEvalSeam &seam,
-                                     SolveStatus status, bool may_seed) {
-    // Those were the current iterate's, not the best one's.
-    missing_at_return_ = MissingValues{};
-    const bool best_is_current =
-        may_seed && mj.caller_violation() == st.record.mb.h && mj.row.f == st.record.mb.f;
-    st.record.out.returned_best_iterate = true;
-    st.record.out.returned_pre_restoration_point = false;
-    return finish(st, seam, std::move(st.record.out), status, st.record.mb.x, st.record.mb.lambda_e,
-                  st.record.mb.lambda_i, st.record.mb.kkt, st.record.mb.f,
-                  make_warm_start(
-                      seam,
-                      (best_is_current && st.subproblem.have_seed) ? &st.subproblem.seed : nullptr,
-                      st.subproblem.qp, st.subproblem.qp_built, &st.iterate.ev, &st.iterate.x,
-                      st.iterate.delta, st.record.last_dual_mu, opts_.qp.primal_regularization,
-                      st.globalization.strategy.get(), engine_->hot_state()),
-                  // THE BEST POINT'S OWN STASH, taken when it was captured.
-                  st.record.mb.diag);
-}
-
-// THE EXITS THAT CLEAR THE ROW MULTIPLIERS clear the bound prices with them, in the
-// warm start too: z is grad L's at the discarded ones.
-void SqpSolverImpl::clear_prices(SqpResult &finished) {
-    finished.z.setZero();
-    detail::SqpWarmAccess::mutable_state(finished.sqp_warm_start).z.setZero();
-    finish_record_.cleared_prices = true;
-}
-
-// THE NON-LIMIT NON-OPTIMAL EXITS (kOnAnyNonOptimal): the shared rule
-// decides, by the status the exit would report. kInfeasible and kInterrupted never
-// substitute; no recorded best falls back to the ordinary exit.
-//
-// THE CURVATURE-SWITCH RUN'S SWITCH EXIT HANDS BACK NO BEST POINT: a run
-// told to switch that took the switch ends at its switch point -- the iterate
-// the parent restarts the phase from on the regularized model. The best-h
-// hand-back is for the run whose result the resume gates read. Handed back from
-// the switch run, the best captured point (YORKNET 055-057: h 23136, the switch point
-// being a later, phase-infeasible iterate) started a restart that cost ~690 factorizations
-// a major, hit the stall window and ended the solve at major 1. A switch run that ends
-// otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
-bool SqpSolverImpl::best_applies(const RecordState &record, SolveStatus status) {
-    if (phase_.stop_on_qp_failure &&
-        record.out.counters.diagnostics.restoration_curvature_switches > 0) {
-        return false;
-    }
-    return record.mb.snap_valid && detail::return_best_applies(opts_.common.return_best, status);
-}
-
-// The point at hand, whose evaluation, prices and measurement are still `st.iterate.ev`,
-// `st.iterate.lambda_*` and `mj.kkt`.
-SqpResult SqpSolverImpl::finish_here(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                     SolveStatus status) {
-    return finish(
-        st, seam, std::move(st.record.out), status, st.iterate.x, st.iterate.lambda_e,
-        st.iterate.lambda_i, mj.kkt, mj.row.f,
-        make_warm_start(seam, st.subproblem.have_seed ? &st.subproblem.seed : nullptr,
-                        st.subproblem.qp, st.subproblem.qp_built, &st.iterate.ev, &st.iterate.x,
-                        st.iterate.delta, st.record.last_dual_mu, opts_.qp.primal_regularization,
-                        st.globalization.strategy.get(), engine_->hot_state()),
-        stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x, st.iterate.lambda_i,
-                                   seam.lower(), seam.upper(), true, opts_.common.feasibility_tol));
-}
-
-// THE KEPT END, where the solve went on from an optimal end (ask_at_end) and has not
-// reached a lower point, or has converged to an end that is no better.
-SqpResult SqpSolverImpl::finish_kept(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                     Index iter) {
-    kernel_counts_.end.word = detail::EndWord::kWayDownLeft;
-    kernel_counts_.way_down_refused = false; // the check has said it
-    kernel_counts_.end.kept_end_returned = st.iterate.x != st.end.kept->x;
-    put_back_end(st, mj, std::move(*st.end.kept));
-    engine_->invalidate_hot_state(); // of a later subproblem
-    missing_at_return_ = MissingValues{};
-    unmeasured_reason_.clear();
-    st.record.out.returned_pre_restoration_point = false;
-    publish_stop_at(iter, StopReason::kNone,
-                    st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote : std::string());
-    check_major_pushed_once(st.record, iter);
-    return finish_here(st, mj, seam, SolveStatus::kOptimal);
-}
-
-// Otherwise the status says how the rest ended, and the point is that status's own.
-void SqpSolverImpl::leave_kept_end_behind(SolveState &st) {
-    const double f = st.end.kept->row.f;
-    kernel_counts_.end.f_left_behind = st.solve_scaling.active ? f / st.solve_scaling.obj : f;
-    kernel_counts_.end.still_falling = st.end.since.falling;
-}
-
-std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, MajorState &mj,
-                                                              AssemblyEvalSeam &seam,
-                                                              const SolveBudget &budget,
-                                                              Index iter) {
-    // THE POST-PUSH STOP POLL. The accepted row is
-    // already in `history` and its event has fired; the commit below would
-    // move the iterate. A stop latched by that event's callback, or a
-    // requested stop token, is honoured HERE instead, so it spends no
-    // further step: the solve returns the point the row describes -- the
-    // iterate this major started from, whose evaluation and prices are
-    // still `st.iterate.ev`, `st.iterate.lambda_*` and `mj.kkt` -- with the arguments the
-    // ordinary terminal exit uses at that point. The history ends on this
-    // row (qp_solved true, history.size() == major_iters). Stop path only:
-    // without a latched stop and with a default token this is one bool
-    // read and one null test.
-    if (st.limits.interrupted || budget.stop.stop_requested()) {
-        mj.interrupted_exit = true;
-        mj.token_exit = !st.limits.interrupted;
-        check_major_pushed_once(st.record, iter);
-        // THE STEP IS NOT TAKEN, so nothing of its acceptance stands: the
-        // funnel width an h-type acceptance tightened goes back (the
-        // warm start below must describe x_k, not the untaken step), and the
-        // acceptance counters bumped on the way here are undone, consistent
-        // with steps_accepted, which the commit below owns and never reaches.
-        if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.globalization.strategy.get())) {
-            funnel->retract_last_judgement();
-        }
-        if (mj.failure_step) {
-            --st.record.out.counters.diagnostics.qp_failure_steps_accepted;
-            kernel_counts_.last_points_accepted -= mj.kernel_failed ? 1 : 0;
-        }
-        if (mj.soc_applied) {
-            --st.record.out.counters.diagnostics.soc_applied;
-        }
-        if (st.end.kept) {
-            if (!st.end.since.lower_point) {
-                return finish_kept(st, mj, seam, iter);
-            }
-            leave_kept_end_behind(st);
-        }
-        // Unless x had passed the test before this major asked: no stop costs an answer.
-        const bool passed = mj.passed_before_asking;
-        kernel_counts_.way_down_refused = passed && st.iterate.way_down_here;
-        publish_stop_at(iter, passed ? StopReason::kNone : interrupt_reason(mj),
-                        passed && st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote
-                                                               : std::string());
-        if (!passed && st.limits.interrupted && st.limits.stop_return_best && !mj.token_exit &&
-            st.record.mb.snap_valid) {
-            return finish_best(st, mj, seam, SolveStatus::kInterrupted);
-        }
-        if (passed) {
-            put_back_row_values(st.iterate);
-        }
-        return finish_here(st, mj, seam,
-                           passed ? SolveStatus::kOptimal : SolveStatus::kInterrupted);
-    }
-    return std::nullopt;
-}
-
-SqpResult SqpSolverImpl::end_at_current_point(SolveState &st, MajorState &mj,
-                                              AssemblyEvalSeam &seam, Index iter,
-                                              bool stop_returns_best) {
-    // No FRESH subproblem was solved at this exact iterate this
-    // pass (the check runs before build_subproblem); `seed` (if
-    // any) is the most recent QP solved AT this same x -- see
-    // the WARM SEEDING note for why it always still describes
-    // this x rather than some earlier one.
-    check_major_pushed_once(st.record, iter);
-    // A check that has found an answer has the later word on it.
-    kernel_counts_.way_down_refused = mj.converged && st.iterate.way_down_here &&
-                                      !detail::nothing_found(kernel_counts_.end.word) &&
-                                      kernel_counts_.end.word != detail::EndWord::kWayDownLeft;
-    if (mj.converged) {
-        put_back_row_values(st.iterate);
-    }
-    {
-        const bool guard_stall = !mj.converged && !mj.interrupted_exit && !mj.repeated_qp &&
-                                 st.limits.limit_exit == SolveStatus::kStalled;
-        // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
-        // complementarity, or both, at the major that completed the window.
-        std::string guard_detail;
-        if (mj.converged && st.iterate.moved_onto_bounds) {
-            guard_detail = kMovedOntoBoundsNote;
-        }
-        if (mj.repeated_qp && !mj.converged) {
-            guard_detail = st.limits.exit_detail;
-        }
-        if (guard_stall) {
-            const char *stationarity = "a stationarity component stayed above "
-                                       "optimality_tol";
-            const char *complementarity = "the complementarity stayed above optimality_tol";
-            guard_detail = mj.guard_stall_stationarity && mj.guard_stall_complementarity
-                               ? fmt::format("{}, and {}", stationarity, complementarity)
-                           : mj.guard_stall_complementarity ? std::string(complementarity)
-                                                            : std::string(stationarity);
-        }
-        // At the iteration limit after a refusal by a row or bound: what fails.
-        if (!mj.converged && !mj.interrupted_exit && !mj.repeated_qp && mj.refused_by_row &&
-            st.limits.limit_exit == SolveStatus::kOptimal && !is_restoration_sub_driver_) {
-            guard_detail = describe_failing_test(st, mj, seam);
-        }
-        publish_stop_at(iter,
-                        !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)
-                        : guard_stall ? StopReason::kCallerStationarityStalled
-                                      : StopReason::kNone,
-                        std::move(guard_detail));
-    }
-    if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
-        return finish_best(st, mj, seam, SolveStatus::kInterrupted);
-    }
-    // AN END THAT IS NO LOWER POINT THAN THE KEPT ONE is returned only with its word.
-    // finish and the last measurement can take that away, so both are done here, and the
-    // kept end is then the answer as after any other rest that has reached nothing.
-    if (mj.converged && st.end.kept && !st.end.since.lower_point) {
-        SqpResult ended = finish_here(st, mj, seam, SolveStatus::kOptimal);
-        finish_columns(ended);
-        if (ended.status == SolveStatus::kOptimal) {
-            return ended;
-        }
-        columns_finished_ = false;
-        st.record.out = std::move(ended);
-        kernel_counts_.end.f_left_behind.reset();
-        return finish_kept(st, mj, seam, iter);
-    }
-    // THE EVALUATION IS LIVE HERE: `st.iterate.ev` is at `st.iterate.x`, which is the
-    // point being returned, and `mj.kkt` was measured from it this
-    // pass. No stash had to be carried.
-    return finish_here(st, mj, seam,
-                       mj.converged          ? SolveStatus::kOptimal
-                       : mj.interrupted_exit ? SolveStatus::kInterrupted
-                       : st.limits.limit_exit != SolveStatus::kOptimal
-                           ? st.limits.limit_exit
-                           : SolveStatus::kIterationLimit);
-}
-
-SqpResult SqpSolverImpl::end_on_qp_failure(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                           Index iter) {
-    // No restoration was consulted on this path -- x is still
-    // the pre-trial iterate `mj.qs` was solved at, so its own
-    // activity (bound_state/ineq_active) is exactly the region
-    // around the point being returned.
-    // THE MINOR-CAP EXIT IS NOT AN ARITHMETIC FAILURE: a last QP stopped by its
-    // minor-iteration cap ends the solve kStalled beside kSubproblemIterationLimit. Read
-    // AFTER the cap retry and the elastic routing had their say (`mj.qs` is the answer
-    // they left). Top level only: a restoration sub-solve's status is read by the
-    // parent's status switch, which this relabel must not move. Same return-best
-    // applicability as kNumericalError (return_best.h), so the point is unchanged.
-    const bool minor_cap_exit = !is_restoration_sub_driver_ &&
-                                st.limits.exit_reason == StopReason::kNone &&
-                                mj.qs.status == QpStatus::kIterationLimit;
-    // THE TRUST-REGION FLOOR EXIT is kStalled on every driver: the
-    // parent's status switch reads a sub-solve's kStalled (the sufficient-reduction
-    // resume).
-    const bool floor_exit = st.limits.exit_reason == StopReason::kTrustRegionFloor;
-    const SolveStatus qp_exit_status =
-        (minor_cap_exit || floor_exit) ? SolveStatus::kStalled : map_status(mj.qs.status);
-    publish_stop_at(iter,
-                    st.limits.exit_reason != StopReason::kNone ? st.limits.exit_reason
-                    : minor_cap_exit ? StopReason::kSubproblemIterationLimit
-                                     : StopReason::kSubproblemFailure,
-                    st.limits.exit_detail);
-    check_major_pushed_once(st.record, iter);
-    // THE NON-FINITE SUBPROBLEM EXIT CLEARS THE MULTIPLIERS,
-    // as the non-finite evaluation exit does and as the interior-point
-    // engine's non-finite exits do: the point's derivatives are not
-    // finite, so no price at it is evidence. The residuals stay what was
-    // measured at the point.
-    if (best_applies(st.record, qp_exit_status)) {
-        return finish_best(st, mj, seam, qp_exit_status, false);
-    }
-    const bool nonfinite_exit = st.limits.exit_reason == StopReason::kNonFiniteStart ||
-                                st.limits.exit_reason == StopReason::kNonFiniteIterate;
-    // The Hessian alone may have failed: the point is then still measurable.
-    if (!mj.kkt.finite || !jacobian_values_finite(st.iterate.ev)) {
-        missing_at_return_ = MissingValues{true, !std::isfinite(st.iterate.ev.f), true};
-    }
-    if (nonfinite_exit) {
-        st.iterate.lambda_e.setZero();
-        st.iterate.lambda_i.setZero();
-    }
-    SqpResult finished =
-        finish(st, seam, std::move(st.record.out), qp_exit_status, st.iterate.x,
-               st.iterate.lambda_e, st.iterate.lambda_i, mj.kkt, mj.row.f,
-               make_warm_start(seam, &mj.qs, st.subproblem.qp, st.subproblem.qp_built,
-                               &st.iterate.ev, &st.iterate.x, st.iterate.delta,
-                               st.record.last_dual_mu, opts_.qp.primal_regularization,
-                               st.globalization.strategy.get(), engine_->hot_state()),
-               // Live, like the current-iterate exit: no trial was
-               // taken, so `st.iterate.ev` is still at `st.iterate.x`.
-               // THE DUAL HALF IS UNMEASURED WHEN THE PRICES WERE CLEARED: `mj.kkt` was
-               // measured at the prices the lines above discarded, and the exported z is
-               // zeroed below, so a stationarity or complementarity read off it would
-               // describe prices the caller is not handed. The primal half stands.
-               stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x, st.iterate.lambda_i,
-                                          seam.lower(), seam.upper(), !nonfinite_exit,
-                                          opts_.common.feasibility_tol));
-    if (nonfinite_exit) {
-        // After the diagnostics, which no longer describe z on this exit (above).
-        clear_prices(finished);
-    }
-    return finished;
-}
-
-SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
-                                               AssemblyEvalSeam &seam, Index iter,
-                                               MajorOutcome outcome, bool stop_returns_best) {
-    const auto finish_restoration = [&](SqpResult finished) {
-        if (st.resto.duals_cleared) {
-            clear_prices(finished);
-        }
-        return finished;
-    };
-    // THE ELASTIC REQUESTER'S ACTIVITY SOURCE IS `seed`, NOT `qs`: qs_e
-    // (the elastic re-solve) is in the AUGMENTED (original + slack)
-    // variable space, so it is never a valid activity source there.
-    // This is the one restoration exit that falls back to the prior
-    // seed, which is why it has a tag of its own (unless restoration
-    // moved x away from what the seed describes; see
-    // st.resto.moved_x's own note).
-    // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
-    // VARIABLES -- a failed solve's activity at the floor, or the
-    // rejected trial's own kOptimal solution -- and it still describes
-    // the region around x unless restoration itself moved x.
-    const QpSolution *const activity = st.resto.moved_x                                ? nullptr
-                                       : outcome == MajorOutcome::kFinishRestorationQp ? &mj.qs
-                                       : st.subproblem.have_seed ? &st.subproblem.seed
-                                                                 : nullptr;
-    if (mj.interrupted_exit && stop_returns_best) {
-        publish_stop_at(iter, StopReason::kCallbackStop, std::string());
-        check_major_pushed_once(st.record, iter);
-        return finish_best(st, mj, seam, SolveStatus::kInterrupted);
-    }
-    publish_stop_at(iter, mj.interrupted_exit ? interrupt_reason(mj) : st.resto.reason,
-                    mj.interrupted_exit ? interrupt_detail(st.resto) : st.resto.detail);
-    check_major_pushed_once(st.record, iter);
-    if (!mj.interrupted_exit && best_applies(st.record, st.resto.status)) {
-        return finish_best(st, mj, seam, st.resto.status, false);
-    }
-    return finish_restoration(
-        finish(st, seam, std::move(st.record.out),
-               // THE PARENT'S LATCH OUTRANKS THE PHASE'S VERDICT.
-               // A stop taken inside restoration makes this
-               // an INTERRUPTED exit of the caller's solve, at the point the
-               // parent holds now that restoration has returned; what the
-               // sub-solve itself reached is a fact about the SUB-SOLVE.
-               // `infeasibility_certified` stays false: it is tried on a
-               // kInfeasible result only. (A latch raised on a converged
-               // phase's own terminal row never reaches here.)
-               mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.iterate.x,
-               st.iterate.lambda_e, st.iterate.lambda_i, st.resto.kkt, st.resto.f,
-               make_warm_start(seam, activity, st.subproblem.qp, st.subproblem.qp_built,
-                               &st.iterate.ev, &st.iterate.x, st.iterate.delta,
-                               st.record.last_dual_mu, opts_.qp.primal_regularization,
-                               st.globalization.strategy.get(), engine_->hot_state()),
-               // THE STASH FOLLOWS THE POINT, exactly as `moved_x` decides
-               // everything else on this arm: restoration's own, taken at the
-               // restored point inside enter_restoration, when it moved x;
-               // this loop's live one at the unchanged `st.iterate.x` when it did not.
-               st.resto.moved_x ? st.resto.diag
-                                : stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x,
-                                                             st.iterate.lambda_i, seam.lower(),
-                                                             seam.upper(), !st.resto.duals_cleared,
-                                                             opts_.common.feasibility_tol),
-               st.resto.multipliers_are_caller_scale));
-}
-
 SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
                                          const Vec &x0, const detail::SqpWarmState &warm,
                                          SolveBudget budget,
@@ -1415,6 +1048,373 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         }
         }
     }
+}
+
+// THE KEPT END, where the solve went on from an optimal end (ask_at_end) and has not
+// reached a lower point, or has converged to an end that is no better.
+SqpResult SqpSolverImpl::finish_kept(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                     Index iter) {
+    kernel_counts_.end.word = detail::EndWord::kWayDownLeft;
+    kernel_counts_.way_down_refused = false; // the check has said it
+    kernel_counts_.end.kept_end_returned = st.iterate.x != st.end.kept->x;
+    put_back_end(st, mj, std::move(*st.end.kept));
+    engine_->invalidate_hot_state(); // of a later subproblem
+    missing_at_return_ = MissingValues{};
+    unmeasured_reason_.clear();
+    st.record.out.returned_pre_restoration_point = false;
+    publish_stop_at(iter, StopReason::kNone,
+                    st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote : std::string());
+    check_major_pushed_once(st.record, iter);
+    return finish_here(st, mj, seam, SolveStatus::kOptimal);
+}
+
+// THE LAST MAJOR'S OWN EXACTLY-ONCE CHECK. The entry check above
+// never sees the major the solve LEAVES from -- there is no next entry,
+// so every `return` out of this loop must call this one first.
+void SqpSolverImpl::check_major_pushed_once(const RecordState &record, Index at_major) {
+    if (record.rows_pushed != record.rows_at_major_entry + 1 + record.terminal_rows) {
+        throw std::logic_error(fmt::format(
+            "SqpSolver::solve: major {} pushed {} history rows before the solve returned, "
+            "expected exactly 1 -- every path through a major records its iterate exactly "
+            "once, and the exit taken here did not",
+            at_major, record.rows_pushed - record.rows_at_major_entry));
+    }
+}
+
+// The point at hand, whose evaluation, prices and measurement are still `st.iterate.ev`,
+// `st.iterate.lambda_*` and `mj.kkt`.
+SqpResult SqpSolverImpl::finish_here(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                     SolveStatus status) {
+    return finish(
+        st, seam, std::move(st.record.out), status, st.iterate.x, st.iterate.lambda_e,
+        st.iterate.lambda_i, mj.kkt, mj.row.f,
+        make_warm_start(seam, st.subproblem.have_seed ? &st.subproblem.seed : nullptr,
+                        st.subproblem.qp, st.subproblem.qp_built, &st.iterate.ev, &st.iterate.x,
+                        st.iterate.delta, st.record.last_dual_mu, opts_.qp.primal_regularization,
+                        st.globalization.strategy.get(), engine_->hot_state()),
+        stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x, st.iterate.lambda_i,
+                                   seam.lower(), seam.upper(), true, opts_.common.feasibility_tol));
+}
+
+// Otherwise the status says how the rest ended, and the point is that status's own.
+void SqpSolverImpl::leave_kept_end_behind(SolveState &st) {
+    const double f = st.end.kept->row.f;
+    kernel_counts_.end.f_left_behind = st.solve_scaling.active ? f / st.solve_scaling.obj : f;
+    kernel_counts_.end.still_falling = st.end.since.falling;
+}
+
+std::optional<SqpResult> SqpSolverImpl::end_after_commit_stop(SolveState &st, MajorState &mj,
+                                                              AssemblyEvalSeam &seam,
+                                                              const SolveBudget &budget,
+                                                              Index iter) {
+    // THE POST-PUSH STOP POLL. The accepted row is
+    // already in `history` and its event has fired; the commit below would
+    // move the iterate. A stop latched by that event's callback, or a
+    // requested stop token, is honoured HERE instead, so it spends no
+    // further step: the solve returns the point the row describes -- the
+    // iterate this major started from, whose evaluation and prices are
+    // still `st.iterate.ev`, `st.iterate.lambda_*` and `mj.kkt` -- with the arguments the
+    // ordinary terminal exit uses at that point. The history ends on this
+    // row (qp_solved true, history.size() == major_iters). Stop path only:
+    // without a latched stop and with a default token this is one bool
+    // read and one null test.
+    if (st.limits.interrupted || budget.stop.stop_requested()) {
+        mj.interrupted_exit = true;
+        mj.token_exit = !st.limits.interrupted;
+        check_major_pushed_once(st.record, iter);
+        // THE STEP IS NOT TAKEN, so nothing of its acceptance stands: the
+        // funnel width an h-type acceptance tightened goes back (the
+        // warm start below must describe x_k, not the untaken step), and the
+        // acceptance counters bumped on the way here are undone, consistent
+        // with steps_accepted, which the commit below owns and never reaches.
+        if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.globalization.strategy.get())) {
+            funnel->retract_last_judgement();
+        }
+        if (mj.failure_step) {
+            --st.record.out.counters.diagnostics.qp_failure_steps_accepted;
+            kernel_counts_.last_points_accepted -= mj.kernel_failed ? 1 : 0;
+        }
+        if (mj.soc_applied) {
+            --st.record.out.counters.diagnostics.soc_applied;
+        }
+        if (st.end.kept) {
+            if (!st.end.since.lower_point) {
+                return finish_kept(st, mj, seam, iter);
+            }
+            leave_kept_end_behind(st);
+        }
+        // Unless x had passed the test before this major asked: no stop costs an answer.
+        const bool passed = mj.passed_before_asking;
+        kernel_counts_.way_down_refused = passed && st.iterate.way_down_here;
+        publish_stop_at(iter, passed ? StopReason::kNone : interrupt_reason(mj),
+                        passed && st.iterate.moved_onto_bounds ? kMovedOntoBoundsNote
+                                                               : std::string());
+        if (!passed && st.limits.interrupted && st.limits.stop_return_best && !mj.token_exit &&
+            st.record.mb.snap_valid) {
+            return finish_best(st, mj, seam, SolveStatus::kInterrupted);
+        }
+        if (passed) {
+            put_back_row_values(st.iterate);
+        }
+        return finish_here(st, mj, seam,
+                           passed ? SolveStatus::kOptimal : SolveStatus::kInterrupted);
+    }
+    return std::nullopt;
+}
+
+SqpResult SqpSolverImpl::finish_best(SolveState &st, const MajorState &mj, AssemblyEvalSeam &seam,
+                                     SolveStatus status, bool may_seed) {
+    // Those were the current iterate's, not the best one's.
+    missing_at_return_ = MissingValues{};
+    const bool best_is_current =
+        may_seed && mj.caller_violation() == st.record.mb.h && mj.row.f == st.record.mb.f;
+    st.record.out.returned_best_iterate = true;
+    st.record.out.returned_pre_restoration_point = false;
+    return finish(st, seam, std::move(st.record.out), status, st.record.mb.x, st.record.mb.lambda_e,
+                  st.record.mb.lambda_i, st.record.mb.kkt, st.record.mb.f,
+                  make_warm_start(
+                      seam,
+                      (best_is_current && st.subproblem.have_seed) ? &st.subproblem.seed : nullptr,
+                      st.subproblem.qp, st.subproblem.qp_built, &st.iterate.ev, &st.iterate.x,
+                      st.iterate.delta, st.record.last_dual_mu, opts_.qp.primal_regularization,
+                      st.globalization.strategy.get(), engine_->hot_state()),
+                  // THE BEST POINT'S OWN STASH, taken when it was captured.
+                  st.record.mb.diag);
+}
+
+// THE NON-LIMIT NON-OPTIMAL EXITS (kOnAnyNonOptimal): the shared rule
+// decides, by the status the exit would report. kInfeasible and kInterrupted never
+// substitute; no recorded best falls back to the ordinary exit.
+//
+// THE CURVATURE-SWITCH RUN'S SWITCH EXIT HANDS BACK NO BEST POINT: a run
+// told to switch that took the switch ends at its switch point -- the iterate
+// the parent restarts the phase from on the regularized model. The best-h
+// hand-back is for the run whose result the resume gates read. Handed back from
+// the switch run, the best captured point (YORKNET 055-057: h 23136, the switch point
+// being a later, phase-infeasible iterate) started a restart that cost ~690 factorizations
+// a major, hit the stall window and ended the solve at major 1. A switch run that ends
+// otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
+bool SqpSolverImpl::best_applies(const RecordState &record, SolveStatus status) {
+    if (phase_.stop_on_qp_failure &&
+        record.out.counters.diagnostics.restoration_curvature_switches > 0) {
+        return false;
+    }
+    return record.mb.snap_valid && detail::return_best_applies(opts_.common.return_best, status);
+}
+
+SqpResult SqpSolverImpl::end_at_current_point(SolveState &st, MajorState &mj,
+                                              AssemblyEvalSeam &seam, Index iter,
+                                              bool stop_returns_best) {
+    // No FRESH subproblem was solved at this exact iterate this
+    // pass (the check runs before build_subproblem); `seed` (if
+    // any) is the most recent QP solved AT this same x -- see
+    // the WARM SEEDING note for why it always still describes
+    // this x rather than some earlier one.
+    check_major_pushed_once(st.record, iter);
+    // A check that has found an answer has the later word on it.
+    kernel_counts_.way_down_refused = mj.converged && st.iterate.way_down_here &&
+                                      !detail::nothing_found(kernel_counts_.end.word) &&
+                                      kernel_counts_.end.word != detail::EndWord::kWayDownLeft;
+    if (mj.converged) {
+        put_back_row_values(st.iterate);
+    }
+    {
+        const bool guard_stall = !mj.converged && !mj.interrupted_exit && !mj.repeated_qp &&
+                                 st.limits.limit_exit == SolveStatus::kStalled;
+        // THE GUARD'S STALL NAMES THE MEASURE THAT REFUSED (v0.2.2): stationarity,
+        // complementarity, or both, at the major that completed the window.
+        std::string guard_detail;
+        if (mj.converged && st.iterate.moved_onto_bounds) {
+            guard_detail = kMovedOntoBoundsNote;
+        }
+        if (mj.repeated_qp && !mj.converged) {
+            guard_detail = st.limits.exit_detail;
+        }
+        if (guard_stall) {
+            const char *stationarity = "a stationarity component stayed above "
+                                       "optimality_tol";
+            const char *complementarity = "the complementarity stayed above optimality_tol";
+            guard_detail = mj.guard_stall_stationarity && mj.guard_stall_complementarity
+                               ? fmt::format("{}, and {}", stationarity, complementarity)
+                           : mj.guard_stall_complementarity ? std::string(complementarity)
+                                                            : std::string(stationarity);
+        }
+        // At the iteration limit after a refusal by a row or bound: what fails.
+        if (!mj.converged && !mj.interrupted_exit && !mj.repeated_qp && mj.refused_by_row &&
+            st.limits.limit_exit == SolveStatus::kOptimal && !is_restoration_sub_driver_) {
+            guard_detail = describe_failing_test(st, mj, seam);
+        }
+        publish_stop_at(iter,
+                        !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)
+                        : guard_stall ? StopReason::kCallerStationarityStalled
+                                      : StopReason::kNone,
+                        std::move(guard_detail));
+    }
+    if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
+        return finish_best(st, mj, seam, SolveStatus::kInterrupted);
+    }
+    // AN END THAT IS NO LOWER POINT THAN THE KEPT ONE is returned only with its word.
+    // finish and the last measurement can take that away, so both are done here, and the
+    // kept end is then the answer as after any other rest that has reached nothing.
+    if (mj.converged && st.end.kept && !st.end.since.lower_point) {
+        SqpResult ended = finish_here(st, mj, seam, SolveStatus::kOptimal);
+        finish_columns(ended);
+        if (ended.status == SolveStatus::kOptimal) {
+            return ended;
+        }
+        columns_finished_ = false;
+        st.record.out = std::move(ended);
+        kernel_counts_.end.f_left_behind.reset();
+        return finish_kept(st, mj, seam, iter);
+    }
+    // THE EVALUATION IS LIVE HERE: `st.iterate.ev` is at `st.iterate.x`, which is the
+    // point being returned, and `mj.kkt` was measured from it this
+    // pass. No stash had to be carried.
+    return finish_here(st, mj, seam,
+                       mj.converged          ? SolveStatus::kOptimal
+                       : mj.interrupted_exit ? SolveStatus::kInterrupted
+                       : st.limits.limit_exit != SolveStatus::kOptimal
+                           ? st.limits.limit_exit
+                           : SolveStatus::kIterationLimit);
+}
+
+SqpResult SqpSolverImpl::end_on_qp_failure(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                           Index iter) {
+    // No restoration was consulted on this path -- x is still
+    // the pre-trial iterate `mj.qs` was solved at, so its own
+    // activity (bound_state/ineq_active) is exactly the region
+    // around the point being returned.
+    // THE MINOR-CAP EXIT IS NOT AN ARITHMETIC FAILURE: a last QP stopped by its
+    // minor-iteration cap ends the solve kStalled beside kSubproblemIterationLimit. Read
+    // AFTER the cap retry and the elastic routing had their say (`mj.qs` is the answer
+    // they left). Top level only: a restoration sub-solve's status is read by the
+    // parent's status switch, which this relabel must not move. Same return-best
+    // applicability as kNumericalError (return_best.h), so the point is unchanged.
+    const bool minor_cap_exit = !is_restoration_sub_driver_ &&
+                                st.limits.exit_reason == StopReason::kNone &&
+                                mj.qs.status == QpStatus::kIterationLimit;
+    // THE TRUST-REGION FLOOR EXIT is kStalled on every driver: the
+    // parent's status switch reads a sub-solve's kStalled (the sufficient-reduction
+    // resume).
+    const bool floor_exit = st.limits.exit_reason == StopReason::kTrustRegionFloor;
+    const SolveStatus qp_exit_status =
+        (minor_cap_exit || floor_exit) ? SolveStatus::kStalled : map_status(mj.qs.status);
+    publish_stop_at(iter,
+                    st.limits.exit_reason != StopReason::kNone ? st.limits.exit_reason
+                    : minor_cap_exit ? StopReason::kSubproblemIterationLimit
+                                     : StopReason::kSubproblemFailure,
+                    st.limits.exit_detail);
+    check_major_pushed_once(st.record, iter);
+    // THE NON-FINITE SUBPROBLEM EXIT CLEARS THE MULTIPLIERS,
+    // as the non-finite evaluation exit does and as the interior-point
+    // engine's non-finite exits do: the point's derivatives are not
+    // finite, so no price at it is evidence. The residuals stay what was
+    // measured at the point.
+    if (best_applies(st.record, qp_exit_status)) {
+        return finish_best(st, mj, seam, qp_exit_status, false);
+    }
+    const bool nonfinite_exit = st.limits.exit_reason == StopReason::kNonFiniteStart ||
+                                st.limits.exit_reason == StopReason::kNonFiniteIterate;
+    // The Hessian alone may have failed: the point is then still measurable.
+    if (!mj.kkt.finite || !jacobian_values_finite(st.iterate.ev)) {
+        missing_at_return_ = MissingValues{true, !std::isfinite(st.iterate.ev.f), true};
+    }
+    if (nonfinite_exit) {
+        st.iterate.lambda_e.setZero();
+        st.iterate.lambda_i.setZero();
+    }
+    SqpResult finished =
+        finish(st, seam, std::move(st.record.out), qp_exit_status, st.iterate.x,
+               st.iterate.lambda_e, st.iterate.lambda_i, mj.kkt, mj.row.f,
+               make_warm_start(seam, &mj.qs, st.subproblem.qp, st.subproblem.qp_built,
+                               &st.iterate.ev, &st.iterate.x, st.iterate.delta,
+                               st.record.last_dual_mu, opts_.qp.primal_regularization,
+                               st.globalization.strategy.get(), engine_->hot_state()),
+               // Live, like the current-iterate exit: no trial was
+               // taken, so `st.iterate.ev` is still at `st.iterate.x`.
+               // THE DUAL HALF IS UNMEASURED WHEN THE PRICES WERE CLEARED: `mj.kkt` was
+               // measured at the prices the lines above discarded, and the exported z is
+               // zeroed below, so a stationarity or complementarity read off it would
+               // describe prices the caller is not handed. The primal half stands.
+               stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x, st.iterate.lambda_i,
+                                          seam.lower(), seam.upper(), !nonfinite_exit,
+                                          opts_.common.feasibility_tol));
+    if (nonfinite_exit) {
+        // After the diagnostics, which no longer describe z on this exit (above).
+        clear_prices(finished);
+    }
+    return finished;
+}
+
+// THE EXITS THAT CLEAR THE ROW MULTIPLIERS clear the bound prices with them, in the
+// warm start too: z is grad L's at the discarded ones.
+void SqpSolverImpl::clear_prices(SqpResult &finished) {
+    finished.z.setZero();
+    detail::SqpWarmAccess::mutable_state(finished.sqp_warm_start).z.setZero();
+    finish_record_.cleared_prices = true;
+}
+
+SqpResult SqpSolverImpl::end_after_restoration(SolveState &st, MajorState &mj,
+                                               AssemblyEvalSeam &seam, Index iter,
+                                               MajorOutcome outcome, bool stop_returns_best) {
+    const auto finish_restoration = [&](SqpResult finished) {
+        if (st.resto.duals_cleared) {
+            clear_prices(finished);
+        }
+        return finished;
+    };
+    // THE ELASTIC REQUESTER'S ACTIVITY SOURCE IS `seed`, NOT `qs`: qs_e
+    // (the elastic re-solve) is in the AUGMENTED (original + slack)
+    // variable space, so it is never a valid activity source there.
+    // This is the one restoration exit that falls back to the prior
+    // seed, which is why it has a tag of its own (unless restoration
+    // moved x away from what the seed describes; see
+    // st.resto.moved_x's own note).
+    // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
+    // VARIABLES -- a failed solve's activity at the floor, or the
+    // rejected trial's own kOptimal solution -- and it still describes
+    // the region around x unless restoration itself moved x.
+    const QpSolution *const activity = st.resto.moved_x                                ? nullptr
+                                       : outcome == MajorOutcome::kFinishRestorationQp ? &mj.qs
+                                       : st.subproblem.have_seed ? &st.subproblem.seed
+                                                                 : nullptr;
+    if (mj.interrupted_exit && stop_returns_best) {
+        publish_stop_at(iter, StopReason::kCallbackStop, std::string());
+        check_major_pushed_once(st.record, iter);
+        return finish_best(st, mj, seam, SolveStatus::kInterrupted);
+    }
+    publish_stop_at(iter, mj.interrupted_exit ? interrupt_reason(mj) : st.resto.reason,
+                    mj.interrupted_exit ? interrupt_detail(st.resto) : st.resto.detail);
+    check_major_pushed_once(st.record, iter);
+    if (!mj.interrupted_exit && best_applies(st.record, st.resto.status)) {
+        return finish_best(st, mj, seam, st.resto.status, false);
+    }
+    return finish_restoration(
+        finish(st, seam, std::move(st.record.out),
+               // THE PARENT'S LATCH OUTRANKS THE PHASE'S VERDICT.
+               // A stop taken inside restoration makes this
+               // an INTERRUPTED exit of the caller's solve, at the point the
+               // parent holds now that restoration has returned; what the
+               // sub-solve itself reached is a fact about the SUB-SOLVE.
+               // `infeasibility_certified` stays false: it is tried on a
+               // kInfeasible result only. (A latch raised on a converged
+               // phase's own terminal row never reaches here.)
+               mj.interrupted_exit ? SolveStatus::kInterrupted : st.resto.status, st.iterate.x,
+               st.iterate.lambda_e, st.iterate.lambda_i, st.resto.kkt, st.resto.f,
+               make_warm_start(seam, activity, st.subproblem.qp, st.subproblem.qp_built,
+                               &st.iterate.ev, &st.iterate.x, st.iterate.delta,
+                               st.record.last_dual_mu, opts_.qp.primal_regularization,
+                               st.globalization.strategy.get(), engine_->hot_state()),
+               // THE STASH FOLLOWS THE POINT, exactly as `moved_x` decides
+               // everything else on this arm: restoration's own, taken at the
+               // restored point inside enter_restoration, when it moved x;
+               // this loop's live one at the unchanged `st.iterate.x` when it did not.
+               st.resto.moved_x ? st.resto.diag
+                                : stash_declared_diagnostics(st.iterate.ev, mj.kkt, st.iterate.x,
+                                                             st.iterate.lambda_i, seam.lower(),
+                                                             seam.upper(), !st.resto.duals_cleared,
+                                                             opts_.common.feasibility_tol),
+               st.resto.multipliers_are_caller_scale));
 }
 
 } // namespace hven::detail
