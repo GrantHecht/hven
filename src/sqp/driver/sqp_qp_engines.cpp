@@ -1900,13 +1900,6 @@ std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() co
     return std::make_shared<detail::KernelQpAdapter>(qp, adapter);
 }
 
-SolveStatus SqpSolverImpl::map_status(QpStatus) {
-    // Not the word "infeasible": that is said of a point which passed the tests of the infeasible
-    // exit (enter_restoration), and a subproblem's answer is not asked them. No solve gets here
-    // with it: the elastic tier takes every infeasible subproblem.
-    return SolveStatus::kNumericalError;
-}
-
 void SqpSolverImpl::arm_qp_stop(const std::atomic<bool> *flag) noexcept {
     qp_stop_ = flag;
     engine_->set_stop_flag(flag);

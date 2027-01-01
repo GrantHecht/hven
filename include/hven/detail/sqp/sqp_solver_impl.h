@@ -2759,6 +2759,20 @@ class SqpSolverImpl {
     SqpResult end_after_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                     Index iter, MajorOutcome outcome, bool stop_returns_best);
 
+    /// Where an optimal end is kept and the solve ends without a lower point: the exit there. Empty
+    /// where none is kept, where the solve goes on, or where this end is the better one.
+    std::optional<SqpResult> end_at_kept_point(SolveState &st, MajorState &mj,
+                                               AssemblyEvalSeam &seam, Index iter,
+                                               MajorOutcome outcome);
+
+    /// The exit at the best iterate, at a limit.
+    SqpResult end_at_best_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter);
+
+    /// The exit at a point where the model has no finite values (end_major_at_nonfinite_point has
+    /// set the result).
+    SqpResult end_at_nonfinite_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                     Index iter);
+
     /// The exit on a subproblem without a usable answer.
     SqpResult end_on_qp_failure(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter);
 
