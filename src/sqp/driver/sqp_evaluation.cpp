@@ -1,10 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_evaluation.cpp -- measures a point: model values, KKT residuals, prices. Also here, shared by
-// several files: the screens of a subproblem's data and the projection onto its box. A trial point
-// that the model cannot evaluate is caught here (trial_values). Not here: building subproblems
-// (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
+// sqp_evaluation.cpp -- measures a point: the values of the model, the KKT residuals, the bound
+// multipliers. Also the checks of a subproblem's data and the projection of a step onto its bounds,
+// which several files use. A trial point that the model cannot evaluate is caught in
+// `trial_values`.
+// Not here: building subproblems (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
 
 #include "sqp_evaluation.h"
 
@@ -74,20 +75,20 @@ const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
 //
 // shared_ptr's aliasing constructor over an EMPTY owner: the stored pointer is
 // `&model`, there is no control block, and destruction does nothing at all.
-// That is exactly the shape a bridge built for the duration of one solve()
+// That is exactly the shape an assembly built for the duration of one solve()
 // call needs. This class's model-taking overloads have always taken a
 // `const NlpModel &` whose lifetime is the caller's business and which
 // outlives the call by their own precondition; wrapping it in an OWNING handle
 // would be a claim on that lifetime none of them is entitled to make, and
 // copying the model is not on the table (NlpModel is an interface).
 //
-// The bridge's own null check reads the STORED pointer, not the owner, so a
+// The assembly's own null check reads the STORED pointer, not the owner, so a
 // borrowed handle is a legal argument -- and `&model` is never null.
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model) {
     return std::shared_ptr<const NlpModel>(std::shared_ptr<const void>(), &model);
 }
 
-// One block of a laid bridge's structure as a matrix over the block's own rows: the pattern the
+// One block of a laid assembly's structure as a matrix over the block's own rows: the pattern the
 // model's evaluations return. The values mean nothing.
 SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows) {
@@ -112,13 +113,13 @@ SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Ind
 // comparisons per solve, against the model's own n().
 //
 // AT THE MODEL BOUNDARY: the loop itself measures against the SEAM, whose box
-// is materialized from the bridge's declaration and is n-sized by
+// is materialized from the assembly's declaration and is n-sized by
 // construction, so there is no model return left there to disagree with
 // anything. What is being validated is what the MODEL returned, so it is
-// validated where a model is handed in -- and BEFORE the bridge is built, so
+// validated where a model is handed in -- and BEFORE the assembly is built, so
 // that this diagnostic (which names both blocks, both sizes and the driver
 // entry the caller actually called) is the one that fires rather than the
-// bridge's own single-block message.
+// assembly's own single-block message.
 void require_declared_box(const NlpModel &model) {
     const Index n = model.n();
     if (model.lower().size() != n || model.upper().size() != n) {

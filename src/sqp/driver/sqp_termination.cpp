@@ -1,10 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_termination.cpp -- whether the solve may end at a point, and the result it returns: the end
-// tests, the verdict in the caller's units, the kept end, the warm start handed back and an
-// interrupted solve. Not here: the judgement of a step (sqp_major.cpp), measuring the point
-// (sqp_evaluation.cpp).
+// sqp_termination.cpp -- whether the solve may end at a point, and the result it returns: the tests
+// of convergence, the same tests in the caller's units, the optimal point that is kept while the
+// solve looks for a lower one, the warm start handed back, the result of an interrupted solve.
+// Not here: judging a step (sqp_major.cpp), measuring a point (sqp_evaluation.cpp), the decision to
+// end as infeasible (sqp_restoration.cpp).
 
 #include <algorithm>
 #include <cassert>
@@ -1190,7 +1191,7 @@ detail::SqpWarmState SqpSolverImpl::make_warm_start(AssemblyEvalSeam &seam,
                                                     const GlobalizationStrategy *strategy,
                                                     std::shared_ptr<const HotState> hot) {
     detail::SqpWarmState w;
-    // TRUE ON EVERY EXIT BUT ONE -- see THE UNEVALUABLE EXIT above, and
+    // TRUE ON EVERY EXIT BUT ONE -- see THE UNEVALUABLE EXIT below, and
     // sqp_warm_state.h's `valid` note, which documents that exception as the
     // boundary of its "a failed solve's point is still safe evidence"
     // contract. A null `probe_ev` IS that exit.
@@ -1635,7 +1636,7 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
     return std::move(interrupted_result_);
 }
 
-// The end stands: the exit above, with what the check knows.
+// The end stands: the solve ends there, with what the check knows.
 SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_at_optimal_end(SolveState &st, MajorState &mj,
                                                                     detail::EndWord word) {
     if (!st.end_check.open) {

@@ -727,7 +727,8 @@ SqpKkt evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &
 ///         kInfeasible, which are answers rather than failures.
 bool qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol);
 
-/// @brief The retry ladder's rungs, in the order they are tried; a bit set.
+/// @brief The retries of a failed subproblem, in the order they are tried; a bit set. A rung of the
+///        retries is one of the ways to solve a failed subproblem again.
 enum class RetryRung : std::uint8_t {
     kNone = 0,
     kShrink = 1,         ///< R1: radius x kTrShrinkFactor, seed = the failed working set.
@@ -1820,7 +1821,7 @@ class SqpSolverImpl {
     }
 
     /// @brief Solves from the model's own start_point().
-    /// @param model The problem; wrapped in a bridge built here.
+    /// @param model The problem; wrapped in an assembly built here.
     /// @return The solution.
     /// @throws std::invalid_argument on a model that cannot describe a
     ///         problem, through the same aggregate-declaration validation the
@@ -2148,11 +2149,11 @@ class SqpSolverImpl {
     void set_options(SqpOptions o);
 
     /// @brief Solves from an explicit start point.
-    /// @param model The problem; wrapped in a bridge built here.
+    /// @param model The problem; wrapped in an assembly built here.
     /// @param x0    The starting point.
     /// @return The solution.
     /// @throws std::invalid_argument on a model that cannot describe a problem.
-    ///         Wrapping it in a bridge runs the aggregate declaration's own
+    ///         Wrapping it in an assembly runs the aggregate declaration's own
     ///         validation (model/assembly_declaration.h) before the loop starts,
     ///         which refuses a crossed or NaN box, a start_point() whose size is
     ///         not n(), an eval_hess entry below the diagonal, and a Jacobian or
@@ -2163,7 +2164,7 @@ class SqpSolverImpl {
 
     /// @brief Solves from an explicit start point under a caller's work
     ///        ceiling.
-    /// @param model  The problem; wrapped in a bridge built here.
+    /// @param model  The problem; wrapped in an assembly built here.
     /// @param x0     The starting point.
     /// @param budget The caller's work ceiling, on exactly the terms the
     ///               warm-start overload below states: `max_minor_iterations` is the
@@ -2180,7 +2181,7 @@ class SqpSolverImpl {
     /// overload of its own, and each of them takes a budget.
     SqpResult solve(const NlpModel &model, const Vec &x0, SolveBudget budget);
 
-    /// @brief Solves against an already-built bridge -- the primary path every
+    /// @brief Solves against an already-built assembly -- the primary path every
     ///        NlpModel-taking overload wraps.
     /// @param nlp_assembly The aggregate to solve over; caller-owned. It owes one
     ///               operation at a time, structural mutation included.
@@ -2190,22 +2191,22 @@ class SqpSolverImpl {
     /// A COLD solve, unconditionally: with staging retired this
     /// overload has no warm-start source at all, and `x0` is simply the start.
     /// @throws std::invalid_argument only through `nlp_assembly` itself -- this entry
-    ///         does not re-check the box, which the bridge validated when it laid
+    ///         does not re-check the box, which the assembly validated when it laid
     ///         its structures.
     SqpResult solve(NlpModelAssembly &nlp_assembly, const Vec &x0);
 
-    /// @brief Solves against an already-built bridge under a caller's work
+    /// @brief Solves against an already-built assembly under a caller's work
     ///        ceiling -- the primary budgeted path every other overload reaches.
     /// @param nlp_assembly The aggregate to solve over; caller-owned.
     /// @param x0     The starting point.
     /// @param budget The caller's work ceiling; see the model-taking form
     ///               above.
     /// @return The solution.
-    /// @throws std::invalid_argument on the classes the 2-argument bridge
+    /// @throws std::invalid_argument on the classes the 2-argument assembly
     ///         overload above enumerates.
     SqpResult solve(NlpModelAssembly &nlp_assembly, const Vec &x0, SolveBudget budget);
 
-    /// @brief Warm-start ingest against a model, wrapped in a bridge built here.
+    /// @brief Warm-start ingest against a model, wrapped in an assembly built here.
     /// @param model        The problem to solve.
     /// @param x0           The starting point; ignored whenever `warm` resolves
     ///                     above kCold, where the solve starts from `warm.x`.
@@ -2241,8 +2242,8 @@ class SqpSolverImpl {
     SqpResult solve(const NlpModel &model, const Vec &x0, const detail::SqpWarmState &warm,
                     SolveBudget budget = {});
 
-    /// @brief Warm-start ingest against an already-built bridge, on the same
-    ///        footing as the 2-argument bridge overload above.
+    /// @brief Warm-start ingest against an already-built assembly, on the same
+    ///        footing as the 2-argument assembly overload above.
     /// @param nlp_assembly       The aggregate to solve over; caller-owned.
     /// @param x0           The starting point; ignored whenever `warm` resolves
     ///                     above kCold.
@@ -2306,7 +2307,7 @@ class SqpSolverImpl {
     // AMBIGUITY, stated once: an lvalue of `SqpWarmState` or of `WarmStart`
     // selects its own overload unambiguously (neither converts to the other,
     // and `SolveBudget` converts from neither). The ONE ambiguous SPELLING is a
-    // BRACED third argument -- `solve(bridge, x0, {})` would match
+    // BRACED third argument -- `solve(assembly, x0, {})` would match
     // `SolveBudget`, `WarmStart` and `SqpWarmState` alike. Spell the type.
 
     /// @brief Warm-start ingest from the SHARED payload, against a model.
@@ -2329,7 +2330,7 @@ class SqpSolverImpl {
     SqpResult solve(const NlpModel &model, const Vec &x0, const WarmStart &warm,
                     SolveBudget budget = {});
 
-    /// @brief Warm-start ingest from the SHARED payload, against a bridge.
+    /// @brief Warm-start ingest from the SHARED payload, against an assembly.
     /// @param nlp_assembly The aggregate to solve over; caller-owned.
     /// @param x0     The starting point; see the model-taking form above.
     /// @param warm   The payload; read, never retained.
@@ -2365,7 +2366,7 @@ class SqpSolverImpl {
     // warm-start source is now exactly its own argument, so there is no second
     // source to contradict.
 
-    // THE PAYLOAD'S ONE INGEST, shared by both bridge-taking payload overloads:
+    // THE PAYLOAD'S ONE INGEST, shared by both assembly-taking payload overloads:
     // the against-the-problem checks (block lengths, then the declaration
     // stamp, both refusing in EVERY qp_mode), the kIpqp tier seed, and the
     // translation of the declared-space currency into the native `SqpWarmState`
@@ -2409,7 +2410,7 @@ class SqpSolverImpl {
     /// Nothing here emits the whole-solve events.
     ///
     /// @param seam         The solve's evaluation seam.
-    /// @param nlp_assembly       The model bridge the restoration phase rebuilds
+    /// @param nlp_assembly       The model assembly the restoration phase rebuilds
     ///                     around.
     /// @param x0           The start point.
     /// @param warm         The ingested warm start.
@@ -2643,7 +2644,7 @@ class SqpSolverImpl {
     /// @brief What the restoration phase decided.
     ///
     /// A TAG, and nothing else: the exit payload it wrote lives on
-    /// `SolveState::resto`, which is its one authoritative copy.
+    /// `SolveState::restoration`, which is its one authoritative copy.
     enum class RestorationOutcome {
         /// A pre-run gate refused: no sub-solve ran.
         kRefused,
@@ -2679,7 +2680,7 @@ class SqpSolverImpl {
     /// @param st     The solve-scope state.
     /// @param mj     This major's routing bundle.
     /// @param seam   The solve's evaluation seam.
-    /// @param nlp_assembly The model bridge the sub-solve's NlpModel is built around.
+    /// @param nlp_assembly The model assembly the sub-solve's NlpModel is built around.
     /// @param iter   This major's index.
     /// @param cand   The point to restore from, and its values-only bundle when
     ///               the site has already measured it.
@@ -2697,14 +2698,14 @@ class SqpSolverImpl {
     /// @brief One major: the KKT measurement of the iterate it starts at,
     ///        through to the history row it emits.
     ///
-    /// Holds all ten push sites, and every one of them returns its `MajorOutcome`
-    /// from inside this function, so no caller-side effect ever precedes the
-    /// return. The terminal check is the caller's.
+    /// The row is pushed before this returns, here or in the function that ended the
+    /// major, so nothing the caller does precedes the push. The terminal check is the
+    /// caller's.
     ///
     /// @param st           The solve-scope state.
     /// @param mj           This major's routing bundle.
     /// @param seam         The solve's evaluation seam.
-    /// @param nlp_assembly       The model bridge.
+    /// @param nlp_assembly       The model assembly.
     /// @param warm         The ingested warm start.
     /// @param budget The caller's work ceiling; both members 0 means none.
     /// @param iter         This major's index.
@@ -3163,7 +3164,7 @@ class SqpSolverImpl {
     /// `measure_iterate` takes the WHOLE measurement the event
     /// needs -- the point, the three price blocks in caller units and the four
     /// declared diagnostics -- at the moment the row is measured, and this
-    /// function reads nothing else. Four of the ten push sites sit after an
+    /// function reads nothing else. Some rows are pushed after an
     /// `enter_restoration` that has ALREADY replaced `st.iterate.x` and, on the resumed
     /// route, `st.iterate.ev`; reading either live there produced an event whose point
     /// and constraint residuals were the RESTORED iterate's while its `f`,
@@ -3198,8 +3199,8 @@ class SqpSolverImpl {
     ///        only what that invocation itself parked.
     void apply_pending_iteration_callback(bool at_solve_entry = false);
 
-    // THE ABSENT-BOUND THRESHOLD AT A BRIDGE ENTRY: a bridge reads its box
-    // once, under the threshold it was laid with, so a bridge laid under another
+    // THE ABSENT-BOUND THRESHOLD AT AN ASSEMBLY ENTRY: an assembly reads its box
+    // once, under the threshold it was laid with, so an assembly laid under another
     // threshold than this solve's common.infinite_bound is refused by name (the
     // model-taking overloads lay theirs under it). Records the solve's count of
     // declared values read as absent, for the sqp.solve.begin event.
@@ -3207,12 +3208,12 @@ class SqpSolverImpl {
 
     // --- The clock the delegating public overloads carry ---
     // ONE ENTRY POINT OWNS THE CLOCK AND THE DELEGATES RECEIVE IT. A
-    // model-taking overload lays a bridge -- real work, inside the boundary
+    // model-taking overload lays an assembly -- real work, inside the boundary
     // SqpResult::wall_seconds states -- and then delegates; before this, the
-    // bridge-taking overload it delegated to overwrote `entry_time_` with its
+    // assembly-taking overload it delegated to overwrote `entry_time_` with its
     // own later stamp, so every IterationEvent::elapsed_seconds omitted the
-    // bridge lay. These three carry the outer stamp down: `outer_entry` is
-    // std::nullopt at a bridge-taking public entry (which then takes its own,
+    // assembly lay. These three carry the outer stamp down: `outer_entry` is
+    // std::nullopt at an assembly-taking public entry (which then takes its own,
     // after its own refusals, exactly where it always did) and holds the
     // model-taking entry's stamp otherwise.
     SqpResult solve_from_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, SolveBudget budget,
@@ -3231,9 +3232,9 @@ class SqpSolverImpl {
                              const MakeWarm &make_warm);
 
     // THE ONE FRAME EVERY MODEL-TAKING PUBLIC solve() OVERLOAD RUNS IN: the box check, the shared
-    // clock opened before the bridge lay, the lay itself, the forwarded solve_from_entry, and the
+    // clock opened before the assembly lay, the lay itself, the forwarded solve_from_entry, and the
     // wall time measured to that entry's own boundary. Its own arguments are the overload's own,
-    // less the bridge and the stamp, which the frame supplies.
+    // less the assembly and the stamp, which the frame supplies.
     template <class... Rest> SqpResult solve_on_model(const NlpModel &model, Rest &&...rest);
 
     // Reached only after the one-shot retry has been spent, and never with
@@ -3529,7 +3530,7 @@ class SqpSolverImpl {
     /// warm.x when the warm start passes that gate, else x0, projected iff
     /// SqpOptions::project_start_point -- computes the factors
     /// (compute_column_scaling, in sqp/problem_scaling.cpp) and, when installed, solves a fresh
-    /// bridge and seam over a ColumnScaledModel of `nlp_assembly.model()` from x0 / d with
+    /// assembly and seam over a ColumnScaledModel of `nlp_assembly.model()` from x0 / d with
     /// the warm start mapped in. The answer is mapped out by map_column_scaled_answer,
     /// inside solve_impl and before its `sqp.solve.end` emission; the decision rides
     /// the exported warm start (d, or all ones when unscaled).
@@ -3538,7 +3539,7 @@ class SqpSolverImpl {
     /// were read at warm.x and stay installed for that solve (the row and objective
     /// factors are read again at x0).
     /// Argument refusals are solve_impl's: a mis-sized or non-finite x0, or a seam
-    /// and bridge over different providers, is handed to it unscaled to throw.
+    /// and assembly over different providers, is handed to it unscaled to throw.
     SqpResult solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAssembly &nlp_assembly,
                                   const Vec &x0, const detail::SqpWarmState &warm,
                                   SolveBudget budget);
@@ -4141,9 +4142,9 @@ class SqpSolverImpl {
     // When this solve's public entry was taken, for
     // IterationEvent::elapsed_seconds. Written ONCE PER CALL, by the outermost
     // public overload the caller entered: a model-taking
-    // entry stamps it before it lays its bridge and carries the stamp down
-    // through solve_from_entry, so the bridge lay is INSIDE the boundary, on
-    // the same footing as SqpResult::wall_seconds. A bridge-taking entry stamps
+    // entry stamps it before it lays its assembly and carries the stamp down
+    // through solve_from_entry, so the assembly lay is INSIDE the boundary, on
+    // the same footing as SqpResult::wall_seconds. An assembly-taking entry stamps
     // it after its own refusals, where it always did. INFORMATIONAL, never
     // asserted (CLAUDE.md section 7).
     std::chrono::steady_clock::time_point entry_time_{};

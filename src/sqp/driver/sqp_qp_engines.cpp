@@ -1,11 +1,13 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_qp_engines.cpp -- solves a QP on one of the engines, with the options for it: the SSN and
-// interior-point routes, a side solve on the kernel, their answers and counters. Not here: which
-// engine gets a subproblem (dispatch_subproblem, sqp_major.cpp), what a failed answer leads to
-// (sqp_qp_failure.cpp). A rung of sqp_elastic_ladder.cpp is solved
-// here, and one route here falls back on that ladder, so the two files call each other.
+// sqp_qp_engines.cpp -- solves a QP on the semismooth-Newton or the interior-point engine: the
+// options, the start, reading the answer, adding up its counters. Also side problems on the kernel
+// engine, and the second try of the active-set engine after an iteration limit.
+// Not here: the choice of the engine (`dispatch_subproblem` in sqp_major.cpp), what follows an
+// answer that cannot be used (sqp_qp_failure.cpp). The elastic ladder is solved on these engines
+// and the interior-point way falls back on the ladder, so this file and sqp_elastic_ladder.cpp call
+// each other.
 
 #include "sqp_qp_engines.h"
 
@@ -80,8 +82,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // subproblem of the solve, once. `ssn_prox_ingested` is
     // consumed (set to 0) whether or not the ladder used it, so a
     // first subproblem retried at a shrunken radius does not
-    // re-apply it. Same one-shot discipline as the crash basis
-    // above, and for the same reason.
+    // re-apply it. Same one-shot discipline as the crash basis, and for the same reason.
     const SsnOptions sopts = ssn_options(ssn_prox_ingested);
     ssn_prox_ingested = 0.0;
     QpSolveOverrides ssn_overrides;
@@ -971,8 +972,8 @@ void charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &res) {
 }
 
 // ---------------------------------------------------------------------------
-// THE INTERIOR-POINT TIER'S SEAM FUNCTIONS -- one for one with the SSN set
-// above and in the same order (spec section 9).
+// THE INTERIOR-POINT TIER'S SEAM FUNCTIONS -- counterparts of the SSN ones, one for one (spec
+// section 9).
 // ---------------------------------------------------------------------------
 
 // `ssn_exit_is_a_usable_step`'s counterpart. NO TRUST-REGION RE-CHECK: `IpqpBox` is a HARD
@@ -1203,7 +1204,7 @@ IpqpEngine &SqpSolverImpl::elastic_ipqp_engine() {
 // carrying the original subproblem's multipliers where the rung's prices were verified.
 //
 // THE DUAL BLOCKS ONLY (the same rule the engine's
-// cross-major carry obeys at the seed selection below): a new major is a new
+// cross-major carry obeys at the seed selection in route_through_ipqp_tier): a new major is a new
 // linearization in a new step space and `IpqpBox` re-centres the window at every
 // entry, so `x`, `s` and `zeta` are zeroed rather than carried.
 //
@@ -1632,9 +1633,10 @@ void SqpSolverImpl::retry_at_iteration_limit(SolveState &st, MajorState &mj, Ind
     emit_qp_mode_line(ipqp_trace_, QpTraceMode::kWalk, trace_outcome_of(retried.status),
                       QpTraceModeSite::kCapRetry, retried.counters.minor_iters);
     ++st.record.out.counters.diagnostics.qp_cap_retries;
-    // The retry's work folds in exactly like the attempt's above. `k0_reused` is deliberately
-    // NOT re-read: start_level_used describes what the FIRST subproblem of this solve observed
-    // on the engine the caller's hot handle was offered to, and this is a different engine.
+    // The retry's work folds in exactly like the first attempt's (count_qp_work_and_check_stop).
+    // `k0_reused` is deliberately NOT re-read: start_level_used describes what the FIRST subproblem
+    // of this solve observed on the engine the caller's hot handle was offered to, and this is a
+    // different engine.
     detail::accumulate_qp_counters(st.record.out.counters, retried.counters);
     // THE RETRY IS THIS MAJOR'S ANSWER from here down, whatever it says:
     // the row, the census, the routing and map_status all read `mj.qs`.

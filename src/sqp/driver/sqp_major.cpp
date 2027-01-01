@@ -1,11 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_major.cpp -- one iteration, from the measured point to the judged step: which engine gets its
-// subproblem (dispatch_subproblem), what is tried on a failed one (route_failed_qp_answer), the
-// trial point, its verdict, a smaller region. Not here: committing an accepted step and growing the
-// radius (sqp_solver.cpp), building the subproblem (sqp_subproblem.cpp), retrying a failed one
-// (sqp_qp_failure.cpp), the end (sqp_termination.cpp).
+// sqp_major.cpp -- one iteration, from the measured point to the accepted or rejected step.
+// `run_major` lists the steps. Here are: which engine gets the subproblem (`dispatch_subproblem`),
+// what is tried when it has no usable answer (`route_failed_qp_answer`), the trial point and its
+// judgement, the radius, and taking an accepted step (`commit_step`).
+// Not here: the loop (sqp_solver.cpp), building the subproblem (sqp_subproblem.cpp), the retry of a
+// failed one (sqp_qp_failure.cpp), the tests for the end of the solve (sqp_termination.cpp).
 
 #include <algorithm>
 #include <cassert>
@@ -50,11 +51,9 @@ namespace hven::detail {
 // ---------------------------------------------------------------------------
 // ONE MAJOR, from the KKT measurement of the iterate it
 // starts at to the history row it emits, returning the CONTROL DECISION its
-// caller acts on. The ten push sites of the ownership table's section 8 are all
-// here, and every one of them returns its `MajorOutcome` from inside THIS
-// function, so no caller-side effect precedes the return. Sites 6 and 10 return
-// IMMEDIATELY after their push; 1, 2, 5 and 8 finish their own work first. Site
-// 10's is the pin's: its push is the accepted row that must precede the commit.
+// caller acts on. The row is pushed before this returns, here or in the function
+// that ended the major (`check_major_pushed_once` checks it), so nothing the
+// caller does precedes the push. An accepted row is pushed before its commit.
 //
 // WHAT THE OUTCOME DOES NOT CARRY IS EVERYTHING: it is a payload-free tag. The
 // requesting measurements, the convergence decision, the dispatch's answer and
@@ -101,10 +100,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // produces a non-finite StepContext, which funnel.h rejects
     // up front, so the driver shrinks the radius and stays where it is
     // instead of moving onto the NaN. Only an x0 the model cannot
-    // evaluate (x0 itself is validated finite by the caller check
-    // above) reaches here -- or an ACCEPTED trial whose GRADIENT is not
-    // finite (judged on f and c alone), which the non-finite step
-    // rollback above turns back into a rejection when it can.
+    // evaluate (x0 itself is validated finite before the loop) reaches here -- or an ACCEPTED trial
+    // whose GRADIENT is not finite (judged on f and c alone), which the non-finite step rollback
+    // below turns back into a rejection when it can.
     if (!mj.kkt.finite) {
         return roll_back_or_end_at_nonfinite_point(st, mj, seam, iter);
     }
@@ -222,7 +220,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                                : RestorationCandidate{&mj.x_trial, &mj.ev_trial};
         const RestorationOutcome outcome =
             enter_restoration(st, mj, seam, nlp_assembly, iter, offer);
-        // The phase's curvature switch, as at the ladder-unusable site above: a nested
+        // The phase's curvature switch, as in answer_by_elastic_ladder: a nested
         // refusal inside a sub-solve told to switch is counted, so the parent restarts the
         // phase on the regularized model.
         if (zero_elastic_exhaustion && outcome == RestorationOutcome::kRefused &&
@@ -463,7 +461,7 @@ void SqpSolverImpl::leave_full_step_mode_if_stalled(SolveState &st, MajorState &
                                                     AssemblyEvalSeam &seam) {
     // THE RANKING IS max(stationarity, feasibility, complementarity):
     // the watchdog must rank iterates by exactly the quantities the
-    // CONVERGENCE TEST gates on (just below), all three. A
+    // CONVERGENCE TEST gates on (test_convergence), all three. A
     // ranking that left one out could prefer an iterate the convergence
     // test rates WORSE, i.e. restore away from the point this solve is
     // closest to certifying -- which is the one thing the restore exists
@@ -687,7 +685,7 @@ void SqpSolverImpl::track_best(SolveState &st, MajorState &mj, AssemblyEvalSeam 
                                            st.record.best.f, opts_.common.feasibility_tol);
         }
         if (better) {
-            // The pre-update best is kept (swap), every field of `mb` is rewritten below.
+            // The pre-update best is kept (swap), every field of `best` is rewritten below.
             std::swap(st.record.best, st.record.previous_best);
             mj.best_improved = true;
             st.record.best.h = mj.caller_violation();
@@ -772,9 +770,9 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
                seconds_since(st.limits.limit_clock_start) >= *opts_.common.time_limit_seconds;
     };
     const bool time_exhausted = !mj.converged && time_spent();
-    // THE EFFECTIVE MAJOR CAP, not opts_.max_iter. One of the
-    // THREE sites that must read it -- the other two are in enter_restoration,
-    // and a sweep that reaches only some of them lets a capped solve enter
+    // THE EFFECTIVE MAJOR CAP, not opts_.max_iter. The
+    // restoration phase reads it too (check_restoration_allowed, set_phase_options,
+    // check_restored_point): a test that missed it there would let a capped solve enter
     // restoration it has no budget for.
     // THE LATCH JOINS THE CONJUNCTION, and this is the whole of
     // "the stop is honoured before the next build_subproblem": this test
@@ -896,8 +894,8 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     return std::nullopt;
 }
 
-// THE STOP EXIT: the one exit of a major a stop ended, at the exit test
-// below or on an abandoned subproblem. `token` selects kStopRequested over
+// THE STOP EXIT: the one exit of a major a stop ended, at the exit test above or on an abandoned
+// subproblem. `token` selects kStopRequested over
 // kCallbackStop. READ BEFORE THIS ROW'S OWN EVENT FIRES: a kStop returned on the
 // terminal row is a no-op, the exit and the verdict were already decided.
 SqpSolverImpl::MajorOutcome SqpSolverImpl::end_major_on_stop(SolveState &st, MajorState &mj,
@@ -1168,8 +1166,8 @@ void SqpSolverImpl::dispatch_subproblem(SolveState &st, MajorState &mj, Assembly
     if (st.subproblem.crash_pending && !mj.is_end_check) {
         st.subproblem.crash_pending = false;
         // ACCUMULATED, not assigned: a restoration sub-solve's own
-        // seed counts fold into these same two fields (see the fold
-        // block above), so writing them would make this site's
+        // seed counts fold into these same two fields (see fold_phase, sqp_restoration.cpp), so
+        // writing them would make this site's
         // ordering relative to that fold load-bearing. It is not,
         // today -- every enter_restoration() call site sits after this
         // solve -- and this keeps it from becoming so.
@@ -1219,7 +1217,7 @@ void SqpSolverImpl::dispatch_subproblem(SolveState &st, MajorState &mj, Assembly
     st.subproblem.pending_rung = RetryRung::kNone;
     if (offer_hot) {
         // start_level_used RECORDS WHAT WAS OBSERVED, not merely what was
-        // offered (see the WARM-START INGEST note above). This reads
+        // offered (see the WARM-START INGEST note in sqp_start.cpp). This reads
         // qs.counters.k0_reused -- walk_engine.h's OWN report of whether its
         // reuse gate (conditions (a)-(e)) actually judged the cache
         // trustworthy -- rather than inferring reuse from
@@ -1597,8 +1595,9 @@ void SqpSolverImpl::write_qp_answer_to_row(SolveState &st, MajorState &mj,
 //     the multipliers KEPT (the failed solve's are not trusted) and
 //     still subject to the complementarity conjunct, no radius growth
 //     and no SOC;
-//   - rejected: an ordinary rejection, so the routing below shrinks and
-//     reseeds as before but does NOT charge `max_consecutive_qp_failures`, which
+//   - rejected: an ordinary rejection, so the failure routing that follows
+//     shrinks and reseeds as before but does NOT charge
+//     `max_consecutive_qp_failures`, which
 //     bounds majors that produced no judgeable step. The radius floor
 //     bounds the rejections, as it bounds every other run of them.
 //     A kRestore verdict is DELIBERATELY a rejection here, not a
@@ -1622,7 +1621,7 @@ bool SqpSolverImpl::offer_failure_step(SolveState &st, MajorState &mj, AssemblyE
         mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
         // THE TRIAL'S BOX (v0.2.2), as at the ordinary trial below: the step offered is the
         // projected one, priced as such. It replaces `qs.x` only if it is taken; a rejected
-        // offer leaves the failed subproblem's own answer to the routing below.
+        // offer leaves the failed subproblem's own answer to the failure routing.
         Vec p_failure = mj.qs.x;
         const detail::BoxProjectedStep b = detail::project_step_onto_box(
             st.iterate.x, seam.lower(), seam.upper(), p_failure, mj.x_trial);
@@ -2548,7 +2547,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::shrink_or_restore_after_rejection(
         st.subproblem.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
         st.subproblem.have_seed = true;
     }
-    // As at the routed-failure shrink above: the updates are this major's,
+    // As after a routed failure (retry_failed_subproblem): the updates are this major's,
     // and the caller only advances the loop.
     return MajorOutcome::kContinue;
 }

@@ -1,9 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_record.cpp -- what a solve writes down: counters, history rows, trace lines, callback
-// events, printed lines and the scaling report. Not here: the folds of the engines' own
-// counters (sqp_qp_engines.cpp).
+// sqp_record.cpp -- what a solve reports while it runs: history rows, counters, trace lines, events
+// for the callback, printed lines, the report of the scaling.
+// Not here: adding up the counters of an engine (sqp_qp_engines.cpp), the message of a failed
+// subproblem (sqp_qp_failure.cpp), the result (sqp_termination.cpp).
 
 #include "sqp_record.h"
 
@@ -647,7 +648,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
     // from the two price blocks to the complete measurement),
     // snapshotted HERE rather than read live at the push. `mj.kkt` and
     // `st.iterate.ev` above describe THIS point and `mj.kkt.grad_lag` was folded at
-    // exactly these prices; four of the ten push sites sit AFTER an
+    // exactly these prices; some rows are pushed AFTER an
     // `enter_restoration` that has already replaced `st.iterate.x` and, on the
     // resumed route, `st.iterate.ev`, so a live read there mixed two points inside
     // one event. See MajorState::event_x for the measurement.
@@ -663,7 +664,7 @@ void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEval
     //
     // Copied only when a callback is installed, so a solve without one pays
     // nothing at all. Re-taken with the rest of the row when the watchdog
-    // restores an earlier iterate, which is why it lives in this lambda.
+    // restores an earlier iterate, which is why it is in this function.
     //
     // AND ONLY WHAT THE CONSUMER DECLARED. Each payload bit
     // selects its members of this snapshot; the diagnostics are computed
@@ -836,7 +837,7 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
         std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count();
     // THE STREAM EQUALS `history`, IN CALLER UNITS: emitted here, after
     // the map and before the push, so `major` is this row's index in
-    // the vector and all six push sites are covered by one site.
+    // the vector and every row is emitted at this one place.
     // The record is built unconditionally: it IS `history`'s row (always on), and the
     // trace emits the same object.
     // THE RECORD IS THE POINT PLUS THE ATTEMPT THAT ENDED THERE: the attempt is the
@@ -905,7 +906,7 @@ void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exp
     st.record.prev_pushed = PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
     ++st.record.rows_pushed;
     // AND NOTHING ELSE MAY PUSH: the identity is what makes
-    // `rows_pushed` a reading of `history` rather than of this lambda.
+    // `rows_pushed` a reading of `history` rather than of this function.
     if (st.record.rows_pushed != static_cast<Index>(st.record.out.history.size())) {
         throw std::logic_error(
             fmt::format("SqpSolver::solve: the history holds {} rows after {} pushes -- something "

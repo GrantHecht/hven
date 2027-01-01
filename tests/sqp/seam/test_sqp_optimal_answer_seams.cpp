@@ -464,10 +464,11 @@ TEST(SqpOptimalAnswerSeam, ABrokenElasticRungIsARungThatDidNotSolve) {
 // ---------------------------------------------------------------------------------------------
 // THE ANSWER GUARD AT THE SOURCE (v0.2.1 repair): one route per test. The injector breaks one
 // kernel answer between the kernel's return and the source guard (SqpLadderSeam::
-// corrupt_at_source); each test reads what the driver did with THAT answer before run_major's
-// last-defence guard could see it -- the first qp.mode line written after the injection (the
-// route's own line), the route's own counters, the warm data -- and the solve's end. Each fails
-// with the source guard removed (the line reads `optimal`, the counter moves the other way).
+// corrupt_at_source); each test reads what the driver did with THAT answer before the
+// last-defence guard (screen_qp_answer) could see it -- the first qp.mode line written after the
+// injection (the route's own line), the route's own counters, the warm data -- and the solve's end.
+// Each fails with the source guard removed (the line reads `optimal`, the counter moves the other
+// way).
 // ---------------------------------------------------------------------------------------------
 namespace {
 

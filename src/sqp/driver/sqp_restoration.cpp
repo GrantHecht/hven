@@ -1,10 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_restoration.cpp -- the restoration phase: a solve of the feasibility problem, and where it
-// leads. The feasibility model is built in sqp/globalization/soc_elastic_restoration.cpp; the
-// elastic form of a subproblem is sqp_elastic_ladder.cpp. The phase runs a whole solve
-// (sqp_solver.cpp) from inside an iteration.
+// sqp_restoration.cpp -- the restoration phase: a solve that only lowers the constraint violation,
+// and what follows from its result: go on from the restored point, or end, as infeasible where that
+// is shown. `enter_restoration` lists the steps.
+// Not here: the model of that problem (sqp/globalization/soc_elastic_restoration.cpp), the elastic
+// form of one subproblem (sqp_elastic_ladder.cpp). The phase runs a whole solve (sqp_solver.cpp)
+// inside an iteration.
 
 #include <algorithm>
 #include <cassert>
@@ -43,12 +45,11 @@
 namespace hven::detail {
 
 // ---------------------------------------------------------------------------
-// THE RESTORATION PHASE, lifted out of `solve_impl_body` as a
-// member function rather than the `[&]` closure it was. See this header's
-// RESTORATION PHASE note for every design choice below; only the mechanics are
-// here. Called from the FOUR request sites in `run_major` -- three SOURCES: the
-// funnel's kRestore verdict, the elastic tier's exhaustion, and the radius
-// floor, reached from a judged rejection and from a routed failure alike.
+// THE RESTORATION PHASE. Called from four places in sqp_major.cpp, for three
+// reasons: the globalization asks for it (`run_major`), the elastic ladder ends
+// without a usable step (`answer_by_elastic_ladder`), or the radius is at its floor,
+// after a rejected step (`shrink_or_restore_after_rejection`) or a failed subproblem
+// (`retry_or_end_after_qp_failure`).
 //
 // THE OUTCOME IS A TAG AND CARRIES NO PAYLOAD (ownership doc section 5
 // constraint 5). `kResumed` means the main loop is to RESUME, and every piece
@@ -259,17 +260,17 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // evaluation. RestorationModel is a Level 1 WRAPPER in the
     // variables (x, sp, sm, si) built AROUND the problem being solved
     // -- a different NlpModel, with no aggregate form of its own -- so
-    // it is constructed from the model behind the bridge, taken from
+    // it is constructed from the model behind the assembly, taken from
     // the caller's own handle rather than back out of the seam -- the
     // seam binds the claim-stream interface, which carries no model.
     // The nested sub-solve below then goes through the model-taking
-    // solve() overload, which builds the wrapper its OWN bridge and
+    // solve() overload, which builds the wrapper its OWN assembly and
     // seam for the duration of that call, exactly as this solve's entry
     // point did. `feasibility` outlives that call: it is this scope's
     // local and the sub-solve returns before the scope ends.
     // THE SCALING LAYER'S UNIT BOUNDARY, and it is a real one rather than a
     // precaution. RestorationModel wraps the RAW model behind the
-    // bridge while reading THIS bundle for its slack sigmas and its
+    // assembly while reading THIS bundle for its slack sigmas and its
     // start point -- so on a scaled solve the bundle must be mapped
     // back to the model's own units first, or the wrapper would size
     // its slacks in one space and evaluate its constraints in another.
@@ -311,7 +312,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     ph.regularize_on_failure =
         opts_.advanced.restoration_curvature == SqpRestorationCurvature::kModelThenRegularized &&
         opts_.hessian_mode == SqpHessianMode::kExact;
-    // The wrapper reads the model's box under the bridge's threshold: its
+    // The wrapper reads the model's box under the assembly's threshold: its
     // start clamp sees what the engine sees.
     ph.feasibility.emplace(*ph.resto_base, *x_start, resto_ev, false,
                            nlp_assembly.infinite_bound());
@@ -499,7 +500,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // its own exit. The box must hold as it does for the feasible resume.
     const double box_r = box_violation_l1(ph.x_r, seam.lower(), seam.upper());
     const bool feasible_resume = ph.gates_r.within(opts_.common.feasibility_tol);
-    // The claim's measure (feasibility_over_retained_rows, above). Read here too, so "certifies
+    // The claim's measure (feasibility_over_retained_rows, below). Read here too, so "certifies
     // nothing" means one thing in both places.
     const double priced_feasibility =
         feasibility_over_retained_rows(st, mj, seam, ph, ph.rs_lambda_e, ph.x_r, ph.ev_r, ph.kkt_r);
@@ -692,10 +693,10 @@ void SqpSolverImpl::set_phase_options(SolveState &st, NlpModelAssembly &nlp_asse
     ph.ropts = opts_;
     // Carry the parent's choice across the phase's overrides of the QP options.
     ph.ropts.experimental.set("sqp.active_set_kernel", kernel_alone());
-    // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD:
-    // the wrapper repeats `nlp_assembly.model()`'s box, which the bridge read under its own
+    // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S ASSEMBLY THRESHOLD:
+    // the wrapper repeats `nlp_assembly.model()`'s box, which the assembly read under its own
     // threshold -- the solve's common.infinite_bound, or +inf on a column-scaled
-    // solve, whose model is already read -- so the sub-solve's bridge reads it the
+    // solve, whose model is already read -- so the sub-solve's assembly reads it the
     // same way.
     ph.ropts.common.infinite_bound = nlp_assembly.infinite_bound();
     // AND THE SUB-SOLVE RUNS UNSCALED, alongside the return_best and
@@ -706,7 +707,7 @@ void SqpSolverImpl::set_phase_options(SolveState &st, NlpModelAssembly &nlp_asse
     // independently-scaled space inside one solve for no measured gain.
     ph.ropts.row_scaling = false;
     // NOR DOES IT RE-SCALE ITS COLUMNS: on a column-scaled solve the
-    // bridge it builds its feasibility model around is ALREADY the column-scaled
+    // assembly it builds its feasibility model around is ALREADY the column-scaled
     // model, so its variables are the engine's; a second rule would scale them twice.
     ph.ropts.column_scaling = SqpColumnScaling::kOff;
     // The caller's strategy factory is NOT carried; the radius is.
@@ -880,7 +881,7 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
     //     stop taken inside restoration ends the outer solve too -- whether
     //     that phase comes back kResumed (the loop's next major reads the
     //     latch at its exit conjunction) or kExited (the sub-solve's own
-    //     kInterrupted arrives in the switch below).
+    //     kInterrupted arrives in decide_restoration_status).
     //
     // AND THE PAYLOAD MASK TRAVELS WITH IT, as the second argument
     // below: the sub-driver prepares a depth-1 event's payload for the SAME
@@ -983,8 +984,8 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
     restoration_sub_ = &sub;
     const OnExit active_sub_guard{[this] { restoration_sub_ = nullptr; }};
     // THE TOKEN TRAVELS INTO THE SUB-SOLVE: it polls it at its own
-    // boundaries and returns kInterrupted, which the stop-in-recovery handling
-    // below turns into this solve's stop at the restoration-entry point.
+    // boundaries and returns kInterrupted, which the stop-in-recovery handling in enter_restoration
+    // turns into this solve's stop at the restoration-entry point.
     SolveBudget sub_budget;
     sub_budget.stop = st.limits.stop_token;
     SqpResult phase_result;
@@ -995,7 +996,7 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
         ~SubDriverDepth() { --detail::testing::SqpLadderSeam::sub_driver_depth; }
     } const seam_sub_driver_depth;
 #endif
-    // THE PHASE'S BRIDGE takes the patterns the wrapper declares. Over a model that declares
+    // THE PHASE'S ASSEMBLY takes the patterns the wrapper declares. Over a model that declares
     // none it evaluates the wrapper at its own start point, a point this solve reached. A model
     // that throws there is no worse than one that returns NaN there: the patterns are the
     // parent's, extended, and the sub-solve's own evaluations meet the failure where it
@@ -1542,8 +1543,8 @@ detail::FeasibilityGates SqpSolverImpl::feasibility_at(SolveState &st, MajorStat
 // Where it would claim, a dropped row violated beyond the claim's margin (in the caller's
 // units) was never priced: there is no claim, and the phase goes on over every row from that
 // point. So it does from a lower point that the second-order check found over every row. One
-// that misses by one to two tolerances is counted by that check, after which the phase goes on
-// over every row too (below).
+// that misses by one to two tolerances is counted by that check, after which the phase goes on over
+// every row too (enter_restoration).
 double SqpSolverImpl::largest_violation_of_dropped_rows(
     SolveState &st, AssemblyEvalSeam &seam,
     const std::optional<detail::EqualityRowSubsetModel> &resto_rows, const NlpEval &ev) {
@@ -1673,7 +1674,7 @@ void SqpSolverImpl::measure_least_point(SolveState &st, MajorState &mj, Assembly
     }
 }
 
-// THE EXIT AT A POINT THAT CANNOT BE USED, called at both places below.
+// THE EXIT AT A POINT THAT CANNOT BE USED, called at both places above.
 SqpSolverImpl::RestorationOutcome
 SqpSolverImpl::leave_unusable_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                     RestorationPhase &ph, Index iter) {
@@ -1709,7 +1710,8 @@ SqpSolverImpl::leave_unusable_point(SolveState &st, MajorState &mj, AssemblyEval
     return RestorationOutcome::kExited;
 }
 
-// Puts the entry point back and marks the exit; called at both exits below.
+// Puts the entry point back and marks the exit; called by leave_unusable_point and
+// leave_phase_without_resume.
 void SqpSolverImpl::go_back_to_entry_point(SolveState &st, MajorState &mj,
                                            const RestorationPhase &ph) {
     st.iterate.x = ph.entry_stash.x;
@@ -1908,7 +1910,8 @@ SqpSolverImpl::leave_phase_without_resume(SolveState &st, MajorState &mj, Assemb
     // the same terms as the resume arm's: this is the phase's other MEASURED
     // outcome, `feas_out` is above `feas_tol` by the test above, and `f_out` is
     // the objective of the phase's last point, whichever point this exit reports. Written before
-    // the switch below, which decides only how the exit is SPELLED and not what was measured.
+    // decide_restoration_status, which decides only how the exit is SPELLED and not what was
+    // measured.
     record_restoration_excursion(st.record.out.counters, ph.excursion_h_in, ph.h_r,
                                  ph.excursion_f_in, ph.ev_r.f, ph.rs.status, ph.kkt_r.feasibility);
     // The entry point's own multipliers and start flag, for the no-worse exit below.
@@ -1948,7 +1951,7 @@ SqpSolverImpl::leave_phase_without_resume(SolveState &st, MajorState &mj, Assemb
     st.restoration.kkt.z = ph.phase_wrapper->original_x(ph.rs.z);
     st.restoration.f = ph.ev_r.f;
     // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, taken HERE because
-    // `ev_r` is a local of this function and dies at its end: nothing of it
+    // `ph.ev_r` is a local of enter_restoration and dies at its end: nothing of it
     // reaches `finish` except `f` and the engine-unit `kkt_r`, and `st.iterate.ev` is
     // NOT replaced on this path -- it is still the PRE-restoration evaluation,
     // at a point this solve is no longer returning. Measured against

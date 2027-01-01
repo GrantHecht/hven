@@ -3,8 +3,9 @@
 
 #pragma once
 
-// sqp_qp_engines.h -- private: what sqp_qp_engines.cpp lends to other driver files, with the side
-// solve and the counter folds that are templates. Members are declared in sqp_solver_impl.h.
+// sqp_qp_engines.h -- private: what sqp_qp_engines.cpp offers to the other files of this folder,
+// and two kinds of templates: the side problem on the kernel engine and the sums of counters.
+// Member functions are declared in sqp_solver_impl.h.
 
 #include <cassert>
 #include <cstddef>

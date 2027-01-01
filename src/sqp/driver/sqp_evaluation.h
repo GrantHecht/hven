@@ -3,8 +3,8 @@
 
 #pragma once
 
-// sqp_evaluation.h -- private: what sqp_evaluation.cpp lends to other driver files. Declarations
-// only, each described at its definition. The public helpers are in sqp_solver_impl.h.
+// sqp_evaluation.h -- private: what sqp_evaluation.cpp offers to the other files of this folder.
+// Declarations only; those used outside this folder are in sqp_solver_impl.h.
 
 #include <cassert>
 #include <chrono>

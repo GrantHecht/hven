@@ -1362,7 +1362,7 @@ That makes FOUR targets defining `HVEN_TESTING`; the property that matters, no
 
 `hven/detail/sqp/ladder_testing.h` declares
 `hven::detail::testing::SqpLadderSeam`, `#ifdef HVEN_TESTING` only, read at
-one guarded point in `src/sqp/driver/sqp_major.cpp`'s `run_major`, just above the
+one guarded point in `src/sqp/driver/sqp_major.cpp`'s `forge_qp_answer_for_tests`, called before the
 elastic tier's entry test (an Apache-2.0 file this repository wrote; no deviation).
 It ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems the
 way the engine's own N3 exit ends one — `kNumericalError`, multipliers cleared, the
@@ -1459,8 +1459,9 @@ reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
 One more member, `refuse_restored_point`, makes the test of a restored point at the exit
-(`fault_of_infeasible_claim` in `src/sqp/driver/sqp_restoration.cpp`) find that the slope of the violation is not zero: the
-tests that use it have no problem whose converged phase ends at such a point in the caller's units.
+(`fault_of_infeasible_claim` in `src/sqp/driver/sqp_restoration.cpp`) find that the
+slope of the violation is not zero: the tests that use it have no problem whose converged phase
+ends at such a point in the caller's units.
 Faithful for what follows, where nothing is claimed and the best of the phase's end, its earlier
 points and the point it was entered from is reported; it says nothing about the test itself, which
 `tests/sqp/test_infeasibility_flag.cpp` holds on inputs of its own.
@@ -1483,8 +1484,8 @@ one of the three guard calls in `src/sqp/driver/` removed, that site's fixture f
 kind it injects (Release; the missized kinds partly by an exception out of the solve). Inert at
 their defaults; `HVEN_TESTING` only.
 
-Those five reach the guard's LAST DEFENCE (run_major, the correction and the rung, once every
-producer has run). The guard itself sits at the SOURCE (v0.2.1 repair: `admit_qp_answer`,
+Those five reach the guard's LAST DEFENCE (`screen_qp_answer`, the correction and the rung, once
+every producer has run). The guard itself sits at the SOURCE (v0.2.1 repair: `admit_qp_answer`,
 `admit_face_answer`, `admit_ssn_answer`, `admit_ipqp_answer` in
 `src/sqp/qp_inexact_acceptance.cpp`), where each kernel's answer enters the driver: at every
 kernel call site in `src/sqp/driver/`, and inside the quasi-Newton lift bridge

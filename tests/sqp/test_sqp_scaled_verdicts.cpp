@@ -365,9 +365,9 @@ TEST_P(SqpScaledVerdicts, AMeasurementThatIsNotFiniteIsNoSuccess) {
 
 // One other line can write the word: SqpSolverImpl::map_status, for a QP status kInfeasible at the
 // exit after a failed subproblem. No slope is read there. That it does not get that status is known
-// from reading the driver only, no test shows it: run_major hands every kInfeasible to the elastic
-// step first, whose answer replaces it or which ends in restoration. Whoever changes that order has
-// to guard this line as well.
+// from reading the driver only, no test shows it: the iteration hands every kInfeasible to the
+// elastic step first, whose answer replaces it or which ends in restoration. Whoever changes that
+// order has to guard this line as well.
 //
 // THE EXIT TEST IS THE ONLY GUARD between restoration's sub-solve and the word. The sub-solve runs
 // in the scaled columns and is not told their factors. Here x has the factor 2^-17 for the sake of

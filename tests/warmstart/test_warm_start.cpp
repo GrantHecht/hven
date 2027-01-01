@@ -541,7 +541,7 @@ TEST(WarmStart, LedgerRecordsColdVsWarmStartLevel) {
 
 // (b) A warm object from one problem (HS7: n=2, me=1, mi=0) fed to a
 // STRUCTURALLY DIFFERENT one (HS10: n=2, me=0, mi=1 -- same n, but the
-// duals/qp_working_set dimensions differ, so warm_dims_plausible is false
+// duals/qp_working_set dimensions differ, so warm_ingest_allowed is false
 // and the structure_hash probe is never even attempted) must degrade to a
 // cold solve rather than throw or misbehave. "Cold-equivalent" is checked
 // directly against a genuine 2-arg cold solve of HS10 from the SAME x0,

@@ -1,11 +1,21 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_solver.cpp -- the public calls, the loop over the iterations, and the commit of an accepted
-// step with the growth of the radius. Not here: the start of a solve (sqp_start.cpp), one
-// iteration (sqp_major.cpp), end tests and result (sqp_termination.cpp), the scaled solve
-// (sqp_scaled_solve.cpp), restoration (sqp_restoration.cpp). A whole solve runs inside a solve
-// (restoration, scaled solve), so this file and those call each other.
+// sqp_solver.cpp -- the public calls, the loop over the iterations, and the ways the loop ends a
+// solve.
+// Not here: the start of a solve (sqp_start.cpp), one iteration (sqp_major.cpp), the tests of
+// whether a point is an answer and the result (sqp_termination.cpp). Restoration
+// (sqp_restoration.cpp) and the solve in scaled variables (sqp_scaled_solve.cpp) run a whole solve
+// inside a solve, so they call this file and this file calls them.
+//
+// Names used in all files of this folder:
+//   st      SolveState, the state of the whole solve (sqp_solver_state.h)
+//   mj      MajorState, the state of one iteration of the SQP method, which the code calls a major
+//           iteration to tell it from the iterations inside a QP engine
+//   seam    AssemblyEvalSeam: evaluates the problem and builds its subproblems, in the units of
+//           the solve. A "test seam" is something else: a hook that exists in test builds only
+//   bridge  QnLiftBridge: writes a QP with the quasi-Newton matrix as a larger sparse QP for the
+//           engines, and takes the answer back to the variables of the original
 
 #include <algorithm>
 #include <cassert>
@@ -155,15 +165,15 @@ SqpResult SqpSolverImpl::solve(const NlpModel &model) {
 }
 
 // The two model-taking overloads are wrappers. Each validates the model's box,
-// borrows it into a bridge that lives exactly as long as the call, and delegates
-// to its bridge-taking twin: the same argument checks fire in the same order
+// borrows it into an assembly that lives exactly as long as the call, and delegates
+// to its assembly-taking twin: the same argument checks fire in the same order
 // with the same messages, and the solve they run is the same solve.
 //
-// The bridge is built per call, deliberately. Laying it walks the model's three
+// The assembly is built per call, deliberately. Laying it walks the model's three
 // derivative patterns once (model/nlp_model_assembly.h) -- real work, outside
 // the timed region below because it is setup, and paid per solve rather than
 // per major. A caller who solves the same model repeatedly and does not want
-// to pay it can hold its own NlpModelAssembly and call the bridge-taking
+// to pay it can hold its own NlpModelAssembly and call the assembly-taking
 // overload directly, which is the whole reason that overload is public.
 SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0) {
     return solve(model, x0, SolveBudget{});
@@ -203,7 +213,7 @@ SqpResult SqpSolverImpl::solve(NlpModelAssembly &nlp_assembly, const Vec &x0,
 SqpResult SqpSolverImpl::solve(const NlpModel &model, const Vec &x0, const WarmStart &warm,
                                SolveBudget budget) {
     // THE MODEL'S OWN DEFECT FIRST, before the payload is looked at and before
-    // the bridge lay: a model that cannot describe a problem is not worth a
+    // the assembly lay: a model that cannot describe a problem is not worth a
     // derivative-pattern walk, and its diagnostic is the more actionable one.
     return solve_on_model(model, x0, warm, budget);
 }
@@ -219,7 +229,7 @@ SqpResult SqpSolverImpl::solve(NlpModelAssembly &nlp_assembly, const Vec &x0, co
 // obvious reason -- and this is the translation unit where those types are
 // complete.
 // VALIDATION BEFORE CONSTRUCTION.
-// Both constructors below take their options THROUGH this function, in the
+// Both constructors above take their options THROUGH this function, in the
 // `opts_` mem-initializer, and `opts_` is declared before `engine_` -- so the
 // whole SqpOptions value is accepted before the first engine exists. Before
 // this round the call sat in the constructor BODY, which ran after
@@ -237,16 +247,16 @@ template <class... Rest>
 SqpResult SqpSolverImpl::solve_on_model(const NlpModel &model, Rest &&...rest) {
     require_declared_box(model);
     // THE SHARED CLOCK, at THIS public entry and immediately after the
-    // argument check above. The bridge lay below is real
+    // argument check above. The assembly lay below is real
     // work -- it walks the model's three derivative patterns -- and it is work
     // this call takes on, so it belongs inside the boundary the shared
-    // `wall_seconds` states. The bridge-taking overload sets the field too;
+    // `wall_seconds` states. The assembly-taking overload sets the field too;
     // this assignment overwrites it with the wider, truer measurement, which
     // is the whole reason the boundary is stated per overload.
     const auto entry = std::chrono::steady_clock::now();
     NlpModelAssembly nlp_assembly{borrow_model(model), opts_.common.infinite_bound};
     // THE OUTER STAMP IS CARRIED DOWN: the
-    // delegate used to take a stamp of its OWN, below the bridge lay, and
+    // delegate used to take a stamp of its OWN, below the assembly lay, and
     // IterationEvent::elapsed_seconds then omitted the lay while
     // SqpResult::wall_seconds included it -- two boundaries for one call.
     SqpResult out = solve_from_entry(nlp_assembly, std::forward<Rest>(rest)..., entry);
@@ -291,7 +301,7 @@ SqpSolverImpl::solve_from_entry(NlpModelAssembly &nlp_assembly, const Vec &x0,
     // known extension decoded and checked against the core beside it. They run
     // HERE rather than in the public wrapper so that a model-taking caller
     // meets them in the order it always did -- after its own box refusal and
-    // after the bridge lay.
+    // after the assembly lay.
     require_consistent_core(warm);
     require_finite_core(warm);
     validate_staged_polish(warm);
@@ -314,7 +324,7 @@ SqpSolverImpl::solve_at_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, Sol
     // is this engine's older measurement and survives as timing.engine_seconds.
     //
     // OR THE OUTER ENTRY'S OWN STAMP, when a model-taking overload delegated here: that call's
-    // boundary opened before its bridge lay, and one public call has one boundary.
+    // boundary opened before its assembly lay, and one public call has one boundary.
     const auto entry = outer_entry.value_or(std::chrono::steady_clock::now());
     // THE SAME INSTANT, for IterationEvent::elapsed_seconds: one stamp serves the shared wall
     // clock and the per-iteration clock alike.
@@ -323,8 +333,8 @@ SqpSolverImpl::solve_at_entry(NlpModelAssembly &nlp_assembly, const Vec &x0, Sol
     // A DEFERRAL LEFT STANDING BY A CALLBACK THAT THREW is applied here, before anything reads the
     // callable -- and so is one parked by a SINK method during the previous solve.
     apply_pending_iteration_callback(/*at_solve_entry=*/true);
-    // The seam is laid ONCE per solve, for the same reason the bridge is: it is setup, not
-    // iteration. The seam binds the claim-stream interface the bridge derives from; the bridge
+    // The seam is laid ONCE per solve, for the same reason the assembly is: it is setup, not
+    // iteration. The seam binds the claim-stream interface the assembly derives from; the assembly
     // itself stays in the caller's frame and rides into solve_impl for the restoration phase's one
     // Level 1 read.
     adopt_assembly_threshold(nlp_assembly);
@@ -500,8 +510,8 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
 
     // AS OF THIS SOLVE. Read here rather than at export so a re-lay between the
     // two cannot stamp these blocks with a key they were never taken under.
-    // THE DECLARATION KEY -- see the consume side above for why it is that one
-    // and not the bridge's layout key.
+    // THE DECLARATION KEY -- see consume_payload (sqp_start.cpp) for why it is that one
+    // and not the assembly's layout key.
     //
     // UNDER THE SAME SKIP DISCIPLINE, because it is the one statement here that
     // CALLS OUT of this function: declaration_key can refuse (its fixing-row
@@ -519,7 +529,7 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
     completed_warm_ = std::move(captured);
     solve_completed_ = true;
     // AND ONTO THE RESULT. The shared base carries the currency as
-    // a SNAPSHOT taken here, at solve exit, while the seam and the bridge are
+    // a SNAPSHOT taken here, at solve exit, while the seam and the assembly are
     // still valid -- so a caller reads it off the value it was returned rather
     // than off a driver that has gone on solving. This engine's export is NEVER
     // nullopt: every exit, the non-finite start included, returns a finite
@@ -561,7 +571,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
                                     const Vec &x0, const detail::SqpWarmState &warm,
                                     SolveBudget budget) {
     // THE IN-FLIGHT GUARD, AND THE ONE SITE IT IS SET FROM. The four public
-    // solve() overloads NEST -- solve(model) -> solve(model, x0) -> solve(bridge,
+    // solve() overloads NEST -- solve(model) -> solve(model, x0) -> solve(assembly,
     // x0) -> here -- so a flag set at each of them would double-set on the
     // outer chain and the inner set would throw against the outer. This
     // function is where every public path arrives exactly once. Cleared on
@@ -592,8 +602,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     // `begin` now means "the arguments were accepted and the solve was
     // entered". The block below is the body's own validation, moved VERBATIM.
     const Index n = seam.n();
-    // The seam and the bridge must name ONE provider. Restoration builds its
-    // feasibility model from the bridge while every evaluation goes through the
+    // The seam and the assembly must name ONE provider. Restoration builds its
+    // feasibility model from the assembly while every evaluation goes through the
     // seam, so two different providers here would solve one problem and
     // linearize another -- silently, with no crash and no bad status, surfacing
     // only as convergence that makes no sense. One pointer compare per solve.
@@ -631,11 +641,11 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     // The box is checked at the model boundary, not here. See
     // require_declared_box in sqp_evaluation.cpp for why the check sits there:
     // the box this loop reads is `seam.lower()`/`seam.upper()`, materialized from
-    // the bridge's declaration and n-sized by construction, so there is nothing
+    // the assembly's declaration and n-sized by construction, so there is nothing
     // left to compare at this point. The model-taking solve() overloads validate
-    // the model's own two returns before a bridge is built over them, and a
-    // caller who supplies a bridge directly had its box validated when the
-    // bridge laid.
+    // the model's own two returns before an assembly is built over them, and a
+    // caller who supplies an assembly directly had its box validated when the
+    // assembly laid.
 
     // THE OUT-OF-BOX START POINT, under
     // `SqpOptions::project_start_point` and nowhere else.
@@ -954,7 +964,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
 
         // ONE MAJOR, AND THE CONTROL DECISION IT REACHED. The row is already in
         // `history` and in the stream by the time any tag below is acted on --
-        // that is what `run_major` guarantees at each of its ten push sites.
+        // that is what `run_major` guarantees.
         MajorOutcome outcome = run_major(st, mj, seam, nlp_assembly, warm, budget, iter);
         // x HAD PASSED THE TEST before this major asked, and no step came of it: x is the answer,
         // whatever ended the major.

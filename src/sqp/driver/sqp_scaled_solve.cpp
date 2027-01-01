@@ -1,11 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_scaled_solve.cpp -- the solve in scaled variables, and the way back. A whole solve runs in
-// it (sqp_solver.cpp). Not here: objective and row scaling, installed at the start
-// (sqp_start.cpp); the column factors (compute_column_scaling) and the scaled model
-// (ColumnScaledModel), which are in sqp/problem_scaling.cpp with the automatic scaling of the
-// problem.
+// sqp_scaled_solve.cpp -- the solve in scaled variables and the way back to the caller's variables.
+// It runs a whole solve (sqp_solver.cpp) on the scaled model.
+// Not here: the scaling factors and the scaled model (`compute_column_scaling`, `ColumnScaledModel`
+// in sqp/problem_scaling.cpp), the scaling of objective and rows (sqp_start.cpp).
 
 #include <cassert>
 #include <cmath>
@@ -65,7 +64,7 @@ static detail::ColumnScaling carried_column_scaling(const Vec &f) {
     return cs;
 }
 
-// True when no bound of the bridge's box (read through its absent-bound threshold, as
+// True when no bound of the assembly's box (read through its absent-bound threshold, as
 // ColumnScaledModel reads it) and no entry of `x0` leaves the double range on the wrong side when
 // divided by its column factor `d` (column_scaling.h, OVERFLOW). A negative lower or a positive
 // upper bound that overflows becomes the infinity of its own side, which is exactly a dropped
@@ -269,7 +268,7 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         nlp_assembly.model(), d, nlp_assembly.infinite_bound());
     // THE SCALED BOX IS ALREADY READ: the scaled model divides the box as the
     // caller's threshold reads it, so an absent side is an infinity and stays one;
-    // a finite scaled bound is a real one however large, and the scaled bridge
+    // a finite scaled bound is a real one however large, and the scaled assembly
     // takes every finite value as real.
     NlpModelAssembly scaled_assembly{scaled_model, std::numeric_limits<double>::infinity()};
     AssemblyEvalSeam scaled_seam{scaled_assembly};

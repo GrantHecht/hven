@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_start.cpp -- the start of a solve: the warm start handed in and its checks, the start point,
-// the installed objective and row scaling, and the first evaluation. Not here: the scaled
-// variables (sqp_scaled_solve.cpp), the loop (sqp_solver.cpp), the warm start handed back
-// (sqp_termination.cpp).
+// sqp_start.cpp -- the start of a solve: whether the caller's warm start fits this problem and how
+// much of it is used, the start point, the scaling of objective and rows, the first evaluation.
+// Not here: scaled variables (sqp_scaled_solve.cpp), the loop (sqp_solver.cpp), the warm start
+// handed back to the caller (sqp_termination.cpp).
 
 #include "sqp_start.h"
 

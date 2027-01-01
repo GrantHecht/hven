@@ -3,8 +3,8 @@
 
 #pragma once
 
-// sqp_solver_internal.h -- private: the answer guard's test seam macros and emit_message. Nothing
-// else: what a file lends stands in the header of its own name.
+// sqp_solver_internal.h -- private: small tools for all files of this folder: `emit_message`, the
+// scope guard `OnExit`, and the macros of a test seam, which are empty outside test builds.
 
 #include <cstddef>
 

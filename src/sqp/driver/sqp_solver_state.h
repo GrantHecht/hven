@@ -3,10 +3,10 @@
 
 #pragma once
 
-// sqp_solver_state.h -- private to sqp/driver/. The state of one solve (SolveState) and of one
-// major iteration (MajorState) of SqpSolverImpl. MajorState has one more member under HVEN_TESTING:
-// all files that include this header are compiled with the same setting. The functions that work on
-// the state are in the sqp_*.cpp files beside this one.
+// sqp_solver_state.h -- private: the state of one solve (`SolveState`, divided by subject) and of
+// one major iteration (`MajorState`). The functions that work on them are in the .cpp files of this
+// folder. `MajorState` has one member more in test builds (HVEN_TESTING), so all files that include
+// this header must be compiled with the same setting.
 
 #include <cstdint>
 #include <cstring>
@@ -82,16 +82,15 @@ struct EqualityBasisState {
 // WHAT IS AND IS NOT IN HERE, from the ownership table
 // (docs/notes/2026-09-m6-w5-t6-ownership.md section 2). IN: the ONE
 // AUTHORITATIVE MUTABLE INSTANCE of everything that lives for the length of
-// the solve. NOT IN, deliberately: the seam, the bridge, the caller input and
+// the solve. NOT IN, deliberately: the seam, the assembly, the caller input and
 // the warm object (BORROWED -- they outlive the solve and are parameters);
 // the driver's own engines, trace sink, staged IPQP seed and proximal export
 // accumulators (members of SqpSolver, and `record_solve` READS the last of
 // those after this body has returned); and every per-major object, which
 // dies with its major and joins `MajorState`.
 //
-// The three NAMED SUB-BUNDLES below are the ownership table's groups L, M and
-// N. They are types rather than a flat run because each is written as a unit
-// by one piece of code and read as a unit by another.
+// The members stand in structs by subject. A function that needs one of them
+// takes that struct instead of the whole state.
 // ---------------------------------------------------------------------------
 // THE REPLAY GUARD'S FINGERPRINT of one failed attempt: two attempts with equal
 // fingerprints are the same failure, whatever rung separated them.
@@ -229,7 +228,7 @@ struct SqpSolverImpl::RestorationState {
     bool stopped_in_recovery = false;
     // THE SHARED DECLARED DIAGNOSTICS AT THE RESTORED POINT, filled inside
     // `enter_restoration` on the moved_x path and read only there. It is
-    // the ONLY place that evaluation exists: `ev_r` is a local of that
+    // the ONLY place that evaluation exists: `RestorationPhase::ev_r` is a local of that
     // function, `st.iterate.ev` is NOT replaced on this path (only on kResumed),
     // and the two things copied onto this struct today -- `kkt` and `f` --
     // do not carry the constraint blocks the shared diagnostics report.
@@ -472,9 +471,9 @@ struct SqpSolverImpl::LimitState {
     // THE EFFECTIVE MAJOR CAP FOR THIS SOLVE:
     // min(SolveBudget::max_iterations, opts_.max_iter) when the caller named
     // one, opts_.max_iter otherwise. min() and not max(): a caller may tighten
-    // this engine's own limit and never loosen it. Read at all THREE sites that
-    // used to read opts_.max_iter -- the exit conjunction, the restoration
-    // REFUSAL and the restoration sub-driver's budget -- so a capped solve
+    // this engine's own limit and never loosen it. Read wherever
+    // opts_.max_iter would be: the exit conjunction, the restoration
+    // REFUSAL, the restoration sub-driver's budget and its further runs -- so a capped solve
     // cannot enter restoration it has no budget for, and cannot spend past the
     // caller's ceiling once it is in one. Equal to opts_.max_iter on every call
     // that names no budget, which is what makes this trajectory-neutral by
@@ -812,9 +811,11 @@ struct SqpSolverImpl::MajorState {
     // true: that row's exit and verdict were already decided when the callback
     // saw it.
     //
-    // WRITTEN AT FIVE SITES: the exit conjunction, and each of
-    // the four push sites that follow an `enter_restoration`. The four are what
-    // carry a stop taken INSIDE restoration -- through the forwarder, or as the
+    // WRITTEN by the exit conjunction (end_major_on_stop), by a stop that
+    // arrives with an accepted step (end_after_commit_stop), and by
+    // `end_major_after_restoration`, which every `enter_restoration` is followed
+    // by; an optimal end clears it. After a restoration it is what
+    // carries a stop taken INSIDE restoration -- through the forwarder, or as the
     // sub-solve's own kInterrupted -- onto the parent's own restoration-return
     // exit, so the parent reports kInterrupted at the point it holds when
     // restoration returns rather than reporting the restoration phase's verdict
@@ -830,7 +831,7 @@ struct SqpSolverImpl::MajorState {
     // ONLY when a callback is installed (widened from the two
     // price blocks to the complete measurement).
     //
-    // WHY A SNAPSHOT AND NOT A LIVE READ. Four of the ten push sites sit AFTER
+    // WHY A SNAPSHOT AND NOT A LIVE READ. Some rows are pushed AFTER
     // an `enter_restoration` call, and that function REPLACES the driver's
     // point before it returns: `st.iterate.x = x_r` on both routes, and `st.iterate.ev` too on
     // the resumed one. An event that read `st.iterate.x`, `st.iterate.ev.ce` and `.ci`
@@ -849,7 +850,7 @@ struct SqpSolverImpl::MajorState {
     // Empty, never written and never read on a solve with no callback.
     Vec event_x;
     // REPORT-ONLY: the engine point the row was measured at (taken by measure_iterate on
-    // every solve, re-taken with the row), for the next record's step_norm. Four push sites sit
+    // every solve, re-taken with the row), for the next record's step_norm. Some rows are pushed
     // after an enter_restoration that replaced st.iterate.x, so the push cannot read the point
     // live.
     Vec row_point;
