@@ -243,7 +243,7 @@ TEST(SqpSolverDisprovedEntry, OneDisprovalChargesTheTallyAndAtKEqualsOneRetiresT
     ASSERT_EQ(one.sol.counters.diagnostics.ipqp_suspicion_disproved, 1) << "fixture premise";
     EXPECT_EQ(one.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 1)
         << "Q-S3 (a): THE CHARGE STANDS ON A DISPROVAL. The escape is recorded on "
-           "the ladder ABOVE the routing branch (src/sqp/sqp_solver.cpp's "
+           "the ladder ABOVE the routing branch (src/sqp/driver/sqp_major.cpp's "
            "`ipqp_ladder.record`), so the fallback's later success does not "
            "un-charge it -- a disproved suspicion is evidence that the DETECTOR "
            "is unsuited to this problem";

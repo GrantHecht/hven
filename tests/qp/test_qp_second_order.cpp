@@ -42,6 +42,7 @@
 
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
+#include "support/sqp_driver_sources.h"
 
 #ifndef HVEN_SRC_ROOT
 #error "HVEN_SRC_ROOT must be defined (tests/qp/CMakeLists.txt)"
@@ -1255,39 +1256,45 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
          "convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);"},
         {"src/qp/ssn/ssn_engine.cpp", "convexity_,"},
         {"src/qp/ssn/ssn_engine.cpp", "deferred_mu_, std::nullopt, std::nullopt, std::nullopt,"},
-        {"src/sqp/sqp_solver.cpp", "qs.second_order = res.second_order;"},
-        {"src/sqp/sqp_solver.cpp", "qs.second_order = ires.second_order;"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_qp_engines.cpp", "qs.second_order = res.second_order;"},
+        {"src/sqp/driver/sqp_elastic_ladder.cpp", "qs.second_order = ires.second_order;"},
+        {"src/sqp/driver/sqp_record.cpp",
          "std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs) {"},
-        {"src/sqp/sqp_solver.cpp", "return qs.second_order;"},
-        {"src/sqp/sqp_solver.cpp", "info.qp_second_order ="},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_record.h",
+         "std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs);"},
+        {"src/sqp/driver/sqp_record.cpp", "return qs.second_order;"},
+        {"src/sqp/driver/sqp_record.cpp", "info.qp_second_order ="},
+        {"src/sqp/driver/sqp_record.cpp",
          "p.qp_second_order ? std::optional(p.qp_second_order->value) : std::nullopt;"},
-        {"src/sqp/sqp_solver.cpp", "assert(detail::qp_second_order_row_identities_hold("},
-        {"src/sqp/sqp_solver.cpp", "info.qp_solved, info.qp_inexact_reason, info.qp_second_order,"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_record.cpp", "assert(detail::qp_second_order_row_identities_hold("},
+        {"src/sqp/driver/sqp_record.cpp",
+         "info.qp_solved, info.qp_inexact_reason, info.qp_second_order,"},
+        {"src/sqp/driver/sqp_record.cpp",
          "p.qp_solved && p.qp_second_order ? std::optional(p.qp_second_order->diagnostics)"},
-        {"src/sqp/sqp_solver.cpp", "row.qp_second_order_diagnostics ="},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_record.cpp", "row.qp_second_order_diagnostics ="},
+        {"src/sqp/driver/sqp_record.cpp",
          "p.qp_second_order ? std::optional(p.qp_second_order->diagnostics) : std::nullopt;"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_record.cpp",
          "rec.sqp->qp_solved, rec.sqp->qp_inexact_reason, rec.sqp->qp_second_order,"},
-        {"src/sqp/sqp_solver.cpp", "row.qp_second_order_diagnostics));"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_record.cpp", "row.qp_second_order_diagnostics));"},
+        {"src/sqp/driver/sqp_restoration.cpp",
          "detail::fold_qp_second_order_counters(st.out.counters, phase.counters);"},
-        {"src/sqp/sqp_solver.cpp", "if (record.sqp && record.sqp->qp_second_order) {"},
-        {"src/sqp/sqp_solver.cpp", "switch (*record.sqp->qp_second_order) {"},
-        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kCertified:"},
-        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_certified;"},
-        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kConvex:"},
-        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_convex;"},
-        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kIndicated:"},
-        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_indicated;"},
-        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kUnverified:"},
-        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_unverified;"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_major.cpp", "if (record.sqp && record.sqp->qp_second_order) {"},
+        {"src/sqp/driver/sqp_major.cpp", "switch (*record.sqp->qp_second_order) {"},
+        {"src/sqp/driver/sqp_major.cpp", "case QpSecondOrder::kCertified:"},
+        {"src/sqp/driver/sqp_major.cpp",
+         "++st.out.counters.diagnostics.qp_second_order_certified;"},
+        {"src/sqp/driver/sqp_major.cpp", "case QpSecondOrder::kConvex:"},
+        {"src/sqp/driver/sqp_major.cpp", "++st.out.counters.diagnostics.qp_second_order_convex;"},
+        {"src/sqp/driver/sqp_major.cpp", "case QpSecondOrder::kIndicated:"},
+        {"src/sqp/driver/sqp_major.cpp",
+         "++st.out.counters.diagnostics.qp_second_order_indicated;"},
+        {"src/sqp/driver/sqp_major.cpp", "case QpSecondOrder::kUnverified:"},
+        {"src/sqp/driver/sqp_major.cpp",
+         "++st.out.counters.diagnostics.qp_second_order_unverified;"},
+        {"src/sqp/driver/sqp_major.cpp",
          "mj.row.qp_second_order = mj.fallback_report ? std::nullopt : report_of(mj.qs);"},
-        {"src/sqp/sqp_solver.cpp", "mj.row.qp_second_order = report_of(mj.qs);"},
+        {"src/sqp/driver/sqp_major.cpp", "mj.row.qp_second_order = report_of(mj.qs);"},
         {"src/sqp/globalization/soc_elastic_restoration.cpp",
          "out.second_order = aug.second_order;"},
         {"src/sqp/quasi_newton/mixed_lift.cpp", "out.second_order = l.second_order;"},
@@ -1297,7 +1304,9 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
          "out->second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
         {"src/sqp/quasi_newton/qn_lift_bridge.cpp",
          "res.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
-        {"src/sqp/sqp_solver.cpp",
+        {"src/sqp/driver/sqp_qp_engines.h",
+         "a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
+        {"src/sqp/driver/sqp_subproblem.cpp",
          "a.solution.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
         {"include/hven/detail/qp/qp_problem.h", "QpSecondOrderReport second_order;"},
         {"include/hven/detail/qp/second_order_report.h", "#include <hven/core/qp_second_order.h>"},
@@ -1395,7 +1404,14 @@ TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
         "src/sqp/globalization/soc_elastic_restoration.cpp",
         "src/sqp/quasi_newton/qn_lift_bridge.cpp",
         "src/sqp/quasi_newton/mixed_lift.cpp",
-        "src/sqp/sqp_solver.cpp",
+        "src/sqp/driver/sqp_elastic_ladder.cpp",
+        "src/sqp/driver/sqp_major.cpp",
+        "src/sqp/driver/sqp_qp_engines.cpp",
+        "src/sqp/driver/sqp_qp_engines.h",
+        "src/sqp/driver/sqp_record.cpp",
+        "src/sqp/driver/sqp_record.h",
+        "src/sqp/driver/sqp_restoration.cpp",
+        "src/sqp/driver/sqp_subproblem.cpp",
         "include/hven/detail/sqp/qp_inexact_acceptance.h",
         "src/sqp/qp_inexact_acceptance.cpp",
         "src/sqp/kernel_qp_adapter.cpp",
@@ -1462,16 +1478,22 @@ TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
 // No 0.2.0 producer certifies -- `QpSecondOrder::kCertified` is named only by the
 // enum's spelling, invariant W, identity 7 and the counter switch.
 TEST(QpSecondOrderAudit, OnlyTheSpellingTheInvariantsAndTheCounterNameCertified) {
-    const std::set<std::string> allowed = {
-        "src/core/enum_names.cpp", "src/qp/second_order_report.cpp",
-        "include/hven/detail/sqp/qp_inexact_acceptance.h", "src/sqp/sqp_solver.cpp"};
+    std::set<std::string> allowed = {"src/core/enum_names.cpp", "src/qp/second_order_report.cpp",
+                                     "include/hven/detail/sqp/qp_inexact_acceptance.h"};
+    for (const std::string &name : hven::test_support::sqp_driver_file_names()) {
+        allowed.insert("src/sqp/" + name);
+    }
     for (const std::string &rel : audited_sources()) {
         if (occurrences(repo_code_of(rel), "QpSecondOrder::kCertified") != 0) {
             EXPECT_EQ(allowed.count(rel), 1U) << rel << " names QpSecondOrder::kCertified";
         }
     }
-    EXPECT_EQ(occurrences(repo_code_of("src/sqp/sqp_solver.cpp"), "QpSecondOrder::kCertified"), 1U)
-        << "the counter switch's one case";
+    std::size_t driver_occurrences = 0;
+    for (const std::string &name : hven::test_support::sqp_driver_file_names()) {
+        driver_occurrences +=
+            occurrences(repo_code_of("src/sqp/" + name), "QpSecondOrder::kCertified");
+    }
+    EXPECT_EQ(driver_occurrences, 1U) << "the counter switch's one case";
 }
 
 } // namespace

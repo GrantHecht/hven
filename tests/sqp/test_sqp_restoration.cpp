@@ -2052,7 +2052,7 @@ const char *seed_mode_name(QpMode m) {
 //
 // SEVEN fixtures in this file and one in the proximity group read
 // `seeded_rows(sol) == 0` where they pinned 1. It is ONE ROUTE CHANGE, at one
-// line of `src/sqp/sqp_solver.cpp`: the seed guard takes an offered candidate
+// line of `src/sqp/driver/`: the seed guard takes an offered candidate
 // only when it MEASURES BETTER,
 //
 //     if (constraint_violation_l1(probe) < h_entry) { ... take = true; }

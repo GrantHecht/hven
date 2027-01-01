@@ -1394,9 +1394,10 @@ inline InertiaVerdict inertia_verdict(const hven::linear::InertiaEvidence &e, In
 // R^n -- an LP is the case H == 0. A NaN entry fails. O(nnz(H)).
 // A +inf DIAGONAL entry PASSES (!(+inf >= 0.0) is false). Unreachable from an engine entry: the SQP
 // driver refuses a non-finite subproblem before any QP engine runs (subproblem_data_finite,
-// src/sqp/sqp_solver.cpp, tested by TraceMessagesSqp.ANonFiniteSubproblemIsOneNonFiniteFailureLine
-// and ResumeNonfiniteHessian.ShippedDefaultsFailHonestly), and every engine entry refuses one
-// handed to it directly (QpProblem::validate_values). The second-order report's basis
+// src/sqp/driver/sqp_evaluation.cpp, tested by
+// TraceMessagesSqp.ANonFiniteSubproblemIsOneNonFiniteFailureLine and
+// ResumeNonfiniteHessian.ShippedDefaultsFailHonestly), and every engine entry refuses one handed to
+// it directly (QpProblem::validate_values). The second-order report's basis
 // (detail::qp_convexity_basis) requires finiteness itself as well.
 inline bool hessian_is_nonneg_diagonal(const SpMatRM &H) {
     for (Index r = 0; r < H.outerSize(); ++r) {
@@ -2635,10 +2636,10 @@ class QpEngine {
     // duplicates), which only a hand-made raw-storage map can break. The SQP driver satisfies
     // every check above on its own calls: its options validation covers the options, its seeds
     // carry a zeroed point and engine-written bound states, and its subproblem screen
-    // (sqp_solver.cpp, subproblem_admissible: the data, the box and, under the quasi-Newton lift,
-    // the lifted problem) runs on every problem it hands an engine -- each major's subproblem,
-    // where a refused one ends the solve kNumericalError (or rolls the step back), and each
-    // problem derived from it afterwards (an elastic rung, a second-order correction), where a
+    // (sqp_evaluation.cpp, subproblem_admissible: the data, the box and, under the quasi-Newton
+    // lift, the lifted problem) runs on every problem it hands an engine -- each major's
+    // subproblem, where a refused one ends the solve kNumericalError (or rolls the step back), and
+    // each problem derived from it afterwards (an elastic rung, a second-order correction), where a
     // refused one fails as a kernel's kNumericalError answer does on that route. The checks are
     // redundant there; their cost is one pass over the stored entries per call.
     //

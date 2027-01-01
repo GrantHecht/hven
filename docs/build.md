@@ -68,7 +68,7 @@ Linux build produces (28 of them: 21 once
 `sqp/sqp_print.cpp` and `core/ledger.cpp` were added and brought the
 previously-unmeasured `kkt/kkt_factor.cpp` into the measurement table,
 then `sqp/sqp_options.cpp` and `core/enum_names.cpp`, then
-`sqp/globalization/funnel.cpp`, then `sqp/sqp_solver.cpp`,
+`sqp/globalization/funnel.cpp`, then `sqp/driver/sqp_solver.cpp`,
 then `sqp/globalization/soc_elastic_restoration.cpp`, then
 `warmstart/crossover.cpp`, then
 `sqp/continuation.cpp`)
@@ -471,7 +471,7 @@ target_sources(hven PRIVATE
 #     rewritten to `x <= 0.0` and stop rejecting NaN -- and a battery pins
 #     that premise by disassembling this TU.
 #
-#   - sqp/assembly_eval_seam.cpp and sqp/sqp_solver.cpp: the driver's
+#   - sqp/assembly_eval_seam.cpp and sqp/driver/: the driver's
 #     consumer-side seam and the major loop itself (SqpSolver::solve_impl plus
 #     everything it orchestrates), together with the free functions
 #     sqp/sqp_solver.h declares alongside the class. That TU's banner
@@ -513,7 +513,7 @@ target_sources(hven PRIVATE
 #     as header siblings. The only boundary this carve introduces is
 #     engine-to-caller, crossed once per QP subproblem. The `detail::` free
 #     functions above QpEngine stay inline in the header: tests, bench and
-#     sqp/sqp_solver.cpp name them directly.
+#     sqp/driver/ name them directly.
 #
 #   - qp/ssn/ssn_engine.cpp: SsnEngine's safeguarded semismooth-Newton iteration --
 #     every member function of it except the constructor and the two trivial
@@ -535,7 +535,7 @@ target_sources(hven PRIVATE
 #     engine-to-caller -- solve(), finish_deferred_certification(),
 #     discard_deferred_certification() -- crossed at most twice per QP
 #     subproblem. The `detail::` free functions and constants above SsnEngine
-#     stay inline in the header: tests, bench, sqp/sqp_solver.cpp and
+#     stay inline in the header: tests, bench, sqp/driver/ and
 #     warmstart/warm_start.h name them directly.
 ################################################################################
 
@@ -544,7 +544,7 @@ target_sources(hven PRIVATE
     trace/console_trace_sink.cpp
     sqp/equality_basis.cpp
     sqp/problem_scaling.cpp
-    sqp/sqp_solver.cpp
+    sqp/driver/sqp_solver.cpp
     sqp/sqp_solver_handle.cpp
     sqp/sqp_options.cpp
     sqp/sqp_print.cpp
@@ -867,4 +867,10 @@ that file.
 # 80 as of sqp/globalization/linearized_infeasibility.cpp, the exact check behind an infeasibility
 # claim: runs at most once per solve, at an infeasible exit, NOT a PCH source. (76-79, the QP
 # kernel's certificate TUs, are recorded in src/CMakeLists.txt.)
+# 105-115, OUT of the PCH on the unmeasured-default footing: the files that
+# sqp/driver/sqp_solver.cpp was split into, sqp/driver/sqp_elastic_ladder.cpp,
+# sqp/driver/sqp_evaluation.cpp, sqp/driver/sqp_major.cpp, sqp/driver/sqp_qp_engines.cpp,
+# sqp/driver/sqp_qp_failure.cpp, sqp/driver/sqp_record.cpp, sqp/driver/sqp_restoration.cpp,
+# sqp/driver/sqp_scaled_solve.cpp, sqp/driver/sqp_start.cpp, sqp/driver/sqp_subproblem.cpp,
+# sqp/driver/sqp_termination.cpp.
 ```

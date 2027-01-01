@@ -202,7 +202,8 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     std::vector<std::filesystem::path> files;
     for (const char *dir : {"ipm", "sqp", "solver", "qp", "warmstart"}) {
         for (const auto &e : std::filesystem::recursive_directory_iterator(root / dir)) {
-            if (e.is_regular_file() && e.path().extension() == ".cpp") {
+            if (e.is_regular_file() &&
+                (e.path().extension() == ".cpp" || e.path().extension() == ".h")) {
                 files.push_back(e.path());
             }
         }
@@ -239,7 +240,9 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     // 136 -> 122: the six `qp.mode` lines of the SQP driver's members go through the one emit
     // that its free functions already used (six events and six calls fewer), and the member
     // that forwarded them is gone (its name and its sink call).
-    EXPECT_EQ(sites, 122U) << "the scan found the engines' emit sites";
+    // 122 -> 125 at the split of the SQP driver: three declarations in a private header match the
+    // pattern. No new emit site.
+    EXPECT_EQ(sites, 125U) << "the scan found the engines' emit sites";
     for (const std::string &v : all) {
         ADD_FAILURE() << "unguarded trace site: " << v;
     }

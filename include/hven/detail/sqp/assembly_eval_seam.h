@@ -289,7 +289,7 @@ class AssemblyEvalSeam {
     ///
     /// It exists for ONE caller -- the restoration phase, which builds a
     /// `RestorationModel` around the RAW model but reads the entry bundle for
-    /// its slack sigmas and its start point (sqp/sqp_solver.cpp). Pairing a
+    /// its slack sigmas and its start point (sqp/driver/sqp_restoration.cpp). Pairing a
     /// scaled bundle with an unscaled model there would be a unit error, so the
     /// bundle is mapped back first.
     ///

@@ -85,16 +85,16 @@ hven_add_test_executable(hven_sqp_tests
     DEFINITIONS
         HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../qp/fixtures/e2-d4"
         HVEN_SQP_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-        HVEN_SQP_SOLVER_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/../../src/sqp/sqp_solver.cpp"
+        HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src"
         HVEN_HAS_QP_KERNEL=1
     TEST_FILTER "-ScaleF7Slow.*")
 
-# test_qp_mode_sites SCANS the SQP solver TU (HVEN_SQP_SOLVER_SOURCE, absolute so the test does not
-# depend on ctest's working directory). It reads source text, does not parse C++, and requires
-# every kernel invocation in it to be covered by a nearby `qp.mode` emit or to carry an explicit
-# `// trace:` marker; the test asserts the file exists and holds the invocations it expects, so a
-# wrong path fails loudly rather than scanning nothing. test_elastic_witness_start reads the E2-D4
-# dump fixtures in place, absolute as for the QP seam executable.
+# test_qp_mode_sites SCANS the SQP driver's files under src/sqp (HVEN_SRC_ROOT, absolute so the
+# test does not depend on ctest's working directory). It reads source text, does not parse C++, and
+# requires every kernel invocation in them to be covered by a nearby `qp.mode` emit or to carry an
+# explicit `// trace:` marker; the test asserts the files exist and hold the invocations it
+# expects, so a wrong path fails loudly rather than scanning nothing. test_elastic_witness_start
+# reads the E2-D4 dump fixtures in place, absolute as for the QP seam executable.
 
 # TEST_FILTER excludes the ScaleF7Slow suite from ctest REGISTRATION, so the per-commit `ctest` run
 # never executes it. The tests are built and ordinary gtests; run them directly with

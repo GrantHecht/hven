@@ -305,7 +305,7 @@ void validate(const SqpOptions &opts) {
                   "advanced.ssn_sigma_rule");
     enum_in_range(opts.advanced.ssn_infeasibility_rule, SsnInfeasibilityRule::kFarkasGated,
                   "advanced.ssn_infeasibility_rule");
-    // kIpqp is a reachable mode (sqp_solver.cpp's THE QP KERNEL DISPATCH), so
+    // kIpqp is a reachable mode (sqp_major.cpp's THE QP KERNEL DISPATCH), so
     // nothing here refuses it. The IpqpOptions predicates above are validated
     // UNCONDITIONALLY, at every mode: a field is out of range whether or not
     // this solve will read it.

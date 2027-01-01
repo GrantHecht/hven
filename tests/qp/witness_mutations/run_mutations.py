@@ -10,7 +10,7 @@ usage: run_mutations.py <build dir> [--only M5,ME2] [--extra FILE.json] [--ancho
 
 The build dir must hold built `hven_qp_tests`, `hven_qp_seam_tests` and `hven_sqp_seam_tests`
 (ninja; Release for the L6 leg). Each mutation copies ONE source file (src/qp/walk/stationarity_witness.cpp,
-or src/sqp/sqp_solver.cpp for MF1-MF5), applies exact (old, new) string replacements (each `old` must
+or the file of src/sqp/driver/ in SQP for MF1-MF5), applies exact (old, new) string replacements (each `old` must
 occur EXACTLY ONCE: otherwise the mutant is INVALID), compiles that one translation unit with the flags
 the build recorded for the real one, links the executables its killers live in with the mutated object
 (hven_qp_tests: ahead of libhven.a, so the engine's own call resolves to the mutant; the seam
@@ -39,7 +39,7 @@ rc (r3-4.10), exactly:
 --extra FILE.json adds rehearsal-only mutants (case 33): a list of objects
 {"id", "desc", "file", "repl": [[old, new], ...], "killers": [...], "parity": bool}.
 
-ID MAPPING (the amendment's MF1-MF5 are the sqp_solver.cpp fold drops; this runner's two flip mutants
+ID MAPPING (the amendment's MF1-MF5 are the SQP driver's fold drops; this runner's two flip mutants
 that were called MF1 and MF2 before the amendment are renamed FL1 and FL2):
   FL1 (was MF1)  the flip reading's noise share nu removed on both sides   killer FF_FlipCountsBeyondTheNoiseShare
   FL2 (was MF2)  the flip reading's noise share removed on the star side   killer FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare
@@ -64,7 +64,11 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 HERE = os.path.dirname(os.path.abspath(__file__))
 WITNESS = "src/qp/walk/stationarity_witness.cpp"
-SQP = "src/sqp/sqp_solver.cpp"
+SQP = {"MF1": "src/sqp/driver/sqp_major.cpp",
+       "MF2": "src/sqp/driver/sqp_major.cpp",
+       "MF3": "src/sqp/driver/sqp_major.cpp",
+       "MF4": "src/sqp/driver/sqp_elastic_ladder.cpp",
+       "MF5": "src/sqp/driver/sqp_restoration.cpp"}
 EXE_OF_SUITE = {"StationarityWitness": "hven_qp_tests", "QpWitnessSeam": "hven_qp_seam_tests",
                 "SqpWitnessFold": "hven_sqp_seam_tests"}
 
@@ -366,11 +370,11 @@ for _mid, _total, _answer, _killer, _site in (
     if _mid == "MF4":
         old = old[len("detail::"):]  # this site is inside namespace detail
     mut(_mid, "the witness fold dropped at the %s site" % _site,
-        [(old, UNFOLDED % (_answer, _total))], ["SqpWitnessFold." + _killer], file=SQP)
+        [(old, UNFOLDED % (_answer, _total))], ["SqpWitnessFold." + _killer], file=SQP[_mid])
 mut("MF5", "the witness fold dropped at the restoration phase site",
     [("st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
       "(void)0;")],
-    ["SqpWitnessFold.RestorationPhaseReadsAreFolded"], file=SQP)
+    ["SqpWitnessFold.RestorationPhaseReadsAreFolded"], file=SQP["MF5"])
 
 
 def run(cmd, cwd, check=True, capture=True):
@@ -590,7 +594,10 @@ def main():
                 where = "hven.dir" if e == "hven_qp_tests" else "hven_testing_library.dir"
                 cxx, flags = compile_flags(cc, m["file"], where)
                 obj = os.path.join(work, "%s.%s.o" % (mid, "prod" if e == "hven_qp_tests" else "seam"))
-                run([cxx] + flags + ["-c", mpath, "-o", obj], build)
+                # the mutant is compiled from the build folder: a quoted include of a header that
+                # stands beside the real source is looked up in the source's folder
+                quoted = ["-iquote", os.path.dirname(os.path.join(ROOT, m["file"]))]
+                run([cxx] + flags + quoted + ["-c", mpath, "-o", obj], build)
                 toks, oi, li = links[e]
                 lt = list(toks)
                 exe = os.path.join(work, "exe_%s_%s" % (mid, e))

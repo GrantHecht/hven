@@ -103,8 +103,13 @@ include/hven/
 src/               translation units, mirroring the components. A TU sits in
                     the deepest directory holding every header it implements
                     (so src/sqp/globalization/ exists, while the IPM's
-                    globalization bodies live in src/ipm/). hven_pch.h is the
-                    opt-in PCH
+                    globalization bodies live in src/ipm/). One exception:
+                    src/sqp/driver/ holds the SQP solver itself (its class is
+                    declared in include/hven/detail/sqp/sqp_solver_impl.h), one
+                    source file per subject, with their private headers. Its
+                    README.md names the file for each step of the method; the
+                    layering test fails when a file is missing there.
+                    hven_pch.h is the opt-in PCH
 tests/             tests/X pins component X's contract, whatever drives it
                     (tests/bench/ = gates for the bench instruments).
                     Fixtures live in X/support/; support/ = fixtures owned by

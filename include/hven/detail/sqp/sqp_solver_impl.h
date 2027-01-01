@@ -82,8 +82,8 @@ class FeasiblePointJudge;
 /// tree, all but a handful of which never name a console. The interior-point solver's header
 /// already forward-declares them for the same reason. A `unique_ptr` member of an incomplete type
 /// needs the owner's destructor (and any `reset()`) where the type is complete, which is why
-/// `~SqpSolver` is declared below and DEFINED in src/sqp/sqp_solver.cpp; both sink classes are
-/// non-copyable and non-movable, so nothing else in this header instantiates their deleters.
+/// `~SqpSolver` is declared below and DEFINED in src/sqp/driver/sqp_solver.cpp; both sink classes
+/// are non-copyable and non-movable, so nothing else in this header instantiates their deleters.
 class EqualityBasis;
 
 /// @brief Evaluates the model once at `x`: f, grad f, cE, cI, Je and Ji.
@@ -1599,7 +1599,7 @@ struct RestorationRunKernelCounts {
 
 /// @brief The SQP driver: a trust-region SQP major loop over one QpEngine.
 /// Every member below -- and every free function declared above -- is defined
-/// in src/sqp/sqp_solver.cpp; read that file's banner before changing this
+/// in the files of src/sqp/driver/; read their heads before changing this
 /// class's structure. (The two constructors joined them
 /// when the console members' types became forward declarations.)
 class SqpSolverImpl {
@@ -3072,7 +3072,7 @@ class SqpSolverImpl {
     /// (counted in `evals_values`) at the point the solve's ingest gate admits --
     /// warm.x when the warm start passes that gate, else x0, projected iff
     /// SqpOptions::project_start_point -- computes the factors
-    /// (detail/sqp/column_scaling.h) and, when they are installed, solves a fresh
+    /// (compute_column_scaling, in sqp/problem_scaling.cpp) and, when installed, solves a fresh
     /// bridge and seam over a ColumnScaledModel of `bridge.model()` from x0 / d with
     /// the warm start mapped in. The answer is mapped out by map_column_scaled_answer,
     /// inside solve_impl and before its `sqp.solve.end` emission; the decision rides

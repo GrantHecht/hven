@@ -444,7 +444,7 @@ feasibility fallback, and its elastic ladder ends without a usable step:
   status.
 - The `kInfeasible` the fallback reports when its ladder is exhausted is not that record's status.
 
-Sources: `src/qp/ipqp/ipqp_engine.cpp`, the outcome switch; `src/sqp/sqp_solver.cpp`,
+Sources: `src/qp/ipqp/ipqp_engine.cpp`, the outcome switch; `src/sqp/driver/sqp_qp_engines.cpp`,
 `fallback_main_status`.
 
 **`kInfeasible`.** The QP engine found the subproblem's constraints inconsistent. The SQP engine

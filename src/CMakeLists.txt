@@ -182,6 +182,18 @@ target_sources(hven PRIVATE
     sqp/assembly_eval_seam.cpp
     sqp/continuation.cpp
     sqp/curvature_excess.cpp  # what a fall owes to negative curvature, in exact sums
+    sqp/driver/sqp_elastic_ladder.cpp  # sqp_solver.cpp's class: the elastic form of a subproblem over rising penalty weights
+    sqp/driver/sqp_evaluation.cpp  # sqp_solver.cpp's class: measures a point: model values, KKT residuals, prices
+    sqp/driver/sqp_major.cpp  # sqp_solver.cpp's class: one iteration: from the measured point to the judged step
+    sqp/driver/sqp_qp_engines.cpp  # sqp_solver.cpp's class: solves a QP on one of the engines, with its options
+    sqp/driver/sqp_qp_failure.cpp  # sqp_solver.cpp's class: what follows a subproblem without a usable answer
+    sqp/driver/sqp_record.cpp  # sqp_solver.cpp's class: counters, history rows, trace lines and events
+    sqp/driver/sqp_restoration.cpp  # sqp_solver.cpp's class: the restoration phase: a solve of the feasibility problem
+    sqp/driver/sqp_scaled_solve.cpp  # sqp_solver.cpp's class: the solve in scaled variables, and the way back
+    sqp/driver/sqp_solver.cpp
+    sqp/driver/sqp_start.cpp  # sqp_solver.cpp's class: the start of a solve: start point, warm start, first evaluation
+    sqp/driver/sqp_subproblem.cpp  # sqp_solver.cpp's class: builds the QP subproblem and the second-order correction
+    sqp/driver/sqp_termination.cpp  # sqp_solver.cpp's class: whether the solve may end at a point, and its result
     sqp/equality_basis.cpp
     sqp/globalization/funnel.cpp
     sqp/globalization/linearized_infeasibility.cpp  # the exact check behind an infeasibility claim
@@ -199,7 +211,6 @@ target_sources(hven PRIVATE
     sqp/sqp_option_enum_names.cpp  # detail/sqp/sqp_option_enum_names.h
     sqp/sqp_options.cpp          # NaN-rejection premise: see the file's banner
     sqp/sqp_print.cpp
-    sqp/sqp_solver.cpp
     sqp/sqp_solver_handle.cpp
 )
 
@@ -372,7 +383,7 @@ endif()
 # formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise.
 # Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
 # per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 104)
+set(_hven_expected_source_count 115)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

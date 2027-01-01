@@ -335,7 +335,7 @@ TEST(QpCapRetry, ADoubledCapThatSufficesRecoversTheSolve) {
     // The retry's minors are REAL WORK and are folded in like any subproblem's:
     // the retried major's own ROW carries the RETRY's minor count, because the
     // retry replaces `mj.qs` before the row is written
-    // (src/sqp/sqp_solver.cpp:5795 against :5888-5892), so the CAPPED
+    // (the old sqp_solver.cpp:5795 against :5888-5892), so the CAPPED
     // attempt's minors live only in the aggregate and the aggregate must exceed
     // the rows' sum by at least them. It is the SOC convention INVERTED: SOC
     // keeps the primary solve on the row and folds its re-solve in.

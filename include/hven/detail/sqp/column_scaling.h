@@ -4,6 +4,10 @@
 #pragma once
 
 // column_scaling.h — the SQP engine's VARIABLE (column) scaling.
+// Which file is which: this header declares and describes the rule for the column factors; the
+// code (compute_column_scaling, ColumnScaledModel) is in sqp/problem_scaling.cpp, which also
+// holds the automatic scaling of the problem; the solve in scaled variables is
+// sqp/driver/sqp_scaled_solve.cpp.
 //
 // WHAT IT IS. A diagonal change of variables x = D x~, D = diag(d) > 0, computed
 // once per solve from the constraint Jacobian at the start point and held fixed.
@@ -81,7 +85,7 @@
 //   * The caller receives x, z, lambda and every terminal residual in ITS units, the
 //     residuals re-measured on its own model at the returned point.
 //   * A kOptimal needs, beside the scaled test, the CALLER-unit feasibility
-//     <= feas_tol (sqp/sqp_solver.cpp, the convergence test).
+//     <= feas_tol (sqp/driver/sqp_termination.cpp, the convergence test).
 
 #include <optional>
 

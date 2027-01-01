@@ -3,6 +3,9 @@
 
 // problem_scaling.cpp -- the factor computation declared in
 // detail/model/problem_scaling.h.
+// This is the automatic scaling of the problem (objective and rows). Also here is the variables'
+// scaling, compute_column_scaling and ColumnScaledModel, declared in detail/sqp/column_scaling.h;
+// the solve in scaled variables is sqp/driver/sqp_scaled_solve.cpp.
 //
 // CLAUDE.md section 5 homes orchestration and options-shaped code in .cpp
 // translation units regardless of how hot the surrounding loop is. This code
