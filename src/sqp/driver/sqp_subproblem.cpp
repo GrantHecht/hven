@@ -1192,6 +1192,10 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::refresh_subproblem(Sol
     return std::nullopt;
 }
 
+double retry_regularization(double primal_regularization) {
+    return std::min(kRetryRegularizationCap, kRetryRegularizationFactor * primal_regularization);
+}
+
 bool SqpSolverImpl::set_qp_overrides(SolveState &st, MajorState &mj, Index iter,
                                      QpSolveOverrides &overrides) {
 

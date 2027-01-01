@@ -940,7 +940,8 @@ QpSolution certified_feasibility_fallback(QpEngine &engine, const QpProblem &qp,
 // infeasible, or that it does not. Only reads. rung_left: the retry ladder has a rung for it.
 SqpSolverImpl::ElasticReasonsWithoutProof
 SqpSolverImpl::elastic_reasons_without_proof(const SolveState &st, const MajorState &mj,
-                                             const AssemblyEvalSeam &seam, bool rung_left) const {
+                                             const AssemblyEvalSeam &seam, bool retryable,
+                                             bool rung_left) const {
     ElasticReasonsWithoutProof reasons;
     // THE WORKING-SET TERMINATION ROUTE, WITH THE GUARD. A walk subproblem that ends
     // kNumericalError THROUGH a dependency-blocker termination is a QP the working set could not
@@ -976,15 +977,13 @@ SqpSolverImpl::elastic_reasons_without_proof(const SolveState &st, const MajorSt
         mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !phase_.stop_on_qp_failure;
     reasons.bound_refusal_to_elastic =
         mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
-        (any_h_row_refusal ||
-         ((mj.qs.counters.diagnostics.certificate_bound_refusals > 0 ||
-           mj.qs.counters.diagnostics.certificate_row_refusals > 0) &&
-          (linearization_violated ||
-           !qp_failure_is_retryable(st.subproblem.qp, mj.qs, opts_.common.feasibility_tol))));
+        (any_h_row_refusal || ((mj.qs.counters.diagnostics.certificate_bound_refusals > 0 ||
+                                mj.qs.counters.diagnostics.certificate_row_refusals > 0) &&
+                               (linearization_violated || !retryable)));
     // AFTER THE RUNGS, AN INFEASIBLE LINEARIZATION GOES TO THE ELASTIC LADDER,
-    // entered as a working-set termination: a walk failure the routing gate (sqp_major.cpp) would
-    // refuse (budget spent, no rung left) at h > feas_tol. Decided ahead of the
-    // failure-step trial, because the elastic tier runs before it.
+    // entered as a working-set termination: a walk failure the routing gate (sqp_qp_failure.cpp)
+    // would refuse (budget spent, no rung left) at h > feas_tol. Decided ahead of the failure-step
+    // trial, because the elastic tier runs before it.
     reasons.rungs_exhausted_to_elastic =
         mj.walk_owns_this_qp && !phase_.stop_on_qp_failure && linearization_violated &&
         (mj.qs.status == QpStatus::kNumericalError || mj.qs.status == QpStatus::kIterationLimit) &&

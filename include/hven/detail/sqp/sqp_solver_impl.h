@@ -2963,11 +2963,28 @@ class SqpSolverImpl {
     ElasticReasonsWithoutProof elastic_reasons_without_proof(const SolveState &st,
                                                              const MajorState &mj,
                                                              const AssemblyEvalSeam &seam,
-                                                             bool rung_left) const;
+                                                             bool retryable, bool rung_left) const;
     /// Why the elastic ladder is entered for the answer of this iteration, or that it is not
     /// (sqp_elastic_ladder.cpp). Only reads.
     static std::optional<SqpElasticEntry> elastic_entry_reason(const MajorState &mj,
                                                                const QpAnswerRoute &route);
+
+    /// What the iteration does after a subproblem without a usable answer.
+    enum class AfterFailure {
+        kRetry,   ///< The retry is prepared and the row pushed: the next iteration solves it.
+        kEnd,     ///< The solve ends with this failure; the caller pushes the row.
+        kRestore, ///< No retry is left: the caller asks for a restoration, then pushes the row.
+    };
+
+    /// Retries a failed subproblem, or says what follows where no retry is left. `failure_s` is
+    /// count_qp_failure's name of the failure.
+    AfterFailure retry_failed_subproblem(SolveState &st, MajorState &mj,
+                                         const AssemblyEvalSeam &seam, Index iter,
+                                         const char *failure_s, const QpAnswerRoute &route);
+
+    /// The same after an elastic ladder without an answer.
+    AfterFailure retry_or_end_after_elastic_ladder(SolveState &st, MajorState &mj,
+                                                   const AssemblyEvalSeam &seam, Index iter);
 
     /// Solves the elastic problem in place of a subproblem without an answer.
     std::optional<MajorOutcome>
@@ -2977,7 +2994,7 @@ class SqpSolverImpl {
                              SqpElasticEntry entry);
 
     /// Which failed subproblems go to the elastic ladder.
-    void choose_failure_route(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+    void choose_failure_route(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam,
                               QpAnswerRoute &route);
 
     /// An optimal step that the variables' bounds project to zero: committed, kept or refused.
@@ -3050,7 +3067,7 @@ class SqpSolverImpl {
     const char *count_qp_failure(RecordState &record, const MajorState &mj);
 
     /// Takes a rung of the retry ladder: what it changes in the next solve, and the seed it leaves.
-    void take_rung(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter,
+    void take_rung(SolveState &st, MajorState &mj, const AssemblyEvalSeam &seam, Index iter,
                    RetryRung rung);
 
     /// The next rung of the retry ladder, read and not taken.
@@ -3270,8 +3287,12 @@ class SqpSolverImpl {
     // The top-level driver's QP failed at a feasible iterate (never on the
     // restoration sub-driver, whose nested request is refused anyway).
     bool subproblem_failure_at_feasible_point(const MajorState &mj) const;
-    bool shrink_hits_floor(double delta) const;
-    double shrunk_radius(double delta) const;
+    bool shrink_hits_floor(double delta) const {
+        return std::isfinite(delta) && delta * kTrShrinkFactor < opts_.trust_region_min;
+    }
+    double shrunk_radius(double delta) const {
+        return std::isfinite(delta) ? delta * kTrShrinkFactor : opts_.trust_region_max;
+    }
 
     // The radius the main loop resumes at after a restoration (on the kernel alone it
     // goes on with the phase's, see kResumedRadiusFloor), and the floor under

@@ -16,11 +16,15 @@ Files of this folder are named alone; others by their path below `src/` or `incl
 6. Tests of whether the solve may end here: `sqp_termination.cpp`.
 7. The QP subproblem: `sqp_subproblem.cpp` (quasi-Newton matrix: `sqp/quasi_newton/qn_models.cpp`,
    `sqp/quasi_newton/lbfgs_damped.cpp`).
-8. Which engine gets it is decided by `dispatch_subproblem` in `sqp_major.cpp`.
+8. Which engine gets it is decided by `dispatch_subproblem` in `sqp_major.cpp`. It stands there
+   because the engines it chooses between are called from two files: in `sqp_qp_engines.cpp` it
+   would have to call the walk in `sqp_subproblem.cpp`, which itself calls `sqp_qp_engines.cpp`.
    Its solution: by the walk or the kernel from `sqp_subproblem.cpp`; by the semismooth-Newton or
    interior-point engine through `sqp_qp_engines.cpp`. The engines themselves are in `qp/`.
-9. No usable answer: which retry comes next is in `sqp_qp_failure.cpp`, running it in
-   `sqp_major.cpp`.
+9. No usable answer: the order of what is tried (the failed step itself, the elastic ladder, a
+   retry, a restoration) is in `route_failed_qp_answer` in `sqp_major.cpp`, because it judges steps and
+   starts restorations; which retry comes next, and what follows when none is left, is decided in
+   `sqp_qp_failure.cpp`.
 10. Elastic form of a subproblem, and why one goes there: `sqp_elastic_ladder.cpp`.
 11. Trial point, its verdict and a smaller trust region: `sqp_major.cpp`
     (`sqp/globalization/funnel.cpp`).

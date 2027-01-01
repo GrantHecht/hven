@@ -36,6 +36,17 @@
 
 namespace hven::detail {
 
+bool trust_region_floor_exit_applies(bool feasible, double f, double pred) {
+    // Negation-safe: a NaN pred refuses the exit (the gates' own comparisons are negation-safe).
+    return feasible && pred <= kNoiseFloorFactor * std::numeric_limits<double>::epsilon() *
+                                   std::max(1.0, std::abs(f));
+}
+
+bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {
+    return detail::trust_region_floor_exit_applies(
+        mj.feasibility_gates().within(opts_.common.feasibility_tol), f, pred);
+}
+
 bool new_end_is_returned(double f, bool found_nothing, double moves, double kept_f,
                          double kept_moves) {
     const double allowed = std::min(moves, kept_moves); // one that is not finite allows nothing
