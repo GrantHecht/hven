@@ -17,66 +17,24 @@
 // gtest_discover_tests) -- it is a measurement instrument for this note, not
 // a per-commit correctness assertion.
 //
-// WHAT THIS IS. `kFunnelTauBar` (funnel.h) is an `inline constexpr`,
-// not a runtime option, so the shipped, CMake-built form of this program only
-// ever reads the ONE value the library ships (100.0) -- running it via
-// `cmake --build build && ./build/bench/hven_sqp_tau_bar_sweep_probe`
-// reproduces this note's §4.4 baseline row exactly, and keeps doing so as
-// long as the corpus or the shipped constant changes, because it is compiled
-// against the real headers every time.
+// WHAT THIS IS. The funnel's Eq. (9) floor is the experimental option
+// `sqp.first_violation_limit` (funnel.h; the shipped default is
+// `kFunnelTauBar` = 100.0). The program takes an optional tau_bar argument,
+// sets that option on every solve, and prints the value it used, so a diff
+// between two invocations' stdout is the sweep. With no argument it uses the
+// shipped default (100.0).
 //
-// SWEEPING kFunnelTauBar itself (what §4.4 actually needs) requires
-// recompiling against a PATCHED copy of the one header that declares it, with
-// the patched copy's directory placed BEFORE the real `include/` on the
-// search path -- there is no way to inject a different value into an
-// `inline constexpr` at runtime, and the ruling this note reaches is "do not
-// change funnel.h", so the patch is external to the shipped build, not
-// a CMake option on it. EXACT INVOCATION (from the repo root; matches this
-// project's own compiler/backend banner -- clang++, MKL LP64,
-// MKL_NUM_THREADS=1):
+// SWEEPING. The sweep is a loop of ordinary invocations of this target, e.g.
 //
+//   cmake --build build --target hven_sqp_tau_bar_sweep_probe
 //   for TAU in 1 10 100 1e3 1e5; do
-//     D=/tmp/tau_bar_patch/hven/detail/sqp/globalization; rm -rf /tmp/tau_bar_patch
-//     mkdir -p "$D" && cp include/hven/detail/sqp/globalization/funnel.h "$D/"
-//     F="$D/globalization.h"
-//     sed -i "s/kFunnelTauBar = 100.0;/kFunnelTauBar = ${TAU};/" "$F"
-//     clang++ -DFMT_HEADER_ONLY -DMKL_LP64 -m64 -O3 -DNDEBUG -std=c++20 \
-//       -I /tmp/tau_bar_patch -I include -I tests/sqp \
-//       -isystem dep/eigen -isystem dep/fmt/include \
-//       -isystem /opt/intel/oneapi/mkl/latest/include \
-//       bench/tau_bar_sweep_probe.cpp src/sqp/globalization/funnel.cpp \
-//       build/libhven.a -o /tmp/tau_bar_probe \
-//       -Wl,--start-group /opt/intel/oneapi/mkl/latest/lib/libmkl_intel_lp64.a \
-//       /opt/intel/oneapi/mkl/latest/lib/libmkl_intel_thread.a \
-//       /opt/intel/oneapi/mkl/latest/lib/libmkl_core.a -Wl,--end-group \
-//       /opt/intel/oneapi/compiler/latest/lib/libiomp5.so -lpthread -ldl -lm
 //     echo "=== tau_bar = ${TAU} ==="
-//     MKL_NUM_THREADS=1 LD_LIBRARY_PATH=/opt/intel/oneapi/compiler/latest/lib /tmp/tau_bar_probe
+//     MKL_NUM_THREADS=1 ./build/bench/hven_sqp_tau_bar_sweep_probe "$TAU"
 //   done
 //
-// The `-I /tmp/tau_bar_patch` ahead of `-I include` is what makes `#include
-// <hven/detail/sqp/globalization/funnel.h>` resolve to the patched copy
-// while every OTHER header (sqp_solver.h, qp_types.h, ...) still resolves to the
-// real `include/hven/detail/sqp/globalization/`, unmodified -- this file does
-// not, and cannot, change anything the shipped library ships; only the SWEEP
-// invocation above (never `cmake --build`) touches a patched header, and only
-// in a scratch directory outside the repository.
-//
-// `src/sqp/globalization/funnel.cpp` JOINS THE SWEEP COMMAND LINE (M3 phase-C
-// T4) for the same reason the `-I` ordering is there. That carve moved
-// FunnelStrategy's three virtual definitions -- including reset(), the ONLY
-// reader of kFunnelTauBar -- out of the header and into a library TU, so this
-// standalone compile needs the TU to resolve them.
-//
-// `build/libhven.a` JOINS THE COMMAND LINE TOO (fix round 1). The SQP tree is
-// NOT header-only today -- T3 carved sqp_options.cpp and src/linear has its
-// own TUs -- so linking only funnel.cpp still leaves undefined references
-// (validate, SymmetricFactor, ...) that have nothing to do with
-// this probe; the archive is now required to resolve those. It does NOT
-// reintroduce the shipped-constant trap: a linker satisfies a symbol from an
-// explicit object file before it ever opens an archive member, so `reset()`
-// still resolves to the funnel.cpp compiled here -- against the PATCHED
-// header -- and the archive's own copy of FunnelStrategy is never pulled.
+// The value travels through the option, so no header patch or scratch
+// recompile is involved; the option and the funnel constructor refuse a
+// non-positive or non-finite value.
 //
 // WHAT IT MEASURES: the COLD ARM of all six `tests/model/support/hs_sweeps.h`
 // corpus problems (the same vehicle `tests/sqp/test_hs_sweeps.cpp`'s
@@ -85,12 +43,14 @@
 // spec.max_iter)` builds -- KD and SOC both off, the simplest baseline) --
 // and prints, per problem, majors/minors/factorizations summed over the whole
 // p-grid plus the objective at the last grid point, so a diff between two
-// `kFunnelTauBar` values is a diff of this program's stdout.
+// tau_bar values is a diff of this program's stdout.
 
 #include <cstdio>
+#include <cstdlib>
 
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 
 #include "model/support/hs_sweeps.h"
 #include "support/sqp_walk.h"
@@ -103,7 +63,7 @@ using namespace hven::test_support;
 
 namespace {
 
-SqpOptions cold_options(Index max_iter) {
+SqpOptions cold_options(Index max_iter, double tau_bar) {
     SqpOptions opts = hven::test_support::with_sqp_walk();
     opts.common.optimality_tol = 1e-6;
     opts.common.feasibility_tol = 1e-6;
@@ -112,6 +72,7 @@ SqpOptions cold_options(Index max_iter) {
     opts.common.start_level = StartLevel::kCold;
     opts.advanced.warm_full_step = false;
     opts.advanced.second_order_correction = false;
+    opts.experimental.set<hven::experimental::SqpFirstViolationLimit>(tau_bar);
     return opts;
 }
 
@@ -125,8 +86,17 @@ std::vector<double> spec_grid(const HsSweepSpec &spec) {
 
 } // namespace
 
-int main() {
-    std::printf("tau_bar=%.6g\n", kFunnelTauBar);
+int main(int argc, char **argv) {
+    double tau_bar = kFunnelTauBar;
+    if (argc > 1) {
+        char *end = nullptr;
+        tau_bar = std::strtod(argv[1], &end);
+        if (end == argv[1] || *end != '\0') {
+            std::fprintf(stderr, "usage: %s [tau_bar]\n", argv[0]);
+            return 2;
+        }
+    }
+    std::printf("tau_bar=%.6g\n", tau_bar);
     Index grand_majors = 0, grand_minors = 0, grand_fact = 0;
     for (const HsSweepSpec &spec : hs_sweep_specs()) {
         auto model = make_hs_sweep(spec.number);
@@ -135,7 +105,7 @@ int main() {
         bool all_optimal = true;
         double f_last = 0.0;
         for (double p : grid) {
-            SqpSolver driver(cold_options(spec.max_iter));
+            SqpSolver driver(cold_options(spec.max_iter, tau_bar));
             model->set_parameters(Vec::Constant(1, p));
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*model), model->start_point());

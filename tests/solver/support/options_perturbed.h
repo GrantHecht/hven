@@ -214,6 +214,7 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("sqp.certify_second_order", "true");
     o.experimental.set("sqp.relative_optimality_test", "true");
     o.experimental.set("sqp.active_set_kernel", "true");
+    o.experimental.set("sqp.first_violation_limit", "10");
     return o;
 }
 

@@ -28,10 +28,11 @@
 //    condition IS the ceiling and the switching condition is tested
 //    unconditionally; carrying the WB ceiling/gate over would suppress f-type
 //    steps KLV's proof relies on.
-//  - CONSTANT VALUES are KLV Table 1's published values (tau_bar = 100,
-//    kappa_bar = 1.25, delta = 0.999, sigma = 1e-4, kappa = 0.5), NOT the port's
-//    Uno-shipped defaults, except beta = 0.99 (the preprint's value; the
-//    journal prints 0.999). beta matters most: with kappa
+//  - CONSTANT VALUES are KLV Table 1's published values (kappa_bar = 1.25,
+//    delta = 0.999, sigma = 1e-4, kappa = 0.5), NOT the port's
+//    Uno-shipped defaults, except beta = 0.99 (the preprint's value; the journal prints 0.999),
+//    and tau_bar is Table 1's 100 unless the experimental option
+//    sqp.first_violation_limit sets it. beta matters most: with kappa
 //    = 0.5 the guaranteed contraction factor theta = 1-(1-beta)(1-kappa) is 0.995 rather than
 //    0.99995, i.e. the funnel actually closes.
 
@@ -87,7 +88,9 @@ namespace hven::detail {
 // KLV parameters: every value is Table 1 (Sec. 5.1); admissible ranges are
 // those stated with the equation using each constant.
 
-/// tau_bar > 0: absolute floor on the initial width (Eq. (9); Table 1 = 100).
+/// tau_bar > 0: default absolute floor on the initial width (Eq. (9); Table 1 = 100).
+/// The experimental option sqp.first_violation_limit sets the value the shipped
+/// funnel is built with (100 unless set).
 inline constexpr double kFunnelTauBar = 100.0;
 /// kappa_bar > 1: multiplier on h_0 (Eq. (9); Table 1 = 1.25) — strictly > 1
 /// so the start point lies strictly inside its own funnel.
@@ -247,9 +250,9 @@ class GlobalizationStrategy {
     /// restoration resumed from, always between two judge() calls, never
     /// before the first reset().
     ///
-    /// Deliberately NOT reset(h_restored): reset() is Eq. (9), whose tau_bar =
-    /// 100 is an ABSOLUTE FLOOR — re-initializing a funnel tightened to, say,
-    /// tau = 3 would push it back out to 100 and undo every h-type acceptance
+    /// Deliberately NOT reset(h_restored): reset() is Eq. (9), whose tau_bar is
+    /// an ABSOLUTE FLOOR — re-initializing a funnel tightened to, say,
+    /// tau = 3 would push it back out to tau_bar and undo every h-type acceptance
     /// earned; the monotone width is exactly what KLV Thm. 1 case 1 sums, so
     /// re-widening forfeits the convergence argument. Algorithm 2 instead
     /// RE-BASES on exit via the ordinary Eq. (13) update at the restored point.
@@ -292,7 +295,8 @@ class GlobalizationStrategy {
 /// about a FIRST trial at full radius. Conjunct (e) supplies it — without it
 /// the signature fires on a healthy solve at trial #1. Worked counterexample
 /// (pinned by a regression test): min x s.t. x^2 - 1 = 0 from x0 = 0.01 gives
-/// h_old = 0.9999, tau = 100, linearization 0.02*p = 0.9999 forcing p = 49.995,
+/// h_old = 0.9999, tau = 100 (the default floor), linearization 0.02*p = 0.9999 forcing p =
+/// 49.995,
 /// pred_df = -49.995, h_new = 2499.5 — conjuncts (a)-(d) ALL hold, yet nothing
 /// is wrong: the paper's response is kReject plus a radius shrink, and its
 /// Lemma 3 guarantees that shrink succeeds. Declaring restoration there would
@@ -364,8 +368,8 @@ class GlobalizationStrategy {
 /// in a nearby problem's Newton domain) is false, and the driver must not come
 /// back out of restoration still taking unit steps.
 ///
-/// Definitions: the three VIRTUAL overrides (and admit_restored_point, 0.2.2) live
-/// out-of-line in src/sqp/globalization/funnel.cpp; the four inline members after them stay
+/// Definitions: the constructor, the three VIRTUAL overrides (and admit_restored_point, 0.2.2)
+/// live out-of-line in src/sqp/globalization/funnel.cpp; the four inline members after them stay
 /// INLINE here deliberately — a clean Release build emits no symbol for any of
 /// the four (fully inlined at every call site), and moving them would cost
 /// exactly what moving the virtuals does not. The include set is unchanged by
@@ -375,6 +379,10 @@ class GlobalizationStrategy {
 /// bit-identity proof held fixed; pruning owes its own proof.
 class FunnelStrategy final : public GlobalizationStrategy {
   public:
+    /// The configured Eq. (9) floor tau_bar; default kFunnelTauBar.
+    /// @throws std::invalid_argument On a non-positive or non-finite tau_bar.
+    explicit FunnelStrategy(double tau_bar = kFunnelTauBar);
+
     /// @brief Eq. (9): tau_0 = max(tau_bar, kappa_bar * h_0); also leaves the
     /// full-step mode off and the last reject cause kNone (a new solve).
     /// @throws std::invalid_argument On a negative or non-finite h0: a funnel
@@ -477,6 +485,8 @@ class FunnelStrategy final : public GlobalizationStrategy {
     bool in_full_step() const { return full_step_; }
 
   private:
+    /// The Eq. (9) absolute floor this instance was built with.
+    double tau_bar_ = kFunnelTauBar;
     double width_ = std::numeric_limits<double>::infinity();
     /// The width the most recent judge() call started from (retract_last_judgement).
     double width_at_last_judge_ = std::numeric_limits<double>::infinity();

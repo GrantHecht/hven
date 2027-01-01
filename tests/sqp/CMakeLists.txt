@@ -26,6 +26,7 @@ list(APPEND _hven_sqp_sources
     test_end_check.cpp
     test_equality_basis_driver.cpp
     test_equality_basis_unit.cpp
+    test_first_violation_limit.cpp
     test_funnel.cpp
     test_hs_battery.cpp
     test_hs_sweeps.cpp

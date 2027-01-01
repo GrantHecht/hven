@@ -39,6 +39,11 @@
   now always the one you get, however many evaluation errors came before it.
 - Interior-point engine, macOS 15 and later: a solve puts back the calling thread's Accelerate
   threading mode. Before, it stayed as the solve had set it.
+- SQP engine: a new experimental key, `sqp.first_violation_limit`, sets the floor of the funnel's
+  first width, `max(limit, 1.25 h0)`, h0 the sum of the constraint violations at the start
+  (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.
+  A smaller value keeps the iterates of a good start closer to the constraints. With
+  `advanced.make_strategy` set the main solve does not read the key.
 
 #### Internal
 
