@@ -2857,4 +2857,153 @@ SqpSolverImpl::exit_at_test_or_limit(SolveState &st, MajorState &mj, AssemblyEva
     return std::nullopt;
 }
 
+void SqpSolverImpl::commit_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
+    // A STEP COMMITTED UNJUDGED leaves its QP to be remembered, before x, the
+    // multipliers, the seed and the model change.
+    remember_unjudged_subproblem(st, mj);
+    // THE NON-FINITE STEP ROLLBACK'S SNAPSHOT, taken before the
+    // radius grows and before the commit below moves the iterate: the point,
+    // its evaluation and prices, the radius the step was taken under and the
+    // rejection count at it. The point and its evaluation are SWAPPED into the
+    // snapshot further below rather than copied (the commit overwrites both).
+    st.rollback.delta = st.delta;
+    st.rollback.step_inf = mj.row.step_norm;
+    st.rollback.rejections_at_iterate = st.rejections_at_iterate;
+    st.rollback.counted_run_at_iterate = st.counted_run_at_iterate;
+    st.rollback.lambda_e = st.lambda_e;
+    st.rollback.lambda_i = st.lambda_i;
+    st.rollback.left_downhill = st.left_downhill;
+    st.rollback.way_down_here = std::exchange(st.way_down_here, false);
+    st.rollback.moved_onto_bounds = std::exchange(st.moved_onto_bounds, false);
+    st.rollback.since_end = st.end.since;
+
+    // ACCEPTED (kAcceptObjectiveStep or kAcceptFeasibilityStep), possibly via SOC. The
+    // radius grows only on the evidence described in RADIUS MANAGEMENT, and it is computed
+    // BEFORE the move so `ev` is still the old iterate's. ctx.pred_df/row.region_limited
+    // are ALWAYS the ORIGINAL QP's -- see the SECOND-ORDER CORRECTION note on why pred_df
+    // is not recomputed from p_soc -- so this growth test is unaffected by whether SOC
+    // fired; only ctx.f_new (hence actual_df) differs.
+    //
+    // std::isfinite(delta) is not decoration: at the +inf "no trust
+    // region" setting min(+inf * 2, trust_region_max) is trust_region_max, so an unguarded
+    // growth rule would SHRINK the radius the one time it is not
+    // supposed to touch it (see the constructor's trust_region_max note).
+    //
+    // A FAILED SUBPROBLEM'S OWN STEP earns no growth: the
+    // radius it was taken under is the one its subproblem failed at.
+    const double actual_df = st.ev.f - mj.ctx.f_new;
+    if (mj.end_check) {
+        st.end.left = detail::LeftIterate{st.ev.f, mj.ctx.pred_df};
+        st.end.open = false;
+        ++kernel_counts_.end.left;
+    }
+    if (mj.fall_since_left && !mj.row.elastic_applied) { // the ladder's step is its own
+        st.left_downhill = detail::LeftIterate{st.ev.f, *mj.fall_since_left};
+    }
+    // Said of the subproblem at x. A corrected step is not its step, also where the
+    // correction was the kernel's.
+    if (!mj.row.kernel_step || mj.soc_applied) {
+        kernel_counts_.forget_way_down();
+    }
+    // ON THE KERNEL ALONE (kernel_alone) a feasibility step can earn the larger radius
+    // without the ratio; see feasibility_step_widens. Not a corrected step, whose first
+    // promise is not the step taken, and not a failed subproblem's own.
+    const bool widens_for_feasibility =
+        kernel_alone() && mj.row.verdict == StepVerdict::kAcceptFeasibilityStep &&
+        !mj.soc_applied && !mj.failure_step && mj.row.region_limited && std::isfinite(st.delta) &&
+        detail::feasibility_step_widens(mj.relaxed_step_open, mj.ctx.h_old,
+                                        mj.relaxed_step_open
+                                            ? detail::linearized_violation_all_rows(st.ev, mj.qs.x)
+                                                  .value_or(std::numeric_limits<double>::infinity())
+                                            : 0.0,
+                                        mj.ctx.h_new);
+    if (widens_for_feasibility ||
+        trust_region_grows(opts_.advanced.trust_region_growth, mj.failure_step,
+                           mj.row.region_limited, std::isfinite(st.delta), mj.ctx.pred_df,
+                           actual_df, mj.row.verdict == StepVerdict::kAcceptFeasibilityStep)) {
+        st.delta = std::min(st.delta * kTrGrowFactor, opts_.trust_region_max);
+    }
+    // THE QN PAIR'S OLD HALF, taken before the commit moves the iterate.
+    Vec qn_x_old;
+    NlpEval qn_ev_old;
+    if (st.qn) {
+        qn_x_old = st.x;
+        qn_ev_old = st.ev;
+    }
+    // Both branches below overwrite `st.x` and `st.ev` whole.
+    st.rollback.x.swap(st.x);
+    std::swap(st.rollback.ev, st.ev);
+    st.rollback.valid = true;
+    st.rollback.counted = !mj.soc_applied && !mj.ev_trial.all_finite;
+    st.at_start = false;
+
+    if (mj.soc_applied) {
+        st.x = mj.x_soc;
+        st.ev = std::move(mj.ev_soc); // already upgraded to full -- see the promotion above
+        st.derivative_failure = std::move(mj.soc_derivative_failure);
+        if (!detail::inner_lift(detail::InnerPlace::kLiftCorrectionStep, &inner_failures_,
+                                st.eqb.basis, mj.qs_soc.lambda_e, st.lambda_e)) {
+            ++st.out.equality_basis.lift_refusals;
+            ++st.out.equality_basis.lift_refusal_sites.commit_lift;
+            st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
+        }
+        st.lambda_i = mj.qs_soc.lambda_i;
+        st.seed = std::move(mj.qs_soc);
+    } else {
+        // UPGRADE TO FULL: a DIRECT acceptance (no SOC, or
+        // SOC ran and was not promoted -- either way `verdict` is
+        // kAcceptObjectiveStep/kAcceptFeasibilityStep and `ev_trial` is what becomes `ev`
+        // below), so the values-only evaluation above is not enough
+        // -- fill in its derivatives in place (upgrade_to_full;
+        // f/cE/cI are NOT recomputed). This is the one place this
+        // task's saving is given back: one eval_grad/eval_jac_e/
+        // eval_jac_i on every ACCEPTED trial (never a rejected one,
+        // which is the overwhelming majority on a rejection-heavy
+        // fixture), because nlp_model.h deliberately adds no third
+        // "derivatives only, values already known" entry point.
+        st.x = mj.x_trial;
+        st.ev_lags_x = true;
+        st.derivative_failure.clear();
+        refresh_derivatives_at(seam, mj.ev_trial, mj.x_trial, st.derivative_failure);
+        ++st.out.counters.evals_full;
+        st.ev = std::move(mj.ev_trial);
+        st.ev_lags_x = false;
+        // A FAILED SUBPROBLEM'S OWN STEP KEEPS the multipliers:
+        // the failed solve's are not trusted, so there is no new price. The
+        // kept ones were priced at the OLD x, so they are no certificate at
+        // the new one -- which the convergence test's complementarity
+        // conjunct, armed on every major, refuses to read as one.
+        if (!mj.failure_step) {
+            if (!detail::inner_lift(detail::InnerPlace::kLiftStep, &inner_failures_, st.eqb.basis,
+                                    mj.qs.lambda_e, st.lambda_e)) {
+                ++st.out.equality_basis.lift_refusals;
+                ++st.out.equality_basis.lift_refusal_sites.commit_lift;
+                st.eqb.refuse_pending = true; // st.lambda_e is the zero-scatter lift
+            }
+            st.lambda_i = mj.qs.lambda_i;
+        }
+        st.seed = std::move(mj.qs);
+    }
+    ++st.out.counters.steps_accepted;
+    if (mj.row.verdict == StepVerdict::kAcceptObjectiveStep) {
+        ++st.out.counters.diagnostics.accepted_f_type;
+    } else {
+        ++st.out.counters.diagnostics.accepted_h_type;
+    }
+    // THE ACCEPTED-ONLY UPDATE: the step just taken -- the SOC
+    // correction when it was promoted -- priced at the committed multipliers.
+    if (st.qn) {
+        qn_offer_committed_pair(st, qn_x_old, qn_ev_old);
+    }
+    st.rejections_at_iterate = 0;
+    st.counted_run_at_iterate = 0;
+    st.subproblem_is_stale = true;
+    // Active set only -- never the previous step. See this header's
+    // WARM SEEDING note: seed.x is the engine's trust-region CENTER,
+    // and in step variables that center must be p = 0.
+    st.seed.x.setZero();
+    st.have_seed = true;
+    st.x_stood = mj.unjudged && detail::same_bits(st.x, st.rollback.x);
+}
+
 } // namespace hven::detail

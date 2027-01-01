@@ -2687,6 +2687,26 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The exit after a restoration that ends the solve.
+    SqpResult end_after_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                    Index iter, MajorOutcome outcome, bool stop_returns_best);
+
+    /// The exit on a subproblem without a usable answer.
+    SqpResult end_on_qp_failure(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, Index iter);
+
+    /// The exit at the current iterate, converged or not.
+    SqpResult end_at_current_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                   Index iter, bool stop_returns_best);
+
+    /// Takes the accepted step: radius, iterate, multipliers, quasi-Newton pair and seed.
+    void commit_step(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// A stop latched after the row of an accepted step: the exit at x_k, the step not taken. Empty
+    /// where no stop is latched.
+    std::optional<SqpResult> end_after_commit_stop(SolveState &st, MajorState &mj,
+                                                   AssemblyEvalSeam &seam,
+                                                   const SolveBudget &budget, Index iter);
+
     /// Records what is said of a kept end that is not returned.
     void leave_kept_end_behind(SolveState &st);
 
