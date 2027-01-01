@@ -411,7 +411,6 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &nl
     solve_in_flight_ = true;
     const OnExit solve_guard{[this] { solve_in_flight_ = false; }};
     clear_call_records();
-    validate(budget);
 
     // The arguments are tested before the first trace line: a refused call writes none.
     const Index n = seam.n();

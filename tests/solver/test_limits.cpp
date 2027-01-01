@@ -262,6 +262,41 @@ TEST(Limits, ABudgetMemberBelowOneIsRefusedAtSolveEntryOnBothEngines) {
     EXPECT_NO_THROW(hven::validate(SolveBudget{.max_iterations = 1, .max_minor_iterations = 1}));
 }
 
+// HS071 with a count of the Jacobians, which can also be made to throw.
+struct CountedJacobian final : hven_model_tests::Hs071Problem {
+    explicit CountedJacobian(bool throws_) : throws(throws_) {}
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        ++calls;
+        if (throws) {
+            throw std::runtime_error("the Jacobian cannot be evaluated");
+        }
+        Hs071Problem::eval_jacobian(x, v);
+    }
+    bool throws;
+    mutable int calls = 0;
+};
+
+// The column factors are read from the Jacobians; the budget is refused before that.
+TEST(Limits, ABudgetBelowOneIsRefusedBeforeAnyJacobianUnderColumnScaling) {
+    for (const auto scaling : {hven::SqpColumnScaling::kAuto, hven::SqpColumnScaling::kAlways}) {
+        for (const Index cap : {Index{0}, Index{-1}}) {
+            for (const bool throws : {false, true}) {
+                SCOPED_TRACE(testing::Message() << static_cast<int>(scaling) << ", budget " << cap
+                                                << (throws ? ", Jacobian throws" : ""));
+                const auto nlp = std::make_shared<CountedJacobian>(throws);
+                Problem p(nlp);
+                SqpOptions o;
+                o.column_scaling = scaling;
+                SqpSolver s(o);
+                EXPECT_THROW(
+                    (void)s.solve(p, hs071_start(), {}, SolveBudget{.max_iterations = cap}),
+                    std::invalid_argument);
+                EXPECT_EQ(nlp->calls, 0);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The work ceiling
 // ---------------------------------------------------------------------------

@@ -89,6 +89,7 @@ static bool column_factors_representable(const NlpModelAssembly &nlp_assembly, c
 SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAssembly &nlp_assembly,
                                              const Vec &x0, const detail::SqpWarmState &warm,
                                              SolveBudget budget) {
+    validate(budget);
     if (opts_.column_scaling == SqpColumnScaling::kOff) {
         return solve_impl(seam, nlp_assembly, x0, warm, budget);
     }
