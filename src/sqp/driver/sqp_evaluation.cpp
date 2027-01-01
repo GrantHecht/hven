@@ -1654,21 +1654,6 @@ void note_derivative_failure(EvaluationErrors &log, const NlpEval &ev, const std
     }
 }
 
-// A restoration sub-solve's own reason, for the parent's message.
-std::string describe_sub_solve_failure(StopReason reason, const std::string &detail) {
-    if (!detail.empty()) {
-        return detail;
-    }
-    switch (reason) {
-    case StopReason::kRestorationRefused:
-        return "a restoration request inside it could not be serviced";
-    case StopReason::kSubproblemFailure:
-        return "its QP subproblem failed";
-    default:
-        return to_string(reason);
-    }
-}
-
 // Which block of a subproblem is not finite, for a message.
 const char *nonfinite_subproblem_name(const QpProblem &qp) {
     if (!stored_values_finite(qp.H)) {

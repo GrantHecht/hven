@@ -96,6 +96,21 @@ template <class F> class OnUnwind {
     int uncaught_;
 };
 
+// A restoration sub-solve's own reason, for the parent's message.
+std::string describe_sub_solve_failure(StopReason reason, const std::string &detail) {
+    if (!detail.empty()) {
+        return detail;
+    }
+    switch (reason) {
+    case StopReason::kRestorationRefused:
+        return "a restoration request inside it could not be serviced";
+    case StopReason::kSubproblemFailure:
+        return "its QP subproblem failed";
+    default:
+        return to_string(reason);
+    }
+}
+
 } // namespace
 
 // The phase's reading at the point it handed back (read_phase).

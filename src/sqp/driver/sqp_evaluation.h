@@ -99,7 +99,6 @@ void refresh_derivatives_at(AssemblyEvalSeam &seam, NlpEval &ev, const Vec &x,
                             std::string &failure);
 void note_derivative_failure(EvaluationErrors &log, const NlpEval &ev, const std::string &failure,
                              const char *where);
-std::string describe_sub_solve_failure(StopReason reason, const std::string &detail);
 const char *nonfinite_subproblem_name(const QpProblem &qp);
 bool subproblem_data_finite(const QpProblem &qp);
 bool subproblem_box_legal(const QpProblem &qp);
