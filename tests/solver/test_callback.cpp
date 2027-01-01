@@ -43,6 +43,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
@@ -5019,6 +5020,25 @@ class CountedCircleLine : public InfeasibleCircleLineModel {
     mutable int evals = 0;
 };
 
+// Calls `change` on the first trace row of a solve, once.
+class ChangingSink : public hven::TraceSink {
+  public:
+    std::function<void()> change;
+    void on_iter(const hven::IterTraceEvent &) override {
+        if (change) {
+            std::exchange(change, nullptr)();
+        }
+    }
+    void on_ipqp_iter(const hven::IpqpIterTraceEvent &) override {}
+    void on_ipqp_reg(const hven::IpqpRegTraceEvent &) override {}
+    void on_ipqp_restart(const hven::IpqpRestartTraceEvent &) override {}
+    void on_ipqp_route(const hven::IpqpRouteTraceEvent &) override {}
+    void on_ipqp_certify(const hven::IpqpCertifyTraceEvent &) override {}
+    void on_ipqp_escape(const hven::IpqpEscapeTraceEvent &) override {}
+    void on_qp_mode(const hven::QpModeTraceEvent &) override {}
+    void on_fallback_verdict(const hven::SqpFallbackVerdictTraceEvent &) override {}
+};
+
 } // namespace
 
 TEST(CallbackChange, ClearedOnARestorationRowTheSolveEndsAsItWouldAndNoEventFollows) {
@@ -5177,4 +5197,142 @@ TEST(CallbackChange, ClearedOnARestorationRowTheNextSolveTakesANewCallback) {
     });
     const SqpResult second = driver.solve(hven::detail::problem_ref(model), model.start_point());
     EXPECT_EQ(static_cast<std::size_t>(calls), second.history.size());
+}
+
+TEST(CallbackChange, AChangeFromASinkWaitsForTheNextSolveARestorationPhaseIncluded) {
+    const InfeasibleCircleLineModel model;
+    int events = 0;
+    {
+        SqpSolver control(quiet_sqp());
+        control.set_iteration_callback(
+            [&events](const IterationEvent &) {
+                ++events;
+                return CallbackAction::kContinue;
+            },
+            kDefaultMask, CallbackScope::kIncludeRestoration);
+        const SqpResult r = control.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_GE(r.counters.restoration_iters, 1) << "fixture premise";
+    }
+
+    SqpSolver driver(quiet_sqp());
+    int first = 0, second = 0;
+    ChangingSink sink;
+    sink.change = [&] {
+        driver.set_iteration_callback(
+            [&second](const IterationEvent &) {
+                ++second;
+                return CallbackAction::kContinue;
+            },
+            kDefaultMask, CallbackScope::kIncludeRestoration);
+    };
+    driver.attach_trace(&sink);
+    driver.set_iteration_callback(
+        [&first](const IterationEvent &) {
+            ++first;
+            return CallbackAction::kContinue;
+        },
+        kDefaultMask, CallbackScope::kIncludeRestoration);
+    (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(first, events);
+    EXPECT_EQ(second, 0);
+    (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(first, events);
+    EXPECT_EQ(second, events);
+}
+
+TEST(CallbackChange, AClearOrAReplacementOnAnOrdinaryRowWaitsForTheCallToReturn) {
+    for (const bool replace : {false, true}) {
+        SCOPED_TRACE(replace ? "replaced" : "cleared");
+        Hs071View view;
+        SqpSolver driver(quiet_sqp());
+        std::weak_ptr<int> alive;
+        int calls = 0, later = 0;
+        {
+            const auto owner = std::make_shared<int>(0);
+            alive = owner;
+            driver.set_iteration_callback([&, replace, owner](const IterationEvent &) {
+                ++calls;
+                // Locals: a change made at once would destroy this closure.
+                const std::weak_ptr<int> watch = alive;
+                SqpSolver &solver = driver;
+                int &count = later;
+                if (replace) {
+                    solver.set_iteration_callback([&count](const IterationEvent &) {
+                        ++count;
+                        return CallbackAction::kContinue;
+                    });
+                } else {
+                    solver.clear_iteration_callback();
+                }
+                EXPECT_FALSE(watch.expired()) << "the running callable was destroyed";
+                return CallbackAction::kContinue;
+            });
+        }
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(*view.bridge), hs071_start());
+        EXPECT_TRUE(alive.expired());
+        EXPECT_EQ(calls, 1);
+        ASSERT_GT(sol.history.size(), 1u);
+        EXPECT_EQ(static_cast<std::size_t>(later), replace ? sol.history.size() - 1 : 0u);
+    }
+}
+
+TEST(CallbackChange, ClearedAndThrownOnARestorationRowTheNextSolveHasNoCallback) {
+    const InfeasibleCircleLineModel model;
+    SqpSolver driver(quiet_sqp());
+    int calls = 0;
+    driver.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            ++calls;
+            if (depth_of(e) == 1) {
+                driver.clear_iteration_callback();
+                throw std::runtime_error("bail");
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultMask, CallbackScope::kIncludeRestoration);
+    EXPECT_THROW((void)driver.solve(hven::detail::problem_ref(model), model.start_point()),
+                 std::runtime_error);
+    const int at_the_throw = calls;
+    (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(calls, at_the_throw);
+}
+
+TEST(CallbackChange, AfterAThrowOutOfTheCallbackASetHoldsAtOnceAndASinksChangeWaits) {
+    const InfeasibleCircleLineModel model;
+    for (const bool deep : {false, true}) {
+        SCOPED_TRACE(deep ? "thrown on a row of the phase" : "thrown on a row of the caller");
+        SqpSolver driver(quiet_sqp());
+        driver.set_iteration_callback(
+            [deep](const IterationEvent &e) {
+                if ((depth_of(e) == 1) == deep) {
+                    throw std::runtime_error("bail");
+                }
+                return CallbackAction::kContinue;
+            },
+            kDefaultMask, CallbackScope::kIncludeRestoration);
+        EXPECT_THROW((void)driver.solve(hven::detail::problem_ref(model), model.start_point()),
+                     std::runtime_error);
+
+        int held = 0, parked = 0;
+        driver.set_iteration_callback(
+            [&held](const IterationEvent &) {
+                ++held;
+                return CallbackAction::kContinue;
+            },
+            IterationPayload::kScalars, CallbackScope::kIncludeRestoration);
+        EXPECT_EQ(driver.iteration_payload(), IterationPayload::kScalars);
+        ChangingSink sink;
+        sink.change = [&] {
+            driver.set_iteration_callback(
+                [&parked](const IterationEvent &) {
+                    ++parked;
+                    return CallbackAction::kContinue;
+                },
+                kDefaultMask, CallbackScope::kIncludeRestoration);
+        };
+        driver.attach_trace(&sink);
+        (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+        EXPECT_GT(held, 0);
+        EXPECT_EQ(parked, 0);
+    }
 }
