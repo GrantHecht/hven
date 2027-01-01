@@ -118,7 +118,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                                    r.name == "experimental.sqp.certify_second_order" ||
                                    r.name == "experimental.sqp.relative_optimality_test" ||
                                    r.name == "experimental.sqp.active_set_kernel";
-            const bool since_024 = r.name == "experimental.sqp.first_violation_limit";
+            const bool since_024 = r.name == "experimental.sqp.first_violation_limit" ||
+                                   r.name == "experimental.sqp.estimate_initial_multipliers";
             if (since_024)
                 EXPECT_EQ(r.since, "0.2.4") << r.name;
             else
@@ -149,7 +150,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAndTheTombstonesAreTheRegistrys
                                                  "experimental.sqp.certify_second_order",
                                                  "experimental.sqp.relative_optimality_test",
                                                  "experimental.sqp.active_set_kernel",
-                                                 "experimental.sqp.first_violation_limit"}));
+                                                 "experimental.sqp.first_violation_limit",
+                                                 "experimental.sqp.estimate_initial_multipliers"}));
     std::vector<std::string> removed;
     for (const hven::RemovedExperimentalOption &r : hven::removed_experimental_options()) {
         removed.push_back(std::to_string(r.id) + " " + r.name + " " + r.kind + " " + r.removed_in);

@@ -48,6 +48,14 @@
   (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.
   A smaller value keeps the iterates of a good start closer to the constraints. With
   `advanced.make_strategy` set the main solve does not read the key.
+- SQP engine: a new experimental key, `sqp.estimate_initial_multipliers`, estimates the
+  multipliers by least squares at a cold start with exact Hessians and no supplied multipliers
+  before the first step. All equalities and the inequalities that are active within
+  `feasibility_tol` or violated take part; variables at a bound are left out. An estimate whose
+  largest entry in IPOPT's scaling (in your units) is above 1000, is not finite, or does not
+  lower the stationarity is refused. It costs one factorization, and one more each time
+  inequalities with a negative multiplier are dropped, at most nine. Its default is false, so an
+  unset key leaves the solve unchanged.
 
 #### Internal
 

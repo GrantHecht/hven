@@ -1538,6 +1538,16 @@ class SqpSolverImpl {
     /// level to kCold.
     void evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0, bool warm_ingest);
 
+    /// @brief The least-squares multiplier estimate at a cold start, with no multipliers supplied.
+    ///        Under the experimental key `sqp.estimate_initial_multipliers`, exact Hessians only:
+    ///        sets the iterate's multipliers from detail::hessian_free_multipliers when the
+    ///        estimate is finite, within IPOPT's constr_mult_init_max in the caller's problem's
+    ///        IPOPT scaling, and lowers the stationarity. Refused otherwise, leaving the
+    ///        multipliers at zero. Does nothing when the key is unset, on a warm start, in a
+    ///        restoration phase, with a seed, for a quasi-Newton Hessian, with no factorization
+    ///        left, or when a stop is requested.
+    void estimate_initial_multipliers(SolveState &st, AssemblyEvalSeam &seam);
+
     /// Takes the point, the multipliers, the active set and the radius from `warm`, or the point
     /// `x0`. True for `warm`.
     bool ingest_warm_point(SolveState &st, AssemblyEvalSeam &seam, const Vec &x0,

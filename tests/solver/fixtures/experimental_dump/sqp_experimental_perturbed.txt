@@ -7,3 +7,4 @@ experimental.sqp.certify_second_order = true
 experimental.sqp.relative_optimality_test = true
 experimental.sqp.active_set_kernel = true
 experimental.sqp.first_violation_limit = 10
+experimental.sqp.estimate_initial_multipliers = true
