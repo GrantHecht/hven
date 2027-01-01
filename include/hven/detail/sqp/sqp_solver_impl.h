@@ -2685,6 +2685,32 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// The exit at a point that cannot be used.
+    RestorationOutcome leave_unusable_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                            RestorationPhase &ph, Index iter);
+
+    /// Reports the least point if it is below the entry point and below @p miss.
+    bool report_least(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, RestorationPhase &ph,
+                      double miss);
+
+    /// Measures the least point, once.
+    void read_least(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam, RestorationPhase &ph);
+
+    /// Puts the entry point back and marks the exit.
+    void return_entry_point(SolveState &st, MajorState &mj, const RestorationPhase &ph);
+
+    /// The violation of the rows that the phase priced, in the larger of the two readings.
+    double priced_feasibility_of(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                 const RestorationPhase &ph, const Vec &lambda_e, const Vec &x,
+                                 const NlpEval &ev, const SqpKkt &kkt);
+
+    /// The prices, the point and its measurement that the last sub-solve handed back.
+    PhaseReading read_phase(SolveState &st, AssemblyEvalSeam &seam, const RestorationPhase &ph);
+
+    /// One sub-solve of the phase on @p wrapper, with @p max_iter majors of the budget.
+    SqpResult run_phase(SolveState &st, NlpModelAssembly &bridge, RestorationPhase &ph,
+                        const RestorationModel &wrapper, int max_iter, bool stop_on_qp_failure);
+
     /// The largest violation of a row that the phase did not carry, in the caller's units.
     double worst_dropped_row(SolveState &st, AssemblyEvalSeam &seam,
                              const std::optional<detail::EqualityRowSubsetModel> &resto_rows,
