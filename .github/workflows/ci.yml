@@ -503,7 +503,6 @@ jobs:
   linux-weekly:
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    name: linux-${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
