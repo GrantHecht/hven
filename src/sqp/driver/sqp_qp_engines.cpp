@@ -37,7 +37,6 @@
 
 namespace hven::detail {
 
-#if defined(HVEN_HAS_QP_KERNEL)
 bool started_warm(const detail::KernelQpAnswer &a) {
     return a.solves > 0 && a.start == detail::kernel::StartKind::kWarm;
 }
@@ -113,8 +112,6 @@ void count_kernel_call(detail::MainKernelCounts &count, const detail::KernelQpAn
         ++count.zero_unproved;
     }
 }
-
-#endif // HVEN_HAS_QP_KERNEL
 
 // THE TRIAL'S BOX, COUNTED (sqp.box_projected_steps, sqp.box_projection_peak_change_eps).
 void count_box_projection(ExperimentalCounters &xc, const detail::BoxProjectedStep &b) {
@@ -437,8 +434,6 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
 // (tiers, refinements, fallbacks, projections), where it is consumed as the major's, the
 // correction's or the rung's answer.
 
-#if defined(HVEN_HAS_QP_KERNEL)
-
 // The kernel's answer to `r`, and the QP dump of the subproblem if one is asked for, in the walk's
 // format; `engine` holds where it goes and under which name. The format has no place for a low-rank
 // part: a subproblem with one is not written.
@@ -485,7 +480,6 @@ const detail::LowRankHessian *low_rank_of(detail::QnLiftBridge *qn) {
     return qn != nullptr ? qn->low_rank() : nullptr;
 }
 
-#endif // HVEN_HAS_QP_KERNEL
 // The QpOptions every engine of a solve is built with: the caller's, with the quasi-Newton
 // Hessian's convexity asserted under kLbfgsDamped. A copy of `o.qp` under kExact.
 QpOptions engine_qp_options(const SqpOptions &o) {
@@ -1244,7 +1238,6 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
     }
 }
 
-#if defined(HVEN_HAS_QP_KERNEL)
 std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() const {
     QpOptions qp = opts_.qp;
     const bool damped = opts_.hessian_mode == SqpHessianMode::kLbfgsDamped;
@@ -1255,7 +1248,6 @@ std::shared_ptr<detail::KernelQpAdapter> SqpSolverImpl::make_kernel_adapter() co
     return std::make_shared<detail::KernelQpAdapter>(qp, adapter);
 }
 
-#endif // HVEN_HAS_QP_KERNEL
 SolveStatus SqpSolverImpl::map_status(QpStatus) {
     // Not the word "infeasible": that is said of a point which passed the tests of the infeasible
     // exit (enter_restoration), and a subproblem's answer is not asked them. No solve gets here
@@ -1402,7 +1394,6 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
 
 std::optional<detail::ElasticRungKernel>
 SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
-#if defined(HVEN_HAS_QP_KERNEL)
     if (kernel_alone()) {
         if (kernel_rung_engine_ == nullptr) {
             kernel_rung_engine_ = make_kernel_adapter();
@@ -1410,7 +1401,6 @@ SqpSolverImpl::elastic_rung_kernel([[maybe_unused]] const SolveState &st) {
         return detail::ElasticRungKernel{*kernel_rung_engine_, qp_stop_, elastic_kernel_counts_,
                                          st.kernel_deadline};
     }
-#endif
     return std::nullopt;
 }
 

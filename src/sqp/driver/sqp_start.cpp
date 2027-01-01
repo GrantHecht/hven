@@ -452,7 +452,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // The experimental counters this solve's configuration owns (restoration's sub-driver solves
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
-#if defined(HVEN_HAS_QP_KERNEL)
     // The kernel's labels and basis layer go from major to major and not from solve to solve: a
     // second solve on this driver does what the first one did.
     for (const auto &kernel : {kernel_engine_, kernel_rung_engine_}) {
@@ -460,7 +459,6 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             kernel->forget();
         }
     }
-#endif
 #ifdef HVEN_TESTING
     // The SQP-layer probe counter (docs/testing.md, "the registry probe"): one count per solve
     // body under its owner `test.probe`, so a test sees an SQP-only counter a solve writes, and

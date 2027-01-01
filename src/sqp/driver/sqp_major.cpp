@@ -1672,14 +1672,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // An end stands, and whole: the build may have changed the rows that its seed is for.
         return mj.end_check ? end_stands(detail::EndWord::kNotVerified) : abandon_stopped_qp(false);
     }
-#if defined(HVEN_HAS_QP_KERNEL)
     if (mj.end_check) {
         const detail::EndWord word = ask_at_end(st, mj, seam);
         if (word != detail::EndWord::kGoesOn) {
             return end_stands(word);
         }
     }
-#endif
 
     QpSolveOverrides overrides;
     overrides.trust_region_radius = st.delta;
@@ -1792,14 +1790,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (algebra_retry_engine_ != nullptr) {
             algebra_retry_engine_->invalidate_hot_state();
         }
-#if defined(HVEN_HAS_QP_KERNEL)
         if (kernel_engine_ != nullptr) {
             kernel_engine_->forget();
         }
         if (kernel_rung_engine_ != nullptr) {
             kernel_rung_engine_->forget();
         }
-#endif
     }
     mj.row.mu = adaptive_mu_active ? overrides.dual_regularization : opts_.qp.dual_regularization;
     st.last_dual_mu = mj.row.mu; // this trial's EFFECTIVE dual_mu; see the declaration note
@@ -3260,7 +3256,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (!subproblem_admissible(soc_qp, soc_qn, detail::InnerPlace::kQuasiNewtonCorrection,
                                    &inner_failures_, kernel_alone())) {
             mj.qs_soc = screened_subproblem_failure(soc_qp);
-#if defined(HVEN_HAS_QP_KERNEL)
         } else if (kernel_alone()) {
             soc_on_kernel = true;
             // The labels of the rejected step's subproblem: the next one, at the same iterate with
@@ -3269,7 +3264,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // the next one.
             main_kernel().set_labels_aside();
             mj.qs_soc = solve_correction_on_kernel(st, soc_qp, seed_soc, mj.qs.x);
-#endif
         } else {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
             struct StopFlagRestore {
@@ -3375,11 +3369,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // below. qs_soc/ev_soc/x_soc are unused.
             ++st.out.counters.diagnostics.soc_qp_infeasible;
         }
-#if defined(HVEN_HAS_QP_KERNEL)
         if (soc_on_kernel && !mj.soc_applied) {
             main_kernel().put_back_labels();
         }
-#endif
     }
 
     // `ev_trial`'s OWN FATE is now decided -- verdict and

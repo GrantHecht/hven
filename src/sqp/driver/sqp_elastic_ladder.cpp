@@ -235,7 +235,6 @@ static double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &
     return r;
 }
 
-#if defined(HVEN_HAS_QP_KERNEL)
 // One rung. One that is called infeasible, which it cannot be, is a failed one
 // (ElasticKernelCounts). The value of the model at 0 is no reference here: 0 misses the relaxed
 // rows. A rung does not look for a way down where its second order is not verified: measured, that
@@ -273,7 +272,6 @@ static QpSolution solve_elastic_rung_on_kernel(detail::ElasticRungKernel &kernel
     kernel.counts.taken_refused += taken_refused ? 1 : 0;
     return std::move(a.solution);
 }
-#endif
 
 #ifdef HVEN_TESTING
 // THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
@@ -439,7 +437,6 @@ run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSourc
         if (!subproblem_admissible(elastic.qp, qn, detail::InnerPlace::kQuasiNewtonElastic,
                                    failures, kernel != nullptr)) {
             qs_e = screened_subproblem_failure(elastic.qp);
-#if defined(HVEN_HAS_QP_KERNEL) // nobody hands one over elsewhere
         } else if (kernel != nullptr) {
             std::optional<detail::kernel::KernelStart> start;
             if (!has_prev_rung && kernel->failed_end != nullptr) {
@@ -452,7 +449,6 @@ run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSourc
             if (taken && qs_e.status == QpStatus::kInexact) {
                 detail::take_refused_qp_inexact(qs_e, detail::QpInexactSite::kElastic, out);
             }
-#endif
         } else {
             HVEN_SQP_SEAM_ROUTE(kElastic);
             const auto walk = [&] {

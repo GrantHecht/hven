@@ -467,7 +467,6 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
         key.seed_x = st.seed.x;
         key.seed_bounds = st.seed.bound_state;
         key.seed_rows = st.seed.ineq_active;
-#if defined(HVEN_HAS_QP_KERNEL)
         // Once the kernel was asked, its labels as that call found them.
         if (const auto *labels = kernel_engine_ == nullptr ? nullptr
                                  : mj.kernel_asked         ? kernel_engine_->offered_labels(st.seed)
@@ -479,7 +478,6 @@ detail::SubproblemKey SqpSolverImpl::subproblem_key(const SolveState &st,
                 key.labels.push_back(static_cast<std::uint8_t>(s));
             }
         }
-#endif
     }
     if (st.qn) {
         key.lift = st.asked.hold(st.qn->mixed_lift());
@@ -568,12 +566,10 @@ bool SqpSolverImpl::take_left_end(SolveState &st, MajorState &mj) {
     return true;
 }
 
-#if defined(HVEN_HAS_QP_KERNEL)
 bool SqpSolverAccess::rung_kernel_keeps_labels(const SqpSolver &solver) {
     const auto &engine = solver.impl().kernel_rung_engine_;
     return engine != nullptr && engine->keeps_labels();
 }
-#endif
 
 void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
     // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
@@ -604,7 +600,6 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                          [](BoundState b) { return b != BoundState::kFree; }) ||
                              std::any_of(start->ineq_active.begin(), start->ineq_active.end(),
                                          [](bool b) { return b; }));
-#if defined(HVEN_HAS_QP_KERNEL) // elsewhere the kernel is never selected
     // A phase on the kernel always has a start (use_active_set_kernel): without a seed the activity
     // of the iterate, within the tolerance of the subproblem's rows, so that a held side hardly
     // moves the start off them. There the cold rung after it would be the same solve again. So has
@@ -625,7 +620,6 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
         solve_with_kernel(st, mj, start);
         return;
     }
-#endif
     // R3: a retry that takes the algebra rung runs on the other algebra.
     QpEngine &eng = st.pending_rung == RetryRung::kAlgebra ? algebra_retry_engine() : *engine_;
     if (&eng != engine_.get()) {
@@ -660,7 +654,6 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                       QpTraceModeSite::kDispatch, qs.counters.minor_iters);
 }
 
-#if defined(HVEN_HAS_QP_KERNEL)
 detail::KernelQpAdapter &SqpSolverImpl::main_kernel() {
     if (kernel_engine_ == nullptr) {
         kernel_engine_ = make_kernel_adapter();
@@ -882,8 +875,6 @@ detail::EndWord SqpSolverImpl::ask_at_end(SolveState &st, MajorState &mj,
     }
     return EndWord::kGoesOn;
 }
-
-#endif // HVEN_HAS_QP_KERNEL
 
 // SqpOptions::caller_step_limit, folded into the subproblem's variable box (a step p, so the box
 // is centred on 0): |p_j| <= r * (1 + |x_j|) in caller units, i.e. divided by the column factor
