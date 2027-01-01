@@ -149,7 +149,6 @@ QpSolution failed_walk_answer(const QpEngine &engine, QnLiftBridge *qn, const Qp
 SsnResult failed_ssn_answer(SsnEngine &engine, QnLiftBridge *qn, std::string text);
 IpqpResult failed_ipqp_answer(IpqpEngine &engine, QnLiftBridge *qn);
 
-#if defined(HVEN_HAS_QP_KERNEL)
 /// @brief A solve of the active-set kernel; @p call returns the answer. A converted one is a
 ///        refusal, counted with those that have no field of their own, and what follows is what
 ///        follows every other refusal at that place.
@@ -165,7 +164,6 @@ KernelQpAnswer inner_kernel(InnerPlace place, InnerFailures *failures, KernelQpA
     }
     return answer;
 }
-#endif
 
 /// @brief A walk solve; @p call returns the answer.
 template <class Call>

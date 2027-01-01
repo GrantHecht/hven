@@ -66,7 +66,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WITNESS = "src/qp/walk/stationarity_witness.cpp"
 SQP = {"MF1": "src/sqp/driver/sqp_major.cpp",
        "MF2": "src/sqp/driver/sqp_major.cpp",
-       "MF3": "src/sqp/driver/sqp_major.cpp",
+       "MF3": "src/sqp/driver/sqp_qp_engines.cpp",
        "MF4": "src/sqp/driver/sqp_elastic_ladder.cpp",
        "MF5": "src/sqp/driver/sqp_restoration.cpp"}
 EXE_OF_SUITE = {"StationarityWitness": "hven_qp_tests", "QpWitnessSeam": "hven_qp_seam_tests",
@@ -362,9 +362,9 @@ WALK_FOLD = "detail::accumulate_qp_counters(%s, %s.counters);"
 UNFOLDED = ("{ QpCounters unfolded = %s.counters; unfolded.diagnostics.experimental = {};"
             " detail::accumulate_qp_counters(%s, unfolded); }")
 for _mid, _total, _answer, _killer, _site in (
-        ("MF1", "st.out.counters", "mj.qs", "MainSubproblemReadsAreFolded", "main subproblem"),
-        ("MF2", "st.out.counters", "mj.qs_soc", "SocResolveReadsAreFolded", "SOC resolve"),
-        ("MF3", "st.out.counters", "retried", "CapRetryReadsAreFolded", "cap retry"),
+        ("MF1", "st.record.out.counters", "mj.qs", "MainSubproblemReadsAreFolded", "main subproblem"),
+        ("MF2", "st.record.out.counters", "mj.qs_soc", "SocResolveReadsAreFolded", "SOC resolve"),
+        ("MF3", "st.record.out.counters", "retried", "CapRetryReadsAreFolded", "cap retry"),
         ("MF4", "out", "qs_e", "ElasticRungReadsAreFolded", "elastic rung")):
     old = WALK_FOLD % (_total, _answer)
     if _mid == "MF4":
@@ -372,7 +372,7 @@ for _mid, _total, _answer, _killer, _site in (
     mut(_mid, "the witness fold dropped at the %s site" % _site,
         [(old, UNFOLDED % (_answer, _total))], ["SqpWitnessFold." + _killer], file=SQP[_mid])
 mut("MF5", "the witness fold dropped at the restoration phase site",
-    [("st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
+    [("record.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;",
       "(void)0;")],
     ["SqpWitnessFold.RestorationPhaseReadsAreFolded"], file=SQP["MF5"])
 

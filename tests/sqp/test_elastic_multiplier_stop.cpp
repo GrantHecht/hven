@@ -85,8 +85,7 @@ Ladder climb(const QpProblem &qp, double window, const SqpOptions &opts = {}, bo
     SqpCounters counters;
     Ladder l;
     l.report = run_elastic_ladder(engine, qp, {nullptr, nullptr, approach_from}, window, opts,
-                                  counters, std::nullopt, nullptr, nullptr, nullptr, kInf, -1,
-                                  nullptr, nullptr, stop ? &l.counts : nullptr);
+                                  counters, std::nullopt, {.stop = stop ? &l.counts : nullptr});
     return l;
 }
 
@@ -575,8 +574,7 @@ TEST(ElasticMultiplierStop, TheFallbacksLadderHasItToo) {
     SqpFallbackVerdictTraceEvent verdict;
     ElasticStopCounts counts;
     (void)certified_feasibility_fallback(engine, steep_qp(), NlpEval{}, nullptr, evidence, {}, opts,
-                                         10.0, counters, row, report, verdict, nullptr, nullptr,
-                                         nullptr, nullptr, nullptr, &counts);
+                                         10.0, counters, row, report, verdict, {.stop = &counts});
     ASSERT_TRUE(report.has_value());
     EXPECT_EQ(report->rungs_climbed, 2);
     EXPECT_TRUE(report->weight_exhausted);

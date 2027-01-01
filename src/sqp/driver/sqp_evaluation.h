@@ -3,8 +3,8 @@
 
 #pragma once
 
-// sqp_evaluation.h -- private: what sqp_evaluation.cpp lends to other driver files. Declarations
-// only, each described at its definition. The public helpers are in sqp_solver_impl.h.
+// sqp_evaluation.h -- private: what sqp_evaluation.cpp offers to the other files of this folder.
+// Declarations and two small types; what is used outside this folder is in sqp_solver_impl.h.
 
 #include <cassert>
 #include <chrono>
@@ -48,10 +48,10 @@ struct FinalMeasurement {
 std::optional<std::chrono::steady_clock::time_point>
 deadline_from(std::chrono::steady_clock::time_point start, double seconds);
 bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> &deadline);
+double seconds_since(std::chrono::steady_clock::time_point start);
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage);
-QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out);
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model);
-SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
+SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows);
 void require_declared_box(const NlpModel &model);
 Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper);
@@ -111,5 +111,9 @@ bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
                            detail::InnerPlace lift_place, detail::InnerFailures *failures,
                            bool kernel_solves);
 QpSolution screened_subproblem_failure(const QpProblem &qp);
+bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides);
+bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
+bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                            bool region_limited, double qp_feasibility_tol);
 
 } // namespace hven::detail

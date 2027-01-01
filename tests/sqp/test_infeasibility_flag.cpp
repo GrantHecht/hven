@@ -1250,7 +1250,7 @@ TEST(FeasiblePointHeld, APointWhoseJacobianThrowsInAFullEvaluationIsShown) {
     detail::FeasiblePointJudge judge(1e-6, detail::kDefaultInfiniteBound);
     w.show_rows_to(&judge);
     armed = true;
-    EXPECT_THROW((void)seam.eval_nlp(Vec::Zero(1), Vec(), Vec()), EvaluationError);
+    EXPECT_THROW((void)seam.eval_full(Vec::Zero(1), Vec(), Vec()), EvaluationError);
     EXPECT_TRUE(judge.held());
 }
 

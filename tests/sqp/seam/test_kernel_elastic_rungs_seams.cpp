@@ -91,9 +91,9 @@ Ladder climb(const QpProblem &qp, bool on_kernel = true, bool stop = true) {
     KernelQpAdapter adapter(opts.qp);
     Ladder l;
     ElasticRungKernel kernel{adapter, nullptr, l.rungs};
-    l.report = run_elastic_ladder(engine, qp, ElasticSeedSource{}, 10.0, opts, l.counters,
-                                  std::nullopt, nullptr, nullptr, nullptr, kInf, -1, nullptr,
-                                  nullptr, stop ? &l.stop : nullptr, on_kernel ? &kernel : nullptr);
+    l.report = run_elastic_ladder(
+        engine, qp, ElasticSeedSource{}, 10.0, opts, l.counters, std::nullopt,
+        {.stop = stop ? &l.stop : nullptr, .kernel = on_kernel ? &kernel : nullptr});
     return l;
 }
 
@@ -475,8 +475,7 @@ TEST_F(KernelElasticRungs, ARungSeesTheStopFlag) {
     ElasticRungKernel kernel{adapter, &up, counts};
     SqpCounters counters;
     (void)run_elastic_ladder(engine, steep(), ElasticSeedSource{}, 10.0, opts, counters,
-                             std::nullopt, nullptr, nullptr, nullptr, kInf, -1, nullptr, nullptr,
-                             nullptr, &kernel);
+                             std::nullopt, {.kernel = &kernel});
     EXPECT_EQ(counts.refused[static_cast<std::size_t>(KernelQpRefusal::kStopped)], 1);
 }
 
@@ -821,9 +820,9 @@ TEST_F(KernelElasticRungs, ADroppedTakenRungHandsBackTheAcceptedOnesMultipliers)
         KernelQpAdapter adapter(opts.qp);
         Ladder l;
         ElasticRungKernel kernel{adapter, nullptr, l.rungs};
-        l.report = run_elastic_ladder(engine, qp, ElasticSeedSource{}, 10.0, opts, l.counters,
-                                      std::optional<double>(rho_0), nullptr, nullptr, nullptr, kInf,
-                                      -1, nullptr, nullptr, &l.stop, &kernel);
+        l.report =
+            run_elastic_ladder(engine, qp, ElasticSeedSource{}, 10.0, opts, l.counters,
+                               std::optional<double>(rho_0), {.stop = &l.stop, .kernel = &kernel});
         return l;
     };
 

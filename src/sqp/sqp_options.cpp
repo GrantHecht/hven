@@ -95,9 +95,6 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
 // Shared by explicit opt-in validation and the per-solve default.
 const char *active_set_kernel_conflict([[maybe_unused]] const SqpOptions &o,
                                        [[maybe_unused]] const detail::QpExperimental &x) {
-#if !defined(HVEN_HAS_QP_KERNEL)
-    return "this build, which does not contain the kernel";
-#else
     if (o.qp_mode != QpMode::kWalk)
         return "a qp_mode other than kWalk";
     if (o.advanced.elastic_rung_engine != SqpElasticRungEngine::kWalk)
@@ -125,7 +122,6 @@ const char *active_set_kernel_conflict([[maybe_unused]] const SqpOptions &o,
     HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_REFUSE_QP_KEY)
 #undef HVEN_DETAIL_REFUSE_QP_KEY
     return nullptr;
-#endif
 }
 
 } // namespace
@@ -305,7 +301,7 @@ void validate(const SqpOptions &opts) {
                   "advanced.ssn_sigma_rule");
     enum_in_range(opts.advanced.ssn_infeasibility_rule, SsnInfeasibilityRule::kFarkasGated,
                   "advanced.ssn_infeasibility_rule");
-    // kIpqp is a reachable mode (sqp_major.cpp's THE QP KERNEL DISPATCH), so
+    // kIpqp is a reachable mode (sqp_qp_engines.cpp's THE QP KERNEL DISPATCH), so
     // nothing here refuses it. The IpqpOptions predicates above are validated
     // UNCONDITIONALLY, at every mode: a field is out of range whether or not
     // this solve will read it.

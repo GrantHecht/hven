@@ -140,7 +140,7 @@ class AssemblyEvalSeam {
     /// @throws std::invalid_argument through the aggregate's own entries if a
     ///         block does not match the declaration, or if the model returns a
     ///         block contradicting what it declares.
-    NlpEval eval_nlp(const Vec &x, const Vec &lambda_e, const Vec &lambda_i);
+    NlpEval eval_full(const Vec &x, const Vec &lambda_e, const Vec &lambda_i);
 
     /// @brief Values only at @p x: f, cE, cI, with grad/Je/Ji carrying no
     ///        derivative information.
@@ -153,7 +153,7 @@ class AssemblyEvalSeam {
     /// @return the bundle.
     NlpEval eval_nlp_values(const Vec &x);
 
-    /// @brief The constraint half of eval_nlp alone: cE, cI, Je, Ji. The model's objective
+    /// @brief The constraint half of eval_full alone: cE, cI, Je, Ji. The model's objective
     ///        and its gradient are not called; f and grad are NaN and `all_finite` is false.
     ///
     /// With add_objective_value and add_objective_gradient, a full evaluation in which a failure

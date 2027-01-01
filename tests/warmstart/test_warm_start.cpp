@@ -305,7 +305,7 @@ TEST(WarmStart, ZeroMajorHashIsTheEvaluatedSubproblemsHashOnEveryFixtureModel) {
 
         NlpModelAssembly bridge(c.model);
         AssemblyEvalSeam seam(bridge);
-        const NlpEval ev = seam.eval_nlp(x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()));
+        const NlpEval ev = seam.eval_full(x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()));
         const QpProblem evaluated =
             seam.build_subproblem(ev, x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()), 1.0);
         EXPECT_NE(SqpWarmAccess::state(none.sqp_warm_start).structure_hash, 0u);
@@ -541,7 +541,7 @@ TEST(WarmStart, LedgerRecordsColdVsWarmStartLevel) {
 
 // (b) A warm object from one problem (HS7: n=2, me=1, mi=0) fed to a
 // STRUCTURALLY DIFFERENT one (HS10: n=2, me=0, mi=1 -- same n, but the
-// duals/qp_working_set dimensions differ, so warm_dims_plausible is false
+// duals/qp_working_set dimensions differ, so warm_ingest_allowed is false
 // and the structure_hash probe is never even attempted) must degrade to a
 // cold solve rather than throw or misbehave. "Cold-equivalent" is checked
 // directly against a genuine 2-arg cold solve of HS10 from the SAME x0,

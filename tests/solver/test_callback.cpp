@@ -1020,7 +1020,7 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
     // back kInterrupted -- the case enter_restoration's status switch gained in
     // Without that case the switch (which has no `default`) would
     // fall through and the parent would report whatever the previous
-    // restoration left in st.resto.status.
+    // restoration left in st.restoration.status.
     EXPECT_EQ(sol.status, SolveStatus::kInterrupted);
     EXPECT_LT(sol.counters.restoration_iters, reference.counters.restoration_iters);
 
@@ -1072,10 +1072,10 @@ TEST(Callback, SqpStopInsideRestorationArrivesAsTheSubSolvesOwnVerdict) {
 
 // The restoration push-site hazard, measured on both restoration routes.
 //
-// Four of the ten push sites sit AFTER an `enter_restoration` call, and that
-// call REPLACES the driver's point before it returns (`st.x = x_r` on both
-// routes, and `st.ev` too on the resumed one). An event that read `st.x`,
-// `st.ev.ce` and `st.ev.ci` LIVE at the push therefore reported the RESTORED
+// Some rows are pushed AFTER an `enter_restoration` call, and that
+// call REPLACES the driver's point before it returns (`st.iterate.x` on both
+// routes, and `st.iterate.ev` too on the resumed one). An event that read `st.iterate.x`,
+// `st.iterate.ev.ce` and `.ci` LIVE at the push therefore reported the RESTORED
 // point's coordinates and constraint residuals beside the stalled row's `f`,
 // `step_norm`, `radius`, `stationarity` and prices -- one event describing two
 // points, and exactly on the row a caller most wants to understand.

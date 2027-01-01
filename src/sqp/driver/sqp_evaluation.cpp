@@ -1,10 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// sqp_evaluation.cpp -- measures a point: model values, KKT residuals, prices. Also here, shared by
-// several files: the screens of a subproblem's data and the projection onto its box. A trial point
-// that the model cannot evaluate is caught here (trial_values). Not here: building subproblems
-// (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
+// sqp_evaluation.cpp -- measures a point: the values of the model, the KKT residuals, the bound
+// multipliers. Also, for several files: the checks of a subproblem's data, the projection of a step
+// onto its bounds, and which bounds of an answer are only the step limit. Several functions here
+// catch the model's `EvaluationError`, among them `trial_values` for a trial point.
+// Not here: building subproblems (sqp_subproblem.cpp), the end of a solve (sqp_termination.cpp).
 
 #include "sqp_evaluation.h"
 
@@ -37,8 +38,6 @@
 #include <hven/detail/warmstart/sqp_warm_state.h>
 #include <hven/linear/symmetric_factor.h>
 
-#include "sqp_solver_internal.h"
-
 namespace hven::detail {
 
 /// The instant at which a limit of `seconds` from `start` is reached, or none where the clock
@@ -57,6 +56,11 @@ bool deadline_passed(const std::optional<std::chrono::steady_clock::time_point> 
     return deadline && std::chrono::steady_clock::now() >= *deadline;
 }
 
+// Seconds elapsed since the solve's limit clock started: the time limit's measure.
+double seconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 // THE COLUMN FACTORS A CALLER-UNIT READING USES: the installed ones, or unit factors (held in
 // @p storage) when only the row/objective layer is scaled.
 const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
@@ -67,42 +71,34 @@ const Vec &column_factors_or_ones(const Vec *installed, Index n, Vec &storage) {
     return storage;
 }
 
-// A face refinement's outcome as it enters the driver: THE ANSWER GUARD AT THE SOURCE
-// (qp_inexact_acceptance.h), after the seam's injector.
-QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
-    if (outcome == QpStatus::kOptimal || outcome == QpStatus::kInexact) { // out.status == outcome
-        HVEN_SQP_SEAM_SOURCE(out);
-    }
-    return admit_face_answer(qp, outcome, out);
-}
-
 // A shared_ptr that OWNS NOTHING, aimed at a model the CALLER owns.
 //
 // shared_ptr's aliasing constructor over an EMPTY owner: the stored pointer is
 // `&model`, there is no control block, and destruction does nothing at all.
-// That is exactly the shape a bridge built for the duration of one solve()
+// That is exactly the shape an assembly built for the duration of one solve()
 // call needs. This class's model-taking overloads have always taken a
 // `const NlpModel &` whose lifetime is the caller's business and which
 // outlives the call by their own precondition; wrapping it in an OWNING handle
 // would be a claim on that lifetime none of them is entitled to make, and
 // copying the model is not on the table (NlpModel is an interface).
 //
-// The bridge's own null check reads the STORED pointer, not the owner, so a
+// The assembly's own null check reads the STORED pointer, not the owner, so a
 // borrowed handle is a legal argument -- and `&model` is never null.
 std::shared_ptr<const NlpModel> borrow_model(const NlpModel &model) {
     return std::shared_ptr<const NlpModel>(std::shared_ptr<const void>(), &model);
 }
 
-// One block of a laid bridge's structure as a matrix over the block's own rows: the pattern the
+// One block of a laid assembly's structure as a matrix over the block's own rows: the pattern the
 // model's evaluations return. The values mean nothing.
-SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row_offset,
+SpMatRM laid_pattern(const NlpModelAssembly &nlp_assembly, ClaimBlock block, Index row_offset,
                      Index rows) {
     std::vector<Eigen::Triplet<double>> t;
     t.reserve(static_cast<std::size_t>(block.count));
     for (int k = block.start; k < block.start + block.count; ++k) {
-        t.emplace_back(bridge.kkt_claim_rows()(k) - row_offset, bridge.kkt_claim_cols()(k), 1.0);
+        t.emplace_back(nlp_assembly.kkt_claim_rows()(k) - row_offset,
+                       nlp_assembly.kkt_claim_cols()(k), 1.0);
     }
-    SpMatRM m(rows, bridge.model().n());
+    SpMatRM m(rows, nlp_assembly.model().n());
     m.setFromTriplets(t.begin(), t.end());
     m.makeCompressed();
     return m;
@@ -117,13 +113,13 @@ SpMatRM laid_pattern(const NlpModelAssembly &bridge, ClaimBlock block, Index row
 // comparisons per solve, against the model's own n().
 //
 // AT THE MODEL BOUNDARY: the loop itself measures against the SEAM, whose box
-// is materialized from the bridge's declaration and is n-sized by
+// is materialized from the assembly's declaration and is n-sized by
 // construction, so there is no model return left there to disagree with
 // anything. What is being validated is what the MODEL returned, so it is
-// validated where a model is handed in -- and BEFORE the bridge is built, so
+// validated where a model is handed in -- and BEFORE the assembly is built, so
 // that this diagnostic (which names both blocks, both sizes and the driver
 // entry the caller actually called) is the one that fires rather than the
-// bridge's own single-block message.
+// assembly's own single-block message.
 void require_declared_box(const NlpModel &model) {
     const Index n = model.n();
     if (model.lower().size() != n || model.upper().size() != n) {
@@ -717,11 +713,15 @@ double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, co
     return out;
 }
 
-CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
-                                                    const Vec &lambda_e, const Vec &lambda_i,
-                                                    const Vec &x, const Vec &lo, const Vec &up,
-                                                    double bound_tol, const Vec &per_var_tol,
-                                                    double obj, const Vec &d, double tol) {
+CallerStationarityVerdict caller_stationarity_guard(const MeasuredPoint &point, const Vec &lo,
+                                                    const Vec &up, double bound_tol,
+                                                    const Vec &per_var_tol, double obj,
+                                                    const Vec &d, double tol) {
+    const SqpKkt &kkt = point.kkt;
+    const NlpEval &ev = point.ev;
+    const Vec &lambda_e = point.lambda_e;
+    const Vec &lambda_i = point.lambda_i;
+    const Vec &x = point.x;
     CallerStationarityVerdict out;
     const Index n = x.size();
     // THE INPUT CONTRACT: every block correctly sized and finite where it must be, or the
@@ -796,11 +796,15 @@ bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
 }
 
 std::optional<std::pair<Vec, Vec>>
-polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
+polish_stationarity_multipliers(const MeasuredPoint &point, const Vec &lo, const Vec &up,
                                 double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
                                 int threads, hven::linear::DensePolicy dense, Index *factorizations,
                                 bool sign_screen) {
+    const SqpKkt &kkt = point.kkt;
+    const NlpEval &ev = point.ev;
+    const Vec &lambda_e = point.lambda_e;
+    const Vec &lambda_i = point.lambda_i;
+    const Vec &x = point.x;
     const Index n = x.size();
     const Index me = lambda_e.size();
     const Index mi = lambda_i.size();
@@ -967,134 +971,6 @@ double largest_miss(const Vec &ce, const Vec &ci) {
     return ce.hasNaN() || ci.hasNaN() ? std::numeric_limits<double>::quiet_NaN() : worst;
 }
 
-InfeasibleExitFault infeasible_exit_fault(NlpEval rows, const Vec &x, const Vec &lo, const Vec &up,
-                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
-                                          double feasibility_tol, double optimality_tol,
-                                          const Vec *column_factors, const Vec *column_units) {
-    const Index n = x.size();
-    const Index me = rows.ce.size();
-    const Index mi = rows.ci.size();
-    if (lo.size() != n || up.size() != n || z.size() != n || lambda_e.size() != me ||
-        lambda_i.size() != mi || rows.Je.rows() != me || rows.Ji.rows() != mi ||
-        (me > 0 && rows.Je.cols() != n) || (mi > 0 && rows.Ji.cols() != n) || !z.allFinite() ||
-        !rows.ce.allFinite() || !rows.ci.allFinite()) {
-        return InfeasibleExitFault::kNotMeasured;
-    }
-    // The violation has no objective term.
-    rows.f = 0.0;
-    rows.grad = Vec::Zero(n);
-    rows.all_finite = true;
-    SqpKkt slope = evaluate_kkt_over(n, me, mi, lo, up, rows, x, lambda_e, lambda_i,
-                                     Vec(Vec::Constant(n, feasibility_tol)));
-    if (!slope.finite) {
-        return InfeasibleExitFault::kNotMeasured;
-    }
-    const double counts_as_zero = kCertificateViolationMargin * feasibility_tol;
-    bool violated = false;
-    for (Index i = 0; i < me; ++i) {
-        const double c = rows.ce(i);
-        const double price = lambda_e(i);
-        if (!(std::abs(price) <= 1.0 + optimality_tol)) {
-            return InfeasibleExitFault::kRowMultipliers;
-        }
-        if (std::abs(c) > counts_as_zero) {
-            violated = true;
-            if (!(std::abs(price - std::copysign(1.0, c)) <= optimality_tol)) {
-                return InfeasibleExitFault::kRowMultipliers;
-            }
-        }
-    }
-    for (Index j = 0; j < mi; ++j) {
-        const double price = lambda_i(j);
-        if (!(price >= 0.0) || !(price <= 1.0 + optimality_tol)) {
-            return InfeasibleExitFault::kRowMultipliers;
-        }
-        if (rows.ci(j) > counts_as_zero) {
-            violated = true;
-            if (!(std::abs(price - 1.0) <= optimality_tol)) {
-                return InfeasibleExitFault::kRowMultipliers;
-            }
-        }
-    }
-    if (!(slope.row_complementarity <= optimality_tol)) { // max_j price * slack
-        return InfeasibleExitFault::kRowMultipliers;
-    }
-    if (!violated) {
-        return InfeasibleExitFault::kNoViolation;
-    }
-    const auto slope_passes = [&](const SqpKkt &k, const Vec &lower, const Vec &upper) {
-        return column_factors == nullptr
-                   ? stationarity_within(k, optimality_tol)
-                   : caller_stationarity_guard(k, rows, lambda_e, lambda_i, x, lower, upper,
-                                               feasibility_tol, Vec(), 1.0, *column_factors,
-                                               optimality_tol)
-                         .accepted;
-    };
-    if (!slope_passes(slope, lo, up)) {
-        return InfeasibleExitFault::kSlope;
-    }
-    // A slope that a side absorbs is a price: times the distance from that side it is zero too,
-    // over the engine's active set and, on a column-scaled solve, over the caller's.
-    double bound_product = slope.bound_complementarity;
-    if (column_factors != nullptr) {
-        bound_product =
-            std::max(bound_product, caller_stationarity_guard(slope, rows, lambda_e, lambda_i, x,
-                                                              lo, up, feasibility_tol, Vec(), 1.0,
-                                                              *column_factors, optimality_tol)
-                                        .bound_product);
-    }
-    if (!(bound_product <= optimality_tol)) {
-        return InfeasibleExitFault::kBoundPrices;
-    }
-    // What the bound prices leave of the slope, in every component: no side is open to it.
-    SqpKkt left = slope;
-    left.grad_lag -= z;
-    left.stationarity = nan_sticky_inf_norm(left.grad_lag);
-    if (!slope_passes(left, Vec::Constant(n, -std::numeric_limits<double>::infinity()),
-                      Vec::Constant(n, std::numeric_limits<double>::infinity()))) {
-        return InfeasibleExitFault::kBoundPrices;
-    }
-    if (!relative_end_test(rows.Je, rows.Ji, rows.ce, rows.ci, x, lo, up, lambda_e, lambda_i,
-                           feasibility_tol, column_units)
-             .passes()) {
-        return InfeasibleExitFault::kSlopeOfRest;
-    }
-    return InfeasibleExitFault::kNone;
-}
-
-const char *infeasible_exit_fault_words(InfeasibleExitFault fault) {
-    switch (fault) {
-    case InfeasibleExitFault::kNone:
-        return "";
-    case InfeasibleExitFault::kNotMeasured:
-        return "a constraint, a derivative or a multiplier is not finite there";
-    case InfeasibleExitFault::kNoViolation:
-        return "no constraint is violated by more than 2 * feasibility_tol in your units";
-    case InfeasibleExitFault::kRowMultipliers:
-        return "the multipliers found do not fit the violations of all constraints";
-    case InfeasibleExitFault::kSlope:
-        return "the slope of the total violation is not zero to optimality_tol";
-    case InfeasibleExitFault::kSlopeOfRest:
-        return "the slope of the total violation is small, but not against the violation left "
-               "beyond feasibility_tol: a point that satisfies the constraints may lie farther "
-               "away";
-    case InfeasibleExitFault::kSlopeOfActive:
-        return "with the multipliers found, the slope of the total violation is not zero to "
-               "optimality_tol when only the constraints that are violated or active there to "
-               "feasibility_tol are counted: these multipliers also rest on another constraint, or "
-               "leave one out that is violated by one to two times feasibility_tol";
-    case InfeasibleExitFault::kBoundPrices:
-        return "the bound multipliers found do not fit the slope of the total violation";
-    case InfeasibleExitFault::kNotChecked:
-        return "the second-order check of the point was due and did not run";
-    case InfeasibleExitFault::kRounding:
-        return "the slope of the total violation is small, but too little violation is left beyond "
-               "feasibility_tol and beyond what rounding in the values of the constraints can "
-               "account for: the point may satisfy them";
-    }
-    return "";
-}
-
 std::optional<std::pair<Vec, Vec>>
 hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const Vec &up,
                          double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
@@ -1122,10 +998,9 @@ hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const V
             return std::make_pair(Vec(Vec::Zero(me)), Vec(Vec::Zero(mi)));
         }
         const SqpKkt k = measure(seed_e, seed_i);
-        auto cand =
-            polish_stationarity_multipliers(k, ev, seed_e, seed_i, x, lo, up, bound_tol,
-                                            per_var_tol, obj, d, threads, dense, factorizations,
-                                            /*sign_screen=*/false);
+        auto cand = polish_stationarity_multipliers({x, seed_e, seed_i, ev, k}, lo, up, bound_tol,
+                                                    per_var_tol, obj, d, threads, dense,
+                                                    factorizations, /*sign_screen=*/false);
         if (!cand) {
             return std::nullopt;
         }
@@ -1189,10 +1064,10 @@ SqpKkt evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &
 SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                   const Vec &lambda_e, const Vec &lambda_i) const {
     SqpKkt k =
-        kkt_bound_tol_.size() == 0
+        phase_.bound_tol.size() == 0
             ? evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol)
             : detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(),
-                                        ev, x, lambda_e, lambda_i, kkt_bound_tol_);
+                                        ev, x, lambda_e, lambda_i, phase_.bound_tol);
     // THE DUAL-SIGN CONJUNCT READS THE CALLER'S UNITS. On a
     // scaled solve the engine's J~ = R J D and lambda~ = obj lambda / r make |lambda~^-| ||J~_j||
     // differ from the caller's |lambda^-| ||J_j|| by r, obj and the column factors (column
@@ -1251,7 +1126,7 @@ std::string SqpSolverImpl::relative_test_clause(const SqpResult &result) const {
     const double tol = opts_.common.optimality_tol;
     if (result.status != SolveStatus::kOptimal || !experimental_.relative_optimality_test ||
         (result.stationarity <= tol && result.convergence.complementarity <= tol &&
-         finish_absolute_at_cut_)) {
+         finish_record_.absolute_at_cut)) {
         return {};
     }
     return fmt::format("optimality_tol is met relative to the largest multiplier, {:.3g}, not "
@@ -1335,6 +1210,81 @@ detail::BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, cons
     out.point_changed = out.point_changed || out.step_changed;
     out.relative_change = out.step_changed && p_inf > 0.0 ? change_inf / p_inf : 0.0;
     return out;
+}
+
+// Whether side `s` of bound state `b` is a caller step limit side.
+static bool bound_is_step_limit(BoundState b, std::uint8_t s) {
+    return (b == BoundState::kAtLower && (s & 1)) || (b == BoundState::kAtUpper && (s & 2));
+}
+
+// The merged region flag release_step_limit_pins leaves on `qs` (any tr_active after the fold),
+// read without changing `qs`: `row.region_limited` before the fold has run.
+bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides) {
+    const bool any_tr =
+        std::any_of(qs.tr_active.begin(), qs.tr_active.end(), [](bool b) { return b; });
+    const std::size_t n = sides.size();
+    if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
+        return any_tr;
+    }
+    if (qs.tr_active.size() == n && any_tr) {
+        return true;
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A side the caller step limit set is not a bound of the problem: a variable pinned there is
+// exported as the trust region's pins are -- kFree, z == 0, tr_active set -- so the warm seed,
+// the activity census and the next major never read it as bound activity, and `tr_binding`
+// tells the strategy the step was region-limited.
+//
+// Returns whether any pin was released (I19-1: the row's report-only `cap_binding`); the fold into
+// `tr_active` is unchanged and still what every decision reads.
+bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides) {
+    const std::size_t n = sides.size();
+    if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
+        return false;
+    }
+    if (qs.tr_active.size() != n) {
+        qs.tr_active.assign(n, false);
+    }
+    bool released = false;
+    for (std::size_t j = 0; j < n; ++j) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
+            qs.bound_state[j] = BoundState::kFree;
+            qs.z(static_cast<Index>(j)) = 0.0;
+            qs.tr_active[j] = true;
+            released = true;
+        }
+    }
+    return released;
+}
+
+// THE PROJECTED ZERO STEP (v0.2.2). True when the step of `qs` is NOT a zero step by the driver's
+// test (KLV's ||d|| = 0 short-circuit in run_major: not region-limited, inf-norm within
+// qp_no_motion_tol) and its projection onto the box around x IS one. Such a step's outward
+// components sit at coordinates already on their bounds; what is left of it is not a stationary
+// point of the subproblem with exact bounds, so it must not take the unjudged zero-step commit.
+bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                            bool region_limited, double qp_feasibility_tol) {
+    if (region_limited || qs.x.size() != x.size() || !qs.x.allFinite()) {
+        return false;
+    }
+    const double raw = qs.x.size() > 0 ? qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+    if (raw <= qp_no_motion_tol(qp_feasibility_tol, raw)) {
+        return false;
+    }
+    Vec p = qs.x;
+    Vec x_trial;
+    if (!detail::project_step_onto_box(x, lo, up, p, x_trial).step_changed) {
+        return false;
+    }
+    const double projected = p.lpNorm<Eigen::Infinity>();
+    return projected <= qp_no_motion_tol(qp_feasibility_tol, projected);
 }
 
 void sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
@@ -1459,7 +1409,7 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
 NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                    EvaluationErrors &log, const char *where) {
     try {
-        NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        NlpEval ev = seam.eval_full(x, lambda_e, lambda_i);
         note_nonfinite_values(log, ev, where);
         return ev;
     } catch (const EvaluationError &e) {
@@ -1596,7 +1546,7 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, c
         }
     } else {
         try {
-            m.ev = seam.eval_nlp(x, lambda_e, lambda_i);
+            m.ev = seam.eval_full(x, lambda_e, lambda_i);
             if (!m.ev.all_finite || !jacobian_values_finite(m.ev)) {
                 m.failure = fmt::format("non-finite {} {}", nonfinite_value_name(m.ev), kWhere);
             }
