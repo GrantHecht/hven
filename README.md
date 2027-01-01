@@ -63,8 +63,8 @@ What carries a lesser promise, and is labeled so:
 - **Apple Accelerate.** The macOS build is configured, built and tested against
   the real Accelerate framework in CI. A backend-dependent value that has not
   been observed on Apple hardware is documented as `UNOBSERVED`, never inferred
-  from the MKL behaviour, and some settings (for example `common.threads`) are
-  stored and applied to nothing on Apple.
+  from the MKL behaviour, and some settings (for example `common.threads`)
+  reach less on Apple.
 
 What each kind of release may change is in [docs/stability.md](docs/stability.md); the
 known gaps of this release are in [docs/known-limitations.md](docs/known-limitations.md).

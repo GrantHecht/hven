@@ -147,10 +147,10 @@ hven's MKL layer is the Intel-threaded one by default. `common.threads` sets the
 backend thread count for one solver's factorizations. Its default is `0`: the
 interior-point engine then chooses the smaller of `HVEN_DEFAULT_IPM_THREADS` (8)
 and the physical cores the process may use, while the SQP engine leaves the
-process's `MKL_NUM_THREADS` in charge. With MKL a positive count is used as it is.
-On Apple, 1 means one thread for the interior-point engine, and any larger count
-leaves the choice to Accelerate. Concurrency rules are in
-[concurrency.md](concurrency.md).
+process's `MKL_NUM_THREADS` in charge. On macOS set the environment variable
+`VECLIB_MAXIMUM_THREADS` before the program starts: Accelerate's sparse
+factorization takes its thread count from there. What `common.threads` reaches on
+macOS, and the concurrency rules, are in [concurrency.md](concurrency.md).
 
 ### Check the install
 
