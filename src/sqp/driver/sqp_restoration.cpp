@@ -217,8 +217,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         detail::RestorationStallWindow(opts_.advanced.restoration_stall_factorizations));
     // The point before the phase, for a stop inside it (go_back_to_entry_point). Copied only where
     // such a stop can come.
-    if (st.limits.stop_token.stop_possible() ||
-        (iteration_callback_ && iteration_scope_ == CallbackScope::kIncludeRestoration)) {
+    if (st.limits.stop_token.stop_possible() || callback_->shows(/*in_restoration=*/true)) {
         ph.entry_stash.x = st.iterate.x;
         ph.entry_stash.lambda_e = st.iterate.lambda_e;
         ph.entry_stash.lambda_i = st.iterate.lambda_i;
@@ -583,76 +582,68 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
     sub.phase_.bound_tol = wrapper.bound_activity_tolerance(opts_.common.feasibility_tol);
     sub.trace_statistics_ = trace_statistics_;
     sub.attach_trace(ipqp_trace_);
-    // The rows of the phase reach the callback through this function: one level deeper, with the
-    // event count and the clock of this solve. A stop is recorded on this solve too. Since
-    // invoke_iteration_callback reads the callback at each call, one that was replaced meanwhile is
-    // the new one; a change of the payload is pushed down (push_payload_to_restoration_sub).
-    if (iteration_callback_ && iteration_scope_ == CallbackScope::kIncludeRestoration) {
-        sub.set_iteration_callback(
-            [this, &st](const IterationEvent &e) {
-                // On a column-scaled solve the first variables of the phase are the scaled ones, so
-                // x and the multipliers of the bounds are mapped there. The slacks and the
-                // multipliers of the rows have no column factor.
-                const Vec *d = this->column_units_;
-                const Index sub_depth = e.sqp ? e.sqp->depth : 0;
-                const bool map = d != nullptr && sub_depth == 0;
-                const Index nd = map ? d->size() : 0;
-                auto mapped = [&](const Eigen::Ref<const Vec> &v, bool times, Vec &out) {
-                    if (!map || v.size() < nd) {
-                        return false;
-                    }
-                    out = v;
-                    if (times) {
-                        out.head(nd).array() *= d->array();
-                    } else {
-                        out.head(nd).array() /= d->array();
-                    }
-                    return true;
-                };
-                Vec x_caller, z_caller, zl_caller, zu_caller;
-                const bool map_x = mapped(e.x, true, x_caller);
-                const bool map_z = mapped(e.z, false, z_caller);
-                const bool map_zl = mapped(e.z_lower, false, zl_caller);
-                const bool map_zu = mapped(e.z_upper, false, zu_caller);
-                std::optional<SqpIterationInfo> info = e.sqp;
-                if (info) {
-                    info->depth = sub_depth + 1;
-                }
-                const IterationEvent nested{
-                    .iteration = e.iteration,
-                    .event_index = this->event_count_++,
-                    .recovering = true,
-                    .f = e.f,
-                    .stationarity = e.stationarity,
-                    .feasibility = e.feasibility,
-                    .complementarity = e.complementarity,
-                    .step_norm = e.step_norm,
-                    .elapsed_seconds = std::chrono::duration<double>(
-                                           std::chrono::steady_clock::now() - this->entry_time_)
-                                           .count(),
-                    .x = map_x ? Eigen::Ref<const Vec>(x_caller) : e.x,
-                    .lambda = e.lambda,
-                    .z = map_z ? Eigen::Ref<const Vec>(z_caller) : e.z,
-                    .g = e.g,
-                    .row_violation = e.row_violation,
-                    .z_lower = map_zl ? Eigen::Ref<const Vec>(zl_caller) : e.z_lower,
-                    .z_upper = map_zu ? Eigen::Ref<const Vec>(zu_caller) : e.z_upper,
-                    .ipm = e.ipm,
-                    .sqp = info,
-                };
-                // Not called directly: a callback may replace or remove itself while it runs.
-                const CallbackAction action = this->invoke_iteration_callback(nested);
-                if (action != CallbackAction::kContinue) {
-                    st.limits.interrupted = true;
-                    st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
-                }
-                return action;
-            },
-            iteration_payload_);
-    }
-    // Cleared also where the sub-solve throws, because `sub` does not outlive this function.
-    restoration_sub_ = &sub;
-    const OnExit active_sub_guard{[this] { restoration_sub_ = nullptr; }};
+    // The phase reads the callback of this solve at each event. Its rows are shown one level
+    // deeper, with the event count and the clock of this solve. A stop is recorded on this solve
+    // too.
+    sub.callback_ = callback_;
+    sub.phase_.show_event = [this, &st](const IterationEvent &e) {
+        // On a column-scaled solve the first variables of the phase are the scaled ones, so
+        // x and the multipliers of the bounds are mapped there. The slacks and the
+        // multipliers of the rows have no column factor.
+        const Vec *d = this->column_units_;
+        const Index sub_depth = e.sqp ? e.sqp->depth : 0;
+        const bool map = d != nullptr && sub_depth == 0;
+        const Index nd = map ? d->size() : 0;
+        auto mapped = [&](const Eigen::Ref<const Vec> &v, bool times, Vec &out) {
+            if (!map || v.size() < nd) {
+                return false;
+            }
+            out = v;
+            if (times) {
+                out.head(nd).array() *= d->array();
+            } else {
+                out.head(nd).array() /= d->array();
+            }
+            return true;
+        };
+        Vec x_caller, z_caller, zl_caller, zu_caller;
+        const bool map_x = mapped(e.x, true, x_caller);
+        const bool map_z = mapped(e.z, false, z_caller);
+        const bool map_zl = mapped(e.z_lower, false, zl_caller);
+        const bool map_zu = mapped(e.z_upper, false, zu_caller);
+        std::optional<SqpIterationInfo> info = e.sqp;
+        if (info) {
+            info->depth = sub_depth + 1;
+        }
+        const IterationEvent nested{
+            .iteration = e.iteration,
+            .event_index = this->event_count_++,
+            .recovering = true,
+            .f = e.f,
+            .stationarity = e.stationarity,
+            .feasibility = e.feasibility,
+            .complementarity = e.complementarity,
+            .step_norm = e.step_norm,
+            .elapsed_seconds =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - this->entry_time_)
+                    .count(),
+            .x = map_x ? Eigen::Ref<const Vec>(x_caller) : e.x,
+            .lambda = e.lambda,
+            .z = map_z ? Eigen::Ref<const Vec>(z_caller) : e.z,
+            .g = e.g,
+            .row_violation = e.row_violation,
+            .z_lower = map_zl ? Eigen::Ref<const Vec>(zl_caller) : e.z_lower,
+            .z_upper = map_zu ? Eigen::Ref<const Vec>(zu_caller) : e.z_upper,
+            .ipm = e.ipm,
+            .sqp = info,
+        };
+        const CallbackAction action = callback_->call(nested);
+        if (action != CallbackAction::kContinue) {
+            st.limits.interrupted = true;
+            st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
+        }
+        return action;
+    };
     SolveBudget sub_budget;
     sub_budget.stop = st.limits.stop_token;
     SqpResult phase_result;

@@ -36,6 +36,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -1154,7 +1155,7 @@ TEST(Callback, SqpEventXIsTheRowsOwnPointAcrossRestoration) {
 }
 
 // AND NOTHING IS SNAPSHOTTED WITHOUT A CALLBACK. The snapshot above is taken
-// under `if (iteration_callback_)`, and `push_history` refuses -- by throwing
+// only where a callback is shown the row, and `push_history` refuses -- by throwing
 // std::logic_error, beside its two other identity guards -- to push a row whose
 // snapshot vectors are non-empty on a solve with no callback installed. So the
 // claim "a solve without a callback copies nothing" is checked on EVERY
@@ -3432,14 +3433,11 @@ TEST(CallbackPayload, ANarrowingSetFromInsideTheCallbackEmptiesTheLaterEvents) {
 }
 
 // ===========================================================================
-// THE MASK AT DEPTH 1 (the sol review's first Important).
+// THE MASK AT DEPTH 1.
 //
-// `enter_restoration` hands the sub-driver ONE copy of the parent's mask. A
-// consumer that changes the mask from inside a DEPTH-1 event would otherwise
-// go on being handed the old payload for the rest of the phase, while the new
-// CALLABLE took effect immediately (the forwarder dispatches through the
-// parent) -- so the engine would advertise one next-event rule and honour it
-// only at depth 0.
+// The sub-driver reads the parent's callback slot at each event, so a mask
+// changed from inside a DEPTH-1 event holds from the next event of the phase,
+// as it does at depth 0.
 //
 // The fixture is InfeasibleCircleLineModel, whose restoration phase runs to a
 // CERTIFICATE rather than resuming -- chosen over StalledValleyModel because a
@@ -3484,9 +3482,8 @@ TEST(CallbackPayload, AMaskWidenedFromInsideARestorationEventReachesTheSubDriver
                         std::isfinite(e.stationarity) && std::isfinite(e.feasibility)});
         if (!widened && (e.sqp ? e.sqp->depth : Index{0}) == 1) {
             widened = true;
-            // From INSIDE a depth-1 event. The park goes through the PARENT's
-            // in-flight guard (the forwarder runs inside it), and the parent's
-            // apply point must push the new mask into the RUNNING sub-driver.
+            // From INSIDE a depth-1 event: the change waits for this call to
+            // return, and the running sub-driver reads it at its next row.
             driver.set_iteration_callback(
                 [&](const IterationEvent &later) {
                     seen.push_back(
@@ -4975,3 +4972,209 @@ TEST(SqpTerminalRecord, ARestorationThatEndsTheSolveIsOnTheLastRecord) {
 
 // rolled_back, the SQP's: covered by test_iteration_telemetry's rollback fixture (it sits on the
 // record AT the restored point there).
+
+// ===========================================================================
+// THE CALLBACK CHANGED FROM INSIDE ITSELF, OR FROM A SINK, WHILE A SOLVE RUNS.
+// A restoration phase reads the callback of the solve around it, so a change
+// takes effect at the next event at any depth.
+// ===========================================================================
+namespace {
+
+Index depth_of(const IterationEvent &e) { return e.sqp ? e.sqp->depth : Index{0}; }
+
+// A solve of InfeasibleCircleLineModel under a callback that sees the restoration phase. On the
+// phase's first row `change` runs, once; `later` counts the events that the first callable gets
+// after that.
+struct ChangedInRestoration {
+    SqpResult result;
+    bool changed = false;
+    int later = 0;
+};
+
+template <class Model>
+ChangedInRestoration change_on_first_restoration_row(SqpSolver &driver, const Model &model,
+                                                     const std::function<void()> &change) {
+    ChangedInRestoration out;
+    driver.set_iteration_callback(
+        [&out, change](const IterationEvent &e) {
+            if (out.changed) {
+                ++out.later;
+            } else if (depth_of(e) == 1) {
+                out.changed = true;
+                change();
+            }
+            return CallbackAction::kContinue;
+        },
+        kDefaultMask, CallbackScope::kIncludeRestoration);
+    out.result = driver.solve(hven::detail::problem_ref(model), model.start_point());
+    return out;
+}
+
+class CountedCircleLine : public InfeasibleCircleLineModel {
+  public:
+    Vec eval_ce(const Vec &x) const override {
+        ++evals;
+        return InfeasibleCircleLineModel::eval_ce(x);
+    }
+    mutable int evals = 0;
+};
+
+} // namespace
+
+TEST(CallbackChange, ClearedOnARestorationRowTheSolveEndsAsItWouldAndNoEventFollows) {
+    const InfeasibleCircleLineModel model;
+    for (const bool scaled : {false, true}) {
+        SCOPED_TRACE(scaled ? "columns scaled" : "columns not scaled");
+        SqpOptions opts = quiet_sqp();
+        opts.column_scaling =
+            scaled ? hven::SqpColumnScaling::kAlways : hven::SqpColumnScaling::kOff;
+        SqpSolver control(opts);
+        const SqpResult expected =
+            control.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(expected.scaling.columns_active, scaled) << "fixture premise";
+        ASSERT_GE(expected.counters.restoration_iters, 2) << "fixture premise";
+
+        SqpSolver driver(opts);
+        ChangedInRestoration run;
+        ASSERT_NO_THROW(run = change_on_first_restoration_row(
+                            driver, model, [&driver] { driver.clear_iteration_callback(); }));
+        ASSERT_TRUE(run.changed);
+        EXPECT_EQ(run.later, 0);
+        EXPECT_EQ(run.result.status, expected.status);
+        EXPECT_TRUE(bit_equal(run.result.x, expected.x));
+    }
+}
+
+TEST(CallbackChange, AnEmptyCallableSetOnARestorationRowReleasesTheOldOneAfterTheCall) {
+    const CountedCircleLine model;
+    int evals_at_release = -1;
+    std::weak_ptr<int> alive;
+    SqpSolver driver(quiet_sqp());
+    bool changed = false;
+    int later = 0;
+    {
+        const std::shared_ptr<int> owner(new int(0), [&model, &evals_at_release](int *p) {
+            evals_at_release = model.evals;
+            delete p;
+        });
+        alive = owner;
+        driver.set_iteration_callback(
+            [&, owner](const IterationEvent &e) {
+                if (changed) {
+                    ++later;
+                } else if (depth_of(e) == 1) {
+                    changed = true;
+                    const std::weak_ptr<int> watch = alive;
+                    driver.set_iteration_callback({});
+                    EXPECT_FALSE(watch.expired()) << "the running callable was destroyed";
+                }
+                return CallbackAction::kContinue;
+            },
+            kDefaultMask, CallbackScope::kIncludeRestoration);
+    }
+    ASSERT_NO_THROW((void)driver.solve(hven::detail::problem_ref(model), model.start_point()));
+    ASSERT_TRUE(changed);
+    EXPECT_EQ(later, 0);
+    EXPECT_TRUE(alive.expired());
+    EXPECT_GE(evals_at_release, 0);
+    EXPECT_LT(evals_at_release, model.evals) << "released only when the solve had ended";
+}
+
+TEST(CallbackChange, ASmallerPayloadSetOnARestorationRowHoldsForEveryLaterEvent) {
+    const InfeasibleCircleLineModel model;
+    SqpSolver driver(quiet_sqp());
+    std::vector<Seen> later;
+    const ChangedInRestoration run = change_on_first_restoration_row(driver, model, [&] {
+        driver.set_iteration_callback(
+            [&later](const IterationEvent &e) {
+                later.push_back(copy_of(e));
+                return CallbackAction::kContinue;
+            },
+            IterationPayload::kScalars, CallbackScope::kIncludeRestoration);
+    });
+    ASSERT_TRUE(run.changed);
+    bool top = false, deeper = false;
+    for (std::size_t k = 0; k < later.size(); ++k) {
+        SCOPED_TRACE("later event " + std::to_string(k));
+        const Seen &e = later[k];
+        (e.sqp->depth == 0 ? top : deeper) = true;
+        EXPECT_EQ(e.x.size(), 0);
+        EXPECT_EQ(e.lambda.size(), 0);
+        EXPECT_EQ(e.z.size(), 0);
+        EXPECT_TRUE(std::isnan(e.stationarity));
+        EXPECT_TRUE(std::isnan(e.feasibility));
+        EXPECT_TRUE(std::isnan(e.complementarity));
+    }
+    EXPECT_TRUE(top) << "fixture premise: a row of the caller follows the phase";
+    EXPECT_TRUE(deeper) << "fixture premise: the phase has a second row";
+}
+
+TEST(CallbackChange, ATopLevelCallbackSetOnARestorationRowGetsTheCallersRowsOnly) {
+    const InfeasibleCircleLineModel model;
+    SqpSolver driver(quiet_sqp());
+    std::vector<Seen> later;
+    const ChangedInRestoration run = change_on_first_restoration_row(driver, model, [&] {
+        driver.set_iteration_callback([&later](const IterationEvent &e) {
+            later.push_back(copy_of(e));
+            return CallbackAction::kContinue;
+        });
+    });
+    ASSERT_TRUE(run.changed);
+    ASSERT_FALSE(later.empty());
+    for (const Seen &e : later) {
+        EXPECT_EQ(e.sqp->depth, 0);
+        EXPECT_EQ(e.x.size(), model.n());
+    }
+}
+
+TEST(CallbackChange, APayloadNarrowedBetweenTheTwoRowsOfOneAttemptHoldsForTheSecond) {
+    const InfeasibleCircleLineModel model;
+    std::vector<Seen> full;
+    {
+        SqpSolver driver(quiet_sqp());
+        driver.set_iteration_callback([&full](const IterationEvent &e) {
+            full.push_back(copy_of(e));
+            return CallbackAction::kContinue;
+        });
+        (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+    }
+    ASSERT_GE(full.size(), 2u);
+    const std::size_t last_but_one = full.size() - 2;
+    ASSERT_TRUE(bit_equal(full.back().x, full[last_but_one].x))
+        << "fixture premise: the solve ends with two rows at one point";
+
+    SqpSolver driver(quiet_sqp());
+    std::size_t calls = 0;
+    std::vector<Seen> later;
+    driver.set_iteration_callback([&](const IterationEvent &) {
+        if (calls++ == last_but_one) {
+            driver.set_iteration_callback(
+                [&later](const IterationEvent &e) {
+                    later.push_back(copy_of(e));
+                    return CallbackAction::kContinue;
+                },
+                IterationPayload::kScalars);
+        }
+        return CallbackAction::kContinue;
+    });
+    (void)driver.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(later.size(), 1u);
+    EXPECT_EQ(later[0].x.size(), 0);
+    EXPECT_TRUE(std::isnan(later[0].stationarity));
+    EXPECT_TRUE(std::isnan(later[0].feasibility));
+    EXPECT_TRUE(std::isnan(later[0].complementarity));
+}
+
+TEST(CallbackChange, ClearedOnARestorationRowTheNextSolveTakesANewCallback) {
+    const InfeasibleCircleLineModel model;
+    SqpSolver driver(quiet_sqp());
+    ASSERT_NO_THROW((void)change_on_first_restoration_row(
+        driver, model, [&driver] { driver.clear_iteration_callback(); }));
+    int calls = 0;
+    driver.set_iteration_callback([&calls](const IterationEvent &) {
+        ++calls;
+        return CallbackAction::kContinue;
+    });
+    const SqpResult second = driver.solve(hven::detail::problem_ref(model), model.start_point());
+    EXPECT_EQ(static_cast<std::size_t>(calls), second.history.size());
+}
