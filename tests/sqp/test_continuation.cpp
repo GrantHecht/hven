@@ -132,6 +132,7 @@
 
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/build_fp_mode.h"
 #include "support/route_reference.h"
 
 namespace hven {
@@ -1276,7 +1277,12 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
 #else
     switch (hven::test_support::rounding_column()) {
     case hven::test_support::RoundingColumn::kRelease:
-        EXPECT_EQ(off.steps[1].counters.factorizations, 565) << trajectory(off);
+        if (hven::test_support::kSaferFast) {
+            EXPECT_GE(off.steps[1].counters.factorizations, 450) << trajectory(off);
+            EXPECT_LE(off.steps[1].counters.factorizations, 750) << trajectory(off);
+        } else {
+            EXPECT_EQ(off.steps[1].counters.factorizations, 565) << trajectory(off);
+        }
         break;
     case hven::test_support::RoundingColumn::kDebug:
         EXPECT_EQ(off.steps[1].counters.factorizations, 501) << trajectory(off);

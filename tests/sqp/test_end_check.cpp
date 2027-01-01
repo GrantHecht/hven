@@ -36,6 +36,7 @@
 #include "qp/support/two_free_on_a_chain.h"
 #include "sqp/support/curve_through_points.h"
 #include "sqp/support/quadratic_models.h"
+#include "support/build_fp_mode.h"
 
 namespace {
 
@@ -1932,7 +1933,10 @@ TEST(EndCheck, AfterALowerPointTheProblemIsNotInfeasible) {
     EXPECT_GE(r.counters.restoration_entries, 1);
     EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_TRUE(says(r, "had an optimal end with the objective 0,")) << r.message;
+    EXPECT_TRUE(
+        says(r, "had an optimal end with the objective 0,") ||
+        (hven::test_support::kSaferFast && says(r, "had an optimal end with the objective -0,")))
+        << r.message;
 }
 
 // After every number of iterations, and with a row that the scaling makes small: the point is the
@@ -2166,7 +2170,10 @@ struct FittedPrices final : NlpModel {
         return (Vec(3) << -1e-2, pull, x(2) * (x(2) * x(2) - 1.0)).finished();
     }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
-    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, (x(0) - 1e12) - 5e-10); }
+    Vec eval_ci(const Vec &x) const override {
+        const volatile double offset = x(0) - 1e12;
+        return Vec::Constant(1, static_cast<double>(offset) - 5e-10);
+    }
     SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 3); }
     SpMatRM eval_jac_i(const Vec &) const override {
         SpMatRM a(1, 3);

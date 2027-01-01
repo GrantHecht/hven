@@ -64,9 +64,10 @@ Three more Linux jobs stand beside it:
   weekly, on `workflow_dispatch`, and on a pull request to `main` that is not a
   draft (marking a draft ready starts it: the `ready_for_review` type of the
   `pull_request` trigger). Otherwise GitHub shows it as skipped.
-- `linux-clang-18`: the library and tests under Ubuntu 24.04's Clang 18, which
-  rejects a structured binding captured by a lambda under OpenMP. It runs
-  weekly and on `workflow_dispatch` only.
+- `linux-weekly`: a two-entry matrix, the library and tests in `STRICT` mode
+  under Ubuntu 24.04's Clang 18, which rejects a structured binding captured by
+  a lambda under OpenMP, and in `SAFER_FAST` mode under the runner's default
+  Clang. It runs weekly and on `workflow_dispatch` only.
 
 `scripts/ci_linux_local.sh` runs every step of the three gate jobs on a local
 Linux machine, including those the push run leaves out, with their preset and
