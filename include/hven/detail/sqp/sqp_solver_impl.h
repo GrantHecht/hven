@@ -2458,6 +2458,9 @@ class SqpSolverImpl {
     ///           SSN exit.
     void route_through_ssn_tier(SolveState &st, MajorState &mj);
 
+    /// Counts one rejected step, by cause, at its position in the run at the iterate.
+    static void count_rejected_step(SolveState &st, detail::RejectCause cause);
+
     /// @brief The kIpqp dispatch arm -- the interior-point routing chain.
     /// @param st              The solve-scope state.
     /// @param mj              This major's routing bundle.

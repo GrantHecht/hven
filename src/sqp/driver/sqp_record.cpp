@@ -199,6 +199,14 @@ void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_positi
         static_cast<std::size_t>(std::max<Index>(run_position, 1)) - 1, last)];
 }
 
+// One rejected step, counted by cause at its position in the run at the iterate.
+void SqpSolverImpl::count_rejected_step(SolveState &st, detail::RejectCause cause) {
+    ++st.rejections_at_iterate;
+    ++st.counted_run_at_iterate;
+    ++st.out.counters.rejected_steps;
+    count_rejection(st.out.counters, cause, st.counted_run_at_iterate);
+}
+
 // THE ONE RECORD BUILDER, including the step that reached the row. Every carrier -- the
 // callback event, `history`, the trace `iter` line, the best-iterate snapshot and the console
 // line -- takes its step members and its `sqp` block from this function's output, so they

@@ -902,6 +902,11 @@ static void apply_caller_step_limit(QpProblem &qp, const Vec &x, const Vec *d, d
     }
 }
 
+// Whether side `s` of bound state `b` is a caller step limit side.
+static bool bound_is_step_limit(BoundState b, std::uint8_t s) {
+    return (b == BoundState::kAtLower && (s & 1)) || (b == BoundState::kAtUpper && (s & 2));
+}
+
 // A side the caller step limit set is not a bound of the problem: a variable pinned there is
 // exported as the trust region's pins are -- kFree, z == 0, tr_active set -- so the warm seed,
 // the activity census and the next major never read it as bound activity, and `tr_binding`
@@ -919,9 +924,7 @@ bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &si
     }
     bool released = false;
     for (std::size_t j = 0; j < n; ++j) {
-        const BoundState b = qs.bound_state[j];
-        if ((b == BoundState::kAtLower && (sides[j] & 1) != 0) ||
-            (b == BoundState::kAtUpper && (sides[j] & 2) != 0)) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
             qs.bound_state[j] = BoundState::kFree;
             qs.z(static_cast<Index>(j)) = 0.0;
             qs.tr_active[j] = true;
@@ -944,9 +947,7 @@ bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint
         return true;
     }
     for (std::size_t j = 0; j < n; ++j) {
-        const BoundState b = qs.bound_state[j];
-        if ((b == BoundState::kAtLower && (sides[j] & 1) != 0) ||
-            (b == BoundState::kAtUpper && (sides[j] & 2) != 0)) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
             return true;
         }
     }

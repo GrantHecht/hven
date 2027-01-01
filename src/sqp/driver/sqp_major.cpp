@@ -87,6 +87,7 @@ static bool outside_box_by_rounding(const Vec &x, const Vec &lo, const Vec &up) 
 // back -- the exit and its status were decided before the record existed.
 SqpSolverImpl::MajorOutcome SqpSolverImpl::end_with_attempt(SolveState &st, MajorState &mj,
                                                             MajorOutcome outcome) {
+    push_history(st, mj, mj.row);
     const bool interrupted = st.interrupted;
     const bool stop_return_best = st.stop_return_best;
     push_history(st, mj, mj.row);
@@ -112,9 +113,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::leave_restoration(SolveState &st, Maj
     mj.interrupted_exit = st.interrupted;
     mj.token_exit = st.token_interrupt;
     mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
-    push_history(st, mj, mj.row);
-    return outcome == RestorationOutcome::kResumed ? MajorOutcome::kContinue
-                                                   : end_with_attempt(st, mj, refused);
+    if (outcome == RestorationOutcome::kResumed) {
+        push_history(st, mj, mj.row);
+        return MajorOutcome::kContinue;
+    }
+    return end_with_attempt(st, mj, refused);
 }
 
 // THE NON-FINITE STEP ROLLBACK. The strategy judges a trial on f and
@@ -961,7 +964,6 @@ SqpSolverImpl::check_subproblem_data(SolveState &st, MajorState &mj, AssemblyEva
         failed.tr_active.assign(un, false);
         mj.qs = std::move(failed);
         mj.row.qp_solved = false;
-        push_history(st, mj, mj.row);
         return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
     }
     return std::nullopt;
@@ -1258,11 +1260,7 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
                 // subproblem: counted by what it was, traced once, a notice (the solve goes
                 // on).
                 note_qp_failure(st, iter, count_qp_failure(st, mj), false);
-                ++st.rejections_at_iterate;
-                ++st.counted_run_at_iterate;
-                ++st.out.counters.rejected_steps;
-                count_rejection(st.out.counters, detail::RejectCause::kNone,
-                                st.counted_run_at_iterate);
+                count_rejected_step(st, detail::RejectCause::kNone);
                 mj.row.verdict = StepVerdict::kReject;
                 push_history(st, mj, mj.row);
                 take_rung(st, mj, seam, iter, rung);
@@ -1279,7 +1277,6 @@ std::optional<SqpSolverImpl::MajorOutcome> SqpSolverImpl::answer_by_elastic_ladd
         if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
             mj.row.verdict = StepVerdict::kReject;
             note_qp_failure(st, iter, count_qp_failure(st, mj), true);
-            push_history(st, mj, mj.row);
             return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
         }
         const RestorationOutcome elastic_outcome =
@@ -1355,7 +1352,6 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
         ++st.out.counters.rejected_steps;
         count_rejection(st.out.counters, detail::RejectCause::kNone, st.counted_run_at_iterate + 1);
         note_failure(false);
-        push_history(st, mj, mj.row);
         return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
     }
     // THE FAILED SUBPROBLEM'S OWN STEP, unless it was offered ahead of the ladder.
@@ -1406,10 +1402,7 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
         st.out.counters.diagnostics.qp_failures_in_a_row_peak = std::max(
             st.out.counters.diagnostics.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
         note_failure(false);
-        ++st.rejections_at_iterate;
-        ++st.counted_run_at_iterate;
-        ++st.out.counters.rejected_steps;
-        count_rejection(st.out.counters, detail::RejectCause::kNone, st.counted_run_at_iterate);
+        count_rejected_step(st, detail::RejectCause::kNone);
         // THE RUNG, or none left at this iterate.
         const RetryRung rung = next_rung(st, mj);
         // THE RADIUS FLOOR applies to a ROUTED failure
@@ -1443,7 +1436,6 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
             if (trust_region_floor_exit(mj, st.ev.f, pred)) {
                 ++st.out.counters.diagnostics.trust_region_floor_exits;
                 st.exit_reason = StopReason::kTrustRegionFloor;
-                push_history(st, mj, mj.row);
                 return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
             }
             // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (the
@@ -1451,7 +1443,6 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
             // exit is this failed subproblem's own.
             if (subproblem_failure_at_feasible_point(mj)) {
                 note_failure(true);
-                push_history(st, mj, mj.row);
                 return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
             }
             if (st.qn) {
@@ -1475,7 +1466,6 @@ SqpSolverImpl::retry_or_end_after_qp_failure(SolveState &st, MajorState &mj, Ass
         return MajorOutcome::kContinue;
     }
     note_failure(true);
-    push_history(st, mj, mj.row);
     // No restoration was consulted on this path -- x is still
     // the pre-trial iterate `mj.qs` was solved at, so its own
     // activity (bound_state/ineq_active) is exactly the region
@@ -1649,13 +1639,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::shrink_or_restore_after_rejection(
     // point the kernel left on its way are not that step's: see take_left_end. ONE
     // rejection is charged for the pair even when SOC was
     // attempted above -- see the note.
-    ++st.rejections_at_iterate;
-    ++st.counted_run_at_iterate;
-    ++st.out.counters.rejected_steps;
-    count_rejection(st.out.counters,
-                    reject_cause == detail::RejectCause::kNone ? detail::RejectCause::kUnclassified
-                                                               : reject_cause,
-                    st.counted_run_at_iterate);
+    count_rejected_step(st, reject_cause == detail::RejectCause::kNone
+                                ? detail::RejectCause::kUnclassified
+                                : reject_cause);
     // THE UPDATE-ON-REJECT ABLATION (SqpOptions::lbfgs_update_on_reject, off by default): the
     // rejected trial's pair, priced at this QP's own multipliers, for one derivative query.
     // The trial is not the iterate, so a derivative failure there is not the
@@ -1702,7 +1688,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::shrink_or_restore_after_rejection(
         if (trust_region_floor_exit(mj, st.ev.f, mj.ctx.pred_df)) {
             ++st.out.counters.diagnostics.trust_region_floor_exits;
             st.exit_reason = StopReason::kTrustRegionFloor;
-            push_history(st, mj, mj.row);
             return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
         }
         if (st.qn) {
