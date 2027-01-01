@@ -423,7 +423,7 @@ TEST(AggregateEvalSeamIdentity, EvalNlpReproducesTheFreeFunction) {
             SCOPED_TRACE(fixture.name_ + " at " + std::to_string(x[0]));
             const Vec lambda_e = multipliers(fixture.model_->me(), 0.5);
             const Vec lambda_i = multipliers(fixture.model_->mi(), 0.25);
-            expect_same_eval(seam.eval_nlp(x, lambda_e, lambda_i), eval_nlp(*fixture.model_, x));
+            expect_same_eval(seam.eval_full(x, lambda_e, lambda_i), eval_nlp(*fixture.model_, x));
         }
     }
 }
@@ -448,7 +448,7 @@ TEST(AggregateEvalSeamIdentity, EveryBundleHasTheProblemsRowValues) {
     NlpModelAssembly bridge{model};
     AssemblyEvalSeam seam{bridge};
     const Vec at = Vec::Zero(2), elsewhere = Vec::Ones(2);
-    EXPECT_EQ(seam.eval_nlp(at, Vec(), Vec()).rows.size(), 0) << "no problem is named";
+    EXPECT_EQ(seam.eval_full(at, Vec(), Vec()).rows.size(), 0) << "no problem is named";
     seam.read_row_values_of(&problem);
     for (const bool scaled : {false, true}) {
         SCOPED_TRACE(scaled);
@@ -459,7 +459,7 @@ TEST(AggregateEvalSeamIdentity, EveryBundleHasTheProblemsRowValues) {
             s.ineq_rows = Vec::Constant(seam.mi(), 4.0);
             seam.install_scaling(s);
         }
-        const std::vector<NlpEval> bundles{seam.eval_nlp(at, Vec(), Vec()),
+        const std::vector<NlpEval> bundles{seam.eval_full(at, Vec(), Vec()),
                                            seam.eval_nlp_values(at), seam.eval_constraints(at)};
         const NlpEval other = seam.eval_nlp_values(elsewhere);
         ASSERT_EQ(other.rows.size(), 1);
@@ -520,7 +520,7 @@ TEST(AggregateEvalSeamIdentity, BuildSubproblemReproducesTheFreeFunction) {
                              std::to_string(obj_scale));
                 const Vec lambda_e = multipliers(fixture.model_->me(), 0.5);
                 const Vec lambda_i = multipliers(fixture.model_->mi(), 0.25);
-                const NlpEval seam_ev = seam.eval_nlp(x, lambda_e, lambda_i);
+                const NlpEval seam_ev = seam.eval_full(x, lambda_e, lambda_i);
                 const NlpEval free_ev = eval_nlp(*fixture.model_, x);
                 expect_same_qp(
                     seam.build_subproblem(seam_ev, x, lambda_e, lambda_i, obj_scale),
@@ -541,7 +541,7 @@ TEST(AggregateEvalSeamIdentity, NonlinearVariablesAreTheHessianPatternsRowsAndCo
         const Vec lambda_e = multipliers(fixture.model_->me(), 0.5);
         const Vec lambda_i = multipliers(fixture.model_->mi(), 0.25);
         const QpProblem qp =
-            seam.build_subproblem(seam.eval_nlp(x, lambda_e, lambda_i), x, lambda_e, lambda_i);
+            seam.build_subproblem(seam.eval_full(x, lambda_e, lambda_i), x, lambda_e, lambda_i);
         std::vector<char> expect(static_cast<std::size_t>(fixture.model_->n()), 0);
         for (Index r = 0; r < qp.H.outerSize(); ++r) {
             for (SpMatRM::InnerIterator e(qp.H, r); e; ++e) {
@@ -600,7 +600,7 @@ TEST(AggregateEvalSeamIdentity, PublishesCompressedJacobiansWhereAModelReturnMay
 
     NlpModelAssembly aggregate(model);
     AssemblyEvalSeam seam(aggregate);
-    const NlpEval seam_ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval seam_ev = seam.eval_full(x, lambda_e, lambda_i);
     const NlpEval free_ev = eval_nlp(*model, x);
 
     EXPECT_FALSE(free_ev.Ji.isCompressed());
@@ -631,7 +631,7 @@ TEST(AggregateEvalSeamFalsification, ASwappedLocationBreaksTheHessianComparison)
     const Vec x = (Vec(3) << 0.7, -0.3, 1.25).finished();
     const Vec lambda_e = multipliers(1, 0.5);
     const Vec lambda_i = multipliers(2, 0.25);
-    const NlpEval seam_ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval seam_ev = seam.eval_full(x, lambda_e, lambda_i);
     const NlpEval free_ev = eval_nlp(*model, x);
     const QpProblem reference = build_subproblem(*model, free_ev, x, lambda_e, lambda_i, 1.0);
 
@@ -672,7 +672,7 @@ TEST(AggregateEvalSeamEpoch, ARenegotiationForcesARelayAndTheOutputsStillAgree) 
     EXPECT_NE(aggregate.structure_epoch(), before);
     EXPECT_EQ(seam.epoch(), before) << "the seam must not re-lay before it is next used";
 
-    const NlpEval seam_ev = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval seam_ev = seam.eval_full(x, lambda_e, lambda_i);
     EXPECT_EQ(seam.epoch(), aggregate.structure_epoch());
     EXPECT_NE(seam.epoch(), before);
     expect_same_eval(seam_ev, eval_nlp(*model, x));
@@ -720,7 +720,7 @@ TEST(AggregateEvalSeamEpoch, ARelayPicksUpAClaimStreamThatActuallyChanged) {
     const Vec lambda_e = multipliers(1, 0.5);
     const Vec lambda_i = multipliers(2, 0.25);
 
-    const NlpEval before = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval before = seam.eval_full(x, lambda_e, lambda_i);
     ASSERT_EQ(before.Ji.nonZeros(), 6);
     const Eigen::Index claims_before = aggregate.kkt_claim_rows().size();
 
@@ -729,7 +729,7 @@ TEST(AggregateEvalSeamEpoch, ARelayPicksUpAClaimStreamThatActuallyChanged) {
     ASSERT_EQ(aggregate.kkt_claim_rows().size(), claims_before - 1)
         << "the fixture must actually move the claim stream";
 
-    const NlpEval after = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval after = seam.eval_full(x, lambda_e, lambda_i);
     EXPECT_EQ(seam.epoch(), aggregate.structure_epoch());
     EXPECT_EQ(after.Ji.nonZeros(), 5) << "the seam is still publishing the old pattern";
     expect_same_eval(after, eval_nlp(*model, x));
@@ -767,7 +767,7 @@ TEST(AggregateEvalSeamEpoch, AStaleEpochOverBrokenStructuresHealsAtTheNextMoment
     ASSERT_GE(AggregateEvalSeamTestAccess::hessian_claim_count(seam), 2);
     AggregateEvalSeamTestAccess::swap_locations(seam, 0, 1);
     {
-        const NlpEval broken = seam.eval_nlp(x, lambda_e, lambda_i);
+        const NlpEval broken = seam.eval_full(x, lambda_e, lambda_i);
         ASSERT_EQ(seam.epoch(), current);
         EXPECT_TRUE(hessians_differ(seam.build_subproblem(broken, x, lambda_e, lambda_i, 1.0).H,
                                     reference.H))
@@ -779,7 +779,7 @@ TEST(AggregateEvalSeamEpoch, AStaleEpochOverBrokenStructuresHealsAtTheNextMoment
     AggregateEvalSeamTestAccess::adopt_epoch(seam, hven::StructureEpoch{});
     ASSERT_NE(seam.epoch(), aggregate.structure_epoch());
 
-    const NlpEval healed = seam.eval_nlp(x, lambda_e, lambda_i);
+    const NlpEval healed = seam.eval_full(x, lambda_e, lambda_i);
     EXPECT_EQ(seam.epoch(), aggregate.structure_epoch());
     expect_same_eval(healed, free_ev);
     expect_same_qp(seam.build_subproblem(healed, x, lambda_e, lambda_i, 1.0), reference);
@@ -801,7 +801,7 @@ TEST(AggregateEvalSeamArena, ConsecutiveEvaluationsDoNotAccumulate) {
         // repeat of the first that no longer matches itself.
         for (const Vec &x : fixture.points_) {
             SCOPED_TRACE(fixture.name_ + " at " + std::to_string(x[0]));
-            const NlpEval seam_ev = seam.eval_nlp(x, lambda_e, lambda_i);
+            const NlpEval seam_ev = seam.eval_full(x, lambda_e, lambda_i);
             const NlpEval free_ev = eval_nlp(*fixture.model_, x);
             expect_same_eval(seam_ev, free_ev);
             expect_same_qp(seam.build_subproblem(seam_ev, x, lambda_e, lambda_i, 1.0),
@@ -809,7 +809,7 @@ TEST(AggregateEvalSeamArena, ConsecutiveEvaluationsDoNotAccumulate) {
         }
         const Vec &first = fixture.points_.front();
         SCOPED_TRACE(fixture.name_ + " revisiting the first point");
-        const NlpEval seam_ev = seam.eval_nlp(first, lambda_e, lambda_i);
+        const NlpEval seam_ev = seam.eval_full(first, lambda_e, lambda_i);
         const NlpEval free_ev = eval_nlp(*fixture.model_, first);
         expect_same_eval(seam_ev, free_ev);
         expect_same_qp(seam.build_subproblem(seam_ev, first, lambda_e, lambda_i, 1.0),
@@ -862,7 +862,7 @@ TEST(AggregateEvalSeamBoundary, AProviderThatClaimsNothingLaysAndPublishesEmptyB
     const Vec lambda_i = Vec::Zero(1);
 
     NlpEval ev;
-    ASSERT_NO_THROW(ev = seam.eval_nlp(x, lambda_e, lambda_i));
+    ASSERT_NO_THROW(ev = seam.eval_full(x, lambda_e, lambda_i));
     EXPECT_EQ(ev.Je.rows(), 1);
     EXPECT_EQ(ev.Je.cols(), 2);
     EXPECT_EQ(ev.Je.nonZeros(), 0);
@@ -932,7 +932,7 @@ TEST(AggregateEvalSeamBoundary, ClaimBlocksInAnyOrderAreServedFromTheirOwnStarts
 
     // And it evaluates, at the declared shapes.
     const Vec x = (Vec(4) << 0.5, -0.25, 1.0, 0.125).finished();
-    const NlpEval ev = seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(1));
+    const NlpEval ev = seam.eval_full(x, Vec::Zero(1), Vec::Zero(1));
     EXPECT_EQ(ev.Je.rows(), 1);
     EXPECT_EQ(ev.Je.cols(), 4);
     EXPECT_EQ(ev.Je.nonZeros(), 2);

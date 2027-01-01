@@ -1230,17 +1230,17 @@ TEST(ProblemScalingSeam, ARelayThatChangesARowCountUnderActiveFactorsIsRefused) 
     ASSERT_NO_THROW(seam.install_scaling(sc));
 
     const Vec x = (Vec(2) << 0.5, -0.25).finished();
-    ASSERT_NO_THROW(seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(1)));
+    ASSERT_NO_THROW(seam.eval_full(x, Vec::Zero(1), Vec::Zero(1)));
 
     // A re-lay that keeps the row counts is FINE: the factors still describe
     // the rows they were computed for.
     source.set_row_counts(1, 1);
-    ASSERT_NO_THROW(seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(1)));
+    ASSERT_NO_THROW(seam.eval_full(x, Vec::Zero(1), Vec::Zero(1)));
 
     // One that changes them is not, and the message names both shapes.
     source.set_row_counts(1, 2);
     try {
-        seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(1));
+        seam.eval_full(x, Vec::Zero(1), Vec::Zero(1));
         FAIL() << "a re-lay to different row counts must be refused while factors are installed";
     } catch (const std::invalid_argument &error) {
         const std::string message = error.what();
@@ -1259,10 +1259,10 @@ TEST(ProblemScalingSeam, AnUnscaledSeamStillAcceptsARowCountChange) {
     AssemblyEvalSeam seam(source);
 
     const Vec x = (Vec(2) << 0.5, -0.25).finished();
-    ASSERT_NO_THROW(seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(1)));
+    ASSERT_NO_THROW(seam.eval_full(x, Vec::Zero(1), Vec::Zero(1)));
     source.set_row_counts(1, 2);
     NlpEval ev;
-    ASSERT_NO_THROW(ev = seam.eval_nlp(x, Vec::Zero(1), Vec::Zero(2)));
+    ASSERT_NO_THROW(ev = seam.eval_full(x, Vec::Zero(1), Vec::Zero(2)));
     EXPECT_EQ(2, ev.ci.size());
 }
 

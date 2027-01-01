@@ -50,7 +50,7 @@ namespace hven::detail {
 // unchanged from when it was inline, and it is load-bearing: the scaling is
 // installed after every argument refusal and before every evaluation, the warm
 // probe runs before the ingest it gates, the ingest runs before the first
-// `eval_nlp`, and the seeded degrade-to-cold undoes the ingest by re-running
+// `eval_full`, and the seeded degrade-to-cold undoes the ingest by re-running
 // that evaluation.
 //
 // The members it does NOT touch carry their initial values as default member
@@ -600,7 +600,7 @@ void SqpSolverImpl::evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const
     // stationarity computation below (which needs Je/Ji), the first
     // convergence test (same), and the first subproblem (H/Je/Ji).
     try {
-        ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        ev = seam.eval_full(x, lambda_e, lambda_i);
     } catch (const EvaluationError &e) {
         // THE START POINT OF A CALLER'S SOLVE propagates it (core/errors.h). A restoration
         // sub-solve's start is the engine's own choice: the sub-solve ends there as at a
@@ -691,7 +691,7 @@ void SqpSolverImpl::evaluate_start(SolveState &st, AssemblyEvalSeam &seam, const
             seam.install_scaling(detail::ProblemScaling{});
             out.counters.evals_full += this->install_solve_scaling(seam, x);
             solve_scaling = seam.scaling();
-            ev = seam.eval_nlp(x, lambda_e, lambda_i);
+            ev = seam.eval_full(x, lambda_e, lambda_i);
             ++out.counters.evals_full;
         }
     }
@@ -1065,11 +1065,11 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
     }
     // ONE evaluation, at the start point, and the factors it yields are FIXED
     // for the solve -- adaptive rescaling is a declared non-goal of this layer, not an
-    // omission. eval_nlp is used rather than a narrower moment because the rule
+    // omission. eval_full is used rather than a narrower moment because the rule
     // reads the gradient AND both Jacobians, which is exactly that moment's
     // bill; the seam is still unscaled here, so what comes back is in the
     // caller's units, which is what the rule is defined over.
-    const NlpEval at_x0 = seam.eval_nlp(x0, Vec(), Vec());
+    const NlpEval at_x0 = seam.eval_full(x0, Vec(), Vec());
     detail::ScalingRule rule;
     rule.max_gradient = opts_.scaling_max_gradient;
     rule.factor_limit = opts_.scaling_factor_max;

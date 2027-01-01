@@ -1333,7 +1333,7 @@ NlpEval trial_values(AssemblyEvalSeam &seam, const Vec &x, EvaluationErrors &log
 NlpEval trial_full(AssemblyEvalSeam &seam, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                    EvaluationErrors &log, const char *where) {
     try {
-        NlpEval ev = seam.eval_nlp(x, lambda_e, lambda_i);
+        NlpEval ev = seam.eval_full(x, lambda_e, lambda_i);
         note_nonfinite_values(log, ev, where);
         return ev;
     } catch (const EvaluationError &e) {
@@ -1470,7 +1470,7 @@ FinalMeasurement final_measurement(AssemblyEvalSeam &seam, bool rests_on_rows, c
         }
     } else {
         try {
-            m.ev = seam.eval_nlp(x, lambda_e, lambda_i);
+            m.ev = seam.eval_full(x, lambda_e, lambda_i);
             if (!m.ev.all_finite || !jacobian_values_finite(m.ev)) {
                 m.failure = fmt::format("non-finite {} {}", nonfinite_value_name(m.ev), kWhere);
             }

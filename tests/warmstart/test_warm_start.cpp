@@ -305,7 +305,7 @@ TEST(WarmStart, ZeroMajorHashIsTheEvaluatedSubproblemsHashOnEveryFixtureModel) {
 
         NlpModelAssembly bridge(c.model);
         AssemblyEvalSeam seam(bridge);
-        const NlpEval ev = seam.eval_nlp(x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()));
+        const NlpEval ev = seam.eval_full(x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()));
         const QpProblem evaluated =
             seam.build_subproblem(ev, x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()), 1.0);
         EXPECT_NE(SqpWarmAccess::state(none.sqp_warm_start).structure_hash, 0u);

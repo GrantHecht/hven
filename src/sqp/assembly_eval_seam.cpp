@@ -706,7 +706,7 @@ void AssemblyEvalSeam::assemble_jacobians(const Vec &x) {
                          kRequestConstraintJacobiansOnly, this->kkt_view(), rhs);
 }
 
-NlpEval AssemblyEvalSeam::eval_nlp(const Vec &x, const Vec &, const Vec &) {
+NlpEval AssemblyEvalSeam::eval_full(const Vec &x, const Vec &, const Vec &) {
     this->relay_if_stale();
 
     NlpEval ev;
@@ -875,7 +875,7 @@ QpProblem AssemblyEvalSeam::build_subproblem(const NlpEval &ev, const Vec &x, co
         // 0.0, where hess(f) drops out of both sides.
         //
         // The size guards are not defensive noise: they are the same "full
-        // length, or empty meaning no multipliers" contract eval_nlp documents,
+        // length, or empty meaning no multipliers" contract eval_full documents,
         // and an empty block must stay empty rather than become a zero vector.
         const Vec mu_e = lambda_e.size() == equality_rows_
                              ? Vec(lambda_e.array() * scaling_.eq_rows.array())
