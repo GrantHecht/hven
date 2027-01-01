@@ -44,9 +44,5 @@ void qn_offer_pair(QuasiNewtonState &quasi_newton, const Vec &s, const Vec &y, d
                    SqpCounters &c);
 void fold_qn_tally(detail::QnLiftBridge &bridge, SqpCounters &c);
 void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from);
-bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides);
-bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
-bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
-                            bool region_limited, double qp_feasibility_tol);
 
 } // namespace hven::detail

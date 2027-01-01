@@ -1212,6 +1212,81 @@ detail::BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, cons
     return out;
 }
 
+// Whether side `s` of bound state `b` is a caller step limit side.
+static bool bound_is_step_limit(BoundState b, std::uint8_t s) {
+    return (b == BoundState::kAtLower && (s & 1)) || (b == BoundState::kAtUpper && (s & 2));
+}
+
+// The merged region flag release_step_limit_pins leaves on `qs` (any tr_active after the fold),
+// read without changing `qs`: `row.region_limited` before the fold has run.
+bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides) {
+    const bool any_tr =
+        std::any_of(qs.tr_active.begin(), qs.tr_active.end(), [](bool b) { return b; });
+    const std::size_t n = sides.size();
+    if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
+        return any_tr;
+    }
+    if (qs.tr_active.size() == n && any_tr) {
+        return true;
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A side the caller step limit set is not a bound of the problem: a variable pinned there is
+// exported as the trust region's pins are -- kFree, z == 0, tr_active set -- so the warm seed,
+// the activity census and the next major never read it as bound activity, and `tr_binding`
+// tells the strategy the step was region-limited.
+//
+// Returns whether any pin was released (I19-1: the row's report-only `cap_binding`); the fold into
+// `tr_active` is unchanged and still what every decision reads.
+bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides) {
+    const std::size_t n = sides.size();
+    if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
+        return false;
+    }
+    if (qs.tr_active.size() != n) {
+        qs.tr_active.assign(n, false);
+    }
+    bool released = false;
+    for (std::size_t j = 0; j < n; ++j) {
+        if (bound_is_step_limit(qs.bound_state[j], sides[j])) {
+            qs.bound_state[j] = BoundState::kFree;
+            qs.z(static_cast<Index>(j)) = 0.0;
+            qs.tr_active[j] = true;
+            released = true;
+        }
+    }
+    return released;
+}
+
+// THE PROJECTED ZERO STEP (v0.2.2). True when the step of `qs` is NOT a zero step by the driver's
+// test (KLV's ||d|| = 0 short-circuit in run_major: not region-limited, inf-norm within
+// qp_no_motion_tol) and its projection onto the box around x IS one. Such a step's outward
+// components sit at coordinates already on their bounds; what is left of it is not a stationary
+// point of the subproblem with exact bounds, so it must not take the unjudged zero-step commit.
+bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                            bool region_limited, double qp_feasibility_tol) {
+    if (region_limited || qs.x.size() != x.size() || !qs.x.allFinite()) {
+        return false;
+    }
+    const double raw = qs.x.size() > 0 ? qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+    if (raw <= qp_no_motion_tol(qp_feasibility_tol, raw)) {
+        return false;
+    }
+    Vec p = qs.x;
+    Vec x_trial;
+    if (!detail::project_step_onto_box(x, lo, up, p, x_trial).step_changed) {
+        return false;
+    }
+    const double projected = p.lpNorm<Eigen::Infinity>();
+    return projected <= qp_no_motion_tol(qp_feasibility_tol, projected);
+}
+
 void sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
     for (Index j = 0; j < lambda_i.size(); ++j) {
         if (lambda_i(j) < 0.0) {

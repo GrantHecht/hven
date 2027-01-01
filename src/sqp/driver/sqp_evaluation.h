@@ -111,5 +111,9 @@ bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn,
                            detail::InnerPlace lift_place, detail::InnerFailures *failures,
                            bool kernel_solves);
 QpSolution screened_subproblem_failure(const QpProblem &qp);
+bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8_t> &sides);
+bool region_limited_after_pins(const QpSolution &qs, const std::vector<std::uint8_t> &sides);
+bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                            bool region_limited, double qp_feasibility_tol);
 
 } // namespace hven::detail
