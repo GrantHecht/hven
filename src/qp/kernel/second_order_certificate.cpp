@@ -6,10 +6,10 @@
 // number, in a solve object of its own (solve.h).
 //
 // The second object never iterates and shares nothing that it could change: it has its own copy of
-// the problem, layer, factors, vectors, counters and floating-point guard, and no trace and no
-// stop flag of the caller. It gives one bit back. So whatever happens in it, the answer, the
-// labels and the factors that the next solve starts from are those of a solve without it, and the
-// word is the stronger one or what it was.
+// the problem, layer, factors, vectors, counters and floating-point guard, and no trace. Of the
+// caller it reads the stop flag and the time limit, and gives up where one stands. It gives one bit
+// back. So whatever happens in it, the answer, the labels and the factors that the next solve
+// starts from are those of a solve without it, and the word is the stronger one or what it was.
 
 #include <algorithm>
 #include <cstddef>
@@ -21,7 +21,7 @@ namespace hven::detail::kernel {
 
 void Solve::certify_answer() noexcept {
     // A label that is weakly held keeps the certificate away, whatever the curvature is.
-    if (out_.status != KernelStatus::kOptimal ||
+    if (out_.status != KernelStatus::kOptimal || stop_cause() ||
         out_.finished->report != cert::SecondOrder::kIndicated ||
         !out_.finished->weakly_held.empty()) {
         return;
@@ -32,6 +32,8 @@ void Solve::certify_answer() noexcept {
         options.basis = options_.basis;
         options.basis.certify_always = true;
         options.superbasic_limit = options_.superbasic_limit;
+        options.stop = options_.stop;
+        options.deadline = options_.deadline;
         KernelResult result;
         basis::BasisLayer layer(options.basis);
         KernelWorkspace::Impl memory;
@@ -73,6 +75,9 @@ bool Solve::certifies(const Solve &other) {
     std::replace(out_.labels.state.begin(), out_.labels.state.end(), LabelState::kTemporary,
                  LabelState::kSuperbasic);
     if (m_ > 0) {
+        if (stop_cause()) {
+            return false;
+        }
         started_ = true;
         if (!absorb(layer_.start(p_.matrix(), layer_box(), out_.labels.state, point(),
                                  superbasic_limit(), basis::SeedOrigin::kNew))) {
@@ -89,6 +94,9 @@ bool Solve::certifies(const Solve &other) {
         return false;
     }
     read_standing(before_);
+    if (stop_cause()) {
+        return false;
+    }
     BasisReason unread = BasisReason::kNone;
     return read_second_order(before_, unread) == Work::kGoOn &&
            out_.finished->report == cert::SecondOrder::kCertified;

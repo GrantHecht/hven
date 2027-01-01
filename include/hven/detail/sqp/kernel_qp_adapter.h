@@ -279,6 +279,10 @@ struct LetGoMeasure {
 struct KernelQpAnswer {
     KernelQpRefusal refusal = KernelQpRefusal::kNone;
     [[nodiscard]] bool usable() const { return refusal == KernelQpRefusal::kNone; }
+    /// kStopped or kTimeLimit if the word of the kernel's last solve, or of an end that it
+    /// replaced, names that cause, also where there is an answer. A certificate that was cut leaves
+    /// kNone.
+    KernelQpRefusal stopped_by = KernelQpRefusal::kNone;
 
     /// As the walk would return it: kOptimal, kInexact with its reason, or kInfeasible, and
     /// `certificate` with the reading. What failed in the kernel is marked as failed there too.

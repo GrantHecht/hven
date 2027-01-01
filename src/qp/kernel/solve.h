@@ -325,18 +325,26 @@ class Solve : private SolveVectors {
     }
     // The same for a reason found here: the layer counts it.
     void raise(BasisReason reason) { end(layer_.end_solve(reason).reason); }
-    // True: the caller has asked for the end, and the solve has ended.
-    bool stopped() {
+    // The cause for which the solve is asked to end, if any; no side effect.
+    [[nodiscard]] std::optional<KernelReason> stop_cause() const {
         if (stop_flag_set(options_.stop)) {
-            end(KernelStatus::kIterationLimit, KernelReason::kStopRequested);
-            return true;
+            return KernelReason::kStopRequested;
         }
         if (options_.deadline && std::chrono::steady_clock::now() >= *options_.deadline) {
-            end(KernelStatus::kIterationLimit, KernelReason::kTimeLimit);
+            return KernelReason::kTimeLimit;
+        }
+        return std::nullopt;
+    }
+    // True: the caller has asked for the end, and the solve has ended.
+    bool stopped() {
+        if (const auto cause = stop_cause()) {
+            end(KernelStatus::kIterationLimit, *cause);
             return true;
         }
         return false;
     }
+    // The cause for which judging a finished point was cut short, if it was.
+    std::optional<KernelReason> judging_cut_;
     // Phase 1 has no violated side left.
     Next hand_over();
     // The only way to kFeasible, right after both tests have passed at x; before the optimality

@@ -57,12 +57,10 @@ namespace hven::linear::detail {
 // inside a scope and catches outside it. The session throw seam once registered
 // for that job was declined and RETIRED -- see `docs/testing.md`.
 //
-// ON APPLE THIS IS A NO-OP -- UNOBSERVED. Accelerate exposes no thread-local
-// equivalent that is restorable, and the process-wide
-// `accelerate_set_num_threads()` the interior-point solver calls at driver
-// level cannot keep the promise above (it is never restored). A count is
-// therefore STORED by every hven factor on Apple and applied to nothing; no
-// Apple value is estimated anywhere.
+// ON APPLE THIS IS A NO-OP -- UNOBSERVED. A count is STORED by every hven
+// factor on Apple and applied to nothing; no Apple value is estimated anywhere.
+// The interior-point solver's driver-level thread setting is restored on exit
+// by AccelerateThreadScope on macOS 15+.
 class MklThreadScope {
   public:
 #if !defined(HVEN_USE_ACCELERATE_LAPACK)

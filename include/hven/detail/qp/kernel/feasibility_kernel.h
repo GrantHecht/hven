@@ -219,13 +219,17 @@ struct KernelOptions {
     /// those of the end.
     std::function<void(const TraceEvent &)> trace;
     /// Null, or a flag that asks the solve to end. It is read before each iteration of both phases,
-    /// in the optimality phase also between the choice of a direction and the step along it and
-    /// wherever a part of the iteration is repeated, and nowhere else. The start is completed, and
-    /// a step is made as a whole or not at all: a label that was released and has not moved gets
-    /// its old state back. The solve then ends with kIterationLimit and kStopRequested.
+    /// at repeated parts of an iteration, before the factorization of the start's basis and each
+    /// pass of the start, before each factorization that judges a finished point, and in the
+    /// certificate. Before a finished point is judged the solve ends with kIterationLimit and
+    /// the cause; during the judging it ends with kInexact, the cause and the point. A finished
+    /// judgement is never replaced, and a certificate that is cut leaves the answer and its word as
+    /// they were. A step is made as a whole or not at all: a label that was released and has not
+    /// moved gets its old state back.
     const std::atomic<bool> *stop = nullptr;
-    /// Disengaged, or the instant at which the solve ends with kIterationLimit and kTimeLimit. Read
-    /// at every poll of stopped(), after stop, and only when set; without it no clock is read.
+    /// Disengaged, or the instant from which the solve is asked to end, with kTimeLimit as the
+    /// cause and the same words as for stop. Read at every place where stop is, after it, and only
+    /// when set; without it no clock is read.
     std::optional<std::chrono::steady_clock::time_point> deadline;
 };
 
@@ -284,8 +288,8 @@ enum class KernelStatus : std::uint8_t {
     /// finished->caps.by_column has the largest quotients.
     kOptimal,
     /// One of these conditions is not met: the reason. Either nothing was left to release, or the
-    /// optimality phase could not decide how to go on (ReducedCounters, the stops), and then a
-    /// better point can be near.
+    /// optimality phase could not decide how to go on (ReducedCounters, the stops), or judging a
+    /// finished point was asked to end, and then a better point can be near.
     kInexact,
     kNoVerdict, ///< for a rule that is missing. This version gives it at no end
 };

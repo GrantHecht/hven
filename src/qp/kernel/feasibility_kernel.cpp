@@ -323,6 +323,9 @@ bool Solve::set_start(const KernelStart &start) {
     if (m_ == 0) { // the basis layer needs a row
         return true;
     }
+    if (stopped()) {
+        return false;
+    }
     started_ = true;
     // The labels of an earlier solve only are compared with the layer's condition record.
     const basis::SeedOrigin origin =
@@ -342,6 +345,9 @@ bool Solve::phase0() {
         }
         if (nothing) {
             return true;
+        }
+        if (stopped()) {
+            return false;
         }
         std::fill(d_.begin(), d_.end(), 0.0);
         bool repaired = false;

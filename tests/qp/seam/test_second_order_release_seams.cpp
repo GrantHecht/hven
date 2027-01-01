@@ -6,6 +6,7 @@
 // Where rounding or an event of the basis would have to come at a chosen place it is scripted
 // through OptimalityPhaseSeam; everything else is plain input.
 
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -896,6 +897,57 @@ TEST_F(SecondOrderRelease, TheSearchFormsTheMatrixItNeeds) {
     q.cost = {0.0, 0.0};
     from({0.0, 0.0}, {S::kNonbasic, S::kSuperbasic});
     expect_optimal(solve(q, {-1.0, 1.0}), {1.0, 0.0});
+}
+
+// A stop before the judging factorization ends with the point, not with an answer.
+TEST_F(SecondOrderRelease, AStopBeforeTheJudgingLeavesAnInexactPoint) {
+    Qp q{{}, {}, {{-10.0, 10.0}, {-10.0, 10.0}}};
+    q.cost = {-1.0, -1.0};
+    from({0.5, 10.0}, {S::kSuperbasic, S::kNonbasic});
+    start.labels.side[1] = NonbasicSide::kUpper;
+    const KernelResult plain = solve(q, {2.0, -2.0});
+    expect_optimal(plain, {0.5, 10.0});
+    std::atomic<bool> stop{false};
+    options.stop = &stop;
+    Phase::on_finished_point = [&](std::span<double>) { stop.store(true); };
+    const KernelResult r = solve(q, {2.0, -2.0});
+    Phase::reset();
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kStopRequested);
+}
+
+// The lower end of ALowerEndWithoutAProofIsNotGivenUp, with a third variable between its bounds, so
+// that its judgement has a matrix to factorize. That end fails a test and the stop comes before the
+// factorization: the kept end is given back, and the cause with it.
+TEST_F(SecondOrderRelease, ACutJudgementOfAFailedEndGivesTheKeptOneBack) {
+    Qp q{{{0.0, 1.0, 0.0}, {0.0, 1.0, 0.0}},
+         {{-kInf, 0.0}, {0.0, kInf}},
+         {{0.0, 1.0}, {-1.0, 1.0}, {-1.0, 1.0}}};
+    q.cost = {0.0, 0.0, 0.0};
+    from({0.0, 0.0, 0.0}, {S::kNonbasic, S::kTemporary, S::kSuperbasic, S::kBasic, S::kBasic});
+    const Point h{-1.0, -1.0, 1.0};
+    const KernelResult plain = solve(q, h);
+    ASSERT_EQ(plain.x, (Point{1.0, 0.0, 0.0}));
+    ASSERT_TRUE(plain.left_end.has_value());
+    std::atomic<bool> stop{false};
+    options.stop = &stop;
+    int ends = 0;
+    Phase::on_caps = [&](hc::TerminalCaps &c) {
+        if (++ends == 2) {
+            c.outcome = hc::CapsOutcome::kFailed;
+            c.failed.add(hc::Cap::kStationarity);
+            stop.store(true);
+        }
+    };
+    const KernelResult r = solve(q, h);
+    ASSERT_EQ(ends, 2);
+    EXPECT_EQ(r.status, KernelStatus::kInexact);
+    EXPECT_EQ(r.reason, KernelReason::kSecondOrderUnverified) << to_string(r.reason);
+    EXPECT_EQ(r.x, (Point{0.0, 0.0, 0.0}));
+    ASSERT_TRUE(r.finished.has_value());
+    EXPECT_TRUE(r.finished->caps.passed());
+    ASSERT_TRUE(r.replaced.has_value());
+    EXPECT_EQ(r.replaced->reason, KernelReason::kStopRequested) << to_string(r.replaced->reason);
 }
 
 } // namespace

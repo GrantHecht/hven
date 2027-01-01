@@ -43,10 +43,11 @@ inline thread_local bool g_is_pool_worker{false};
 ///
 /// Exception capture: up to `kMaxCaptured` worker exceptions are stored, and
 /// `rethrow_if_exception()` rethrows ONE of them unchanged (the same object, its
-/// own type), preferring one that is not an EvaluationError.
+/// own type), preferring one that is not an EvaluationError. A foreign exception
+/// has its own slot and is never lost behind the cap.
 struct DispatchContext {
-    // 16 slots are searched for a foreign exception among concurrent worker
-    // failures; one beyond them is counted, not kept. Storage is
+    // The first foreign worker exception is kept aside in its own slot, so it is
+    // never lost behind a full set of EvaluationErrors. Storage is
     // per-DispatchContext on the dispatch caller's stack, so the size cost is
     // bounded.
     static constexpr int kMaxCaptured = 16; ///< @internal Maximum number of captured exceptions.
@@ -55,6 +56,8 @@ struct DispatchContext {
     std::atomic<int> captured{0};   ///< @internal Number of exceptions stored so far.
     std::atomic<int> suppressed{0}; ///< @internal Count of exceptions beyond kMaxCaptured.
     std::array<std::exception_ptr, kMaxCaptured> exceptions{}; ///< @internal Stored exceptions.
+    std::atomic<bool> foreign_claimed{false}; ///< @internal Whether the foreign slot is taken.
+    std::exception_ptr foreign{};             ///< @internal The first foreign exception.
 
     /// @internal
     /// @brief Construct with a latch count equal to the number of pool tasks.
@@ -64,6 +67,11 @@ struct DispatchContext {
     /// fetch_add serializes slot assignment; excess beyond kMaxCaptured
     /// increments the suppressed counter.
     void store_exception() noexcept {
+        std::exception_ptr current = std::current_exception();
+        if (!is_evaluation_error(current) &&
+            !foreign_claimed.exchange(true, std::memory_order_acq_rel)) {
+            foreign = current;
+        }
         int idx = captured.fetch_add(1, std::memory_order_acq_rel);
         if (idx < kMaxCaptured) {
             exceptions[idx] = std::current_exception();
@@ -94,11 +102,9 @@ struct DispatchContext {
         if (total == 0 && !inline_ex)
             return;
 
+        if (foreign)
+            std::rethrow_exception(foreign);
         const int n = total < kMaxCaptured ? total : kMaxCaptured;
-        for (int i = 0; i < n; ++i) {
-            if (!is_evaluation_error(exceptions[i]))
-                std::rethrow_exception(exceptions[i]);
-        }
         if (inline_ex && !is_evaluation_error(inline_ex))
             std::rethrow_exception(inline_ex);
         if (n > 0)
