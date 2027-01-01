@@ -1567,15 +1567,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // A RUNG-A-OWNED MAJOR IS AN ELASTIC MAJOR TOO: the certified fallback's own ladder
     // answered, so the row marks it (SOC is gated on !elastic_applied) and reads the
     // ladder's counts below. `fallback_report` is engaged here iff that happened.
-    bool elastic_applied = mj.fallback_report.has_value();
-    // ElasticLadderReport::weight_exhausted of this major's own ladder. A step from the certified
-    // fallback's ladder (mj.fallback_report) leaves this FALSE even when that ladder was
-    // exhausted: conservative by design -- that route shrinks the radius as it always did.
-    bool elastic_weight_exhausted = false;
-    bool rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
+    QpAnswerRoute route;
+    route.elastic_applied = mj.fallback_report.has_value();
+    route.rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
     mj.relaxed_step_open = mj.fallback_report && !mj.fallback_report->closed_in_solver_units;
 #ifdef HVEN_TESTING
-    bool seam_exhaust_elastic = false;
     if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
         mj.qs.status == QpStatus::kOptimal && !mj.fallback_report) {
         --detail::testing::SqpLadderSeam::corrupt_optimal_qps;
@@ -1670,7 +1666,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             if (SqpLadderSeam::exhaust_restoration_elastic > 0) {
                 --SqpLadderSeam::exhaust_restoration_elastic;
                 mj.qs.status = QpStatus::kInfeasible;
-                seam_exhaust_elastic = true;
+                route.seam_exhaust_elastic = true;
             }
         }
     }
@@ -1704,10 +1700,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // region-limited after its pins, and its projected step is within the zero-step tolerance.
     // That is right, not a gap: a shrunk region could only return an answer whose projected step
     // is still zero, so the rung would spend a solve and change nothing.
-    bool projected_zero_commit = false;
-    bool projected_zero_refused = false;
-    // The projected step is committed as it is, not replaced by zero.
-    bool keep_projected_step = false;
     if (mj.qs.status == QpStatus::kOptimal &&
         !(mj.fallback_report && mj.off_rows(mj.row.violation_l1, opts_.common.feasibility_tol)) &&
         projection_zeroes_step(st.x, seam.lower(), seam.upper(), mj.qs,
@@ -1715,19 +1707,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                opts_.qp.feasibility_tol)) {
         const detail::TestReading reading = test_answer(st, seam, mj.qs);
         if (reading == detail::TestReading::kPasses) {
-            projected_zero_commit = true;
+            route.projected_zero_commit = true;
             ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                detail::kExpSlotSqpBoxProjectionConvergedSteps);
         } else if (reading == detail::TestReading::kBoundProductsOnly &&
                    projected_step_passes(st, seam, mj.qs)) {
-            keep_projected_step = true;
+            route.keep_projected_step = true;
         } else {
             Vec p_box = mj.qs.x;
             Vec x_box;
             (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), p_box, x_box);
             refuse_broken_qp_answer(mj.qs, st.qp.n(), st.qp.me(), st.qp.mi());
             mj.qs.x = std::move(p_box);
-            projected_zero_refused = true;
+            route.projected_zero_refused = true;
             ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                detail::kExpSlotSqpBoxProjectionRefusedSteps);
         }
@@ -1757,12 +1749,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     const bool linearization_violated = mj.off_rows(
         constraint_violation_l1(st.ev) + box_violation_l1(st.x, seam.lower(), seam.upper()),
         opts_.common.feasibility_tol);
-    const bool e2_termination_to_elastic =
-        mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
-        (mj.qs.counters.diagnostics.dep_blocker_terminations > 0 ||
-         mj.qs.counters.diagnostics.zero_motion_cap_hits > 0 ||
-         mj.qs.counters.diagnostics.dep_certificate_rejections > 0) &&
-        linearization_violated;
+    route.e2_termination_to_elastic = mj.walk_owns_this_qp &&
+                                      mj.qs.status == QpStatus::kNumericalError &&
+                                      (mj.qs.counters.diagnostics.dep_blocker_terminations > 0 ||
+                                       mj.qs.counters.diagnostics.zero_motion_cap_hits > 0 ||
+                                       mj.qs.counters.diagnostics.dep_certificate_rejections > 0) &&
+                                      linearization_violated;
     // A certificate BOUND-HALF refusal (formerly kInfeasible) is a QP the working set could not
     // finish, routed as a dependency-blocker termination -- and at any h when its iterate stands
     // too far off its box for the shrink ladder (qp_failure_is_retryable), which would otherwise
@@ -1778,7 +1770,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // point, and the solve later certified a local infeasibility of a feasible problem).
     const bool any_h_row_refusal =
         mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !stop_phase_on_qp_failure_;
-    const bool bound_refusal_to_elastic =
+    route.bound_refusal_to_elastic =
         mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
         (any_h_row_refusal ||
          ((mj.qs.counters.diagnostics.certificate_bound_refusals > 0 ||
@@ -1865,10 +1857,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // entered as a working-set termination: a walk failure the routing gate below would
     // refuse (budget spent, no rung left) at h > feas_tol. Decided here, ahead of the
     // failure-step trial, because the elastic tier runs here.
-    const bool rungs_exhausted_to_elastic =
+    route.rungs_exhausted_to_elastic =
         mj.walk_owns_this_qp && !stop_phase_on_qp_failure_ && linearization_violated &&
         (mj.qs.status == QpStatus::kNumericalError || mj.qs.status == QpStatus::kIterationLimit) &&
-        !e2_termination_to_elastic && !bound_refusal_to_elastic &&
+        !route.e2_termination_to_elastic && !route.bound_refusal_to_elastic &&
         !(st.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
           qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
           next_rung() != RetryRung::kNone);
@@ -1913,17 +1905,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return m;
         });
     };
-    std::optional<SqpElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
-        ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
-                                     mj.fallback_main_status, !projected_zero_refused);
+        route.ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
+                                           mj.fallback_main_status, !route.projected_zero_refused);
     }
     // THE ROW OF THE MAJOR'S ANSWER, `mj.qs`, whatever answered.
     const auto describe_answer = [&] {
         mj.row.qp_solved = true;
-        mj.row.elastic_applied = elastic_applied;
-        mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
-        mj.row.ladder = ladder_row;
+        mj.row.elastic_applied = route.elastic_applied;
+        mj.row.elastic_rho0_ceiling_hit = route.rho0_ceiling_hit;
+        mj.row.ladder = route.ladder_row;
         mj.row.qp_status = mj.qs.status;
         mj.row.qp_inexact_reason = mj.qs.inexact_reason;
         mj.row.qp_inexact_disposition = mj.qs.inexact_disposition;
@@ -1996,12 +1987,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // A refused projected zero step (THE PROJECTED ZERO STEP above) is not offered: its step,
     // already the projected one, is a zero step, which is no step to judge.
     // Nothing is certified here: the loop's KKT test is the only certificate.
-    bool failure_step_offered = false;
-    bool failure_step_rejected = false;
     const auto offer_failure_step = [&]() -> bool {
-        failure_step_offered = true;
-        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp && !projected_zero_refused &&
-            st.full_step_funnel == nullptr &&
+        route.failure_step_offered = true;
+        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp &&
+            !route.projected_zero_refused && st.full_step_funnel == nullptr &&
             mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
             mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
             qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
@@ -2049,7 +2038,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     st.retry_fp_valid = false;
                     return true;
                 }
-                failure_step_rejected = true;
+                route.failure_step_rejected = true;
             }
             ++st.out.counters.diagnostics.evals_values; // the trial was evaluated and not taken
         }
@@ -2062,7 +2051,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // point is offered here, ahead of the ladder: it stands on rows that the ladder would relax.
     // Not taken, it leaves this major to the ladder. A subproblem that is proved infeasible has no
     // such point and goes there at once.
-    if (mj.kernel_failed && rungs_exhausted_to_elastic) {
+    if (mj.kernel_failed && route.rungs_exhausted_to_elastic) {
         const SqpMajorRow untold = mj.row;
         describe_answer();
         if (offer_failure_step()) {
@@ -2073,14 +2062,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         mj.row = untold;
     }
-    if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
-        bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
+    if (mj.qs.status == QpStatus::kInfeasible || route.e2_termination_to_elastic ||
+        route.bound_refusal_to_elastic || route.rungs_exhausted_to_elastic) {
         const QpStatus main_qp_status = mj.fallback_report ? mj.fallback_main_status : mj.qs.status;
         mj.row.kernel_step = false; // from here on the step is the ladder's, if there is one
         const SqpElasticEntry entry =
             mj.fallback_report                      ? SqpElasticEntry::kIpqpFallback
             : mj.qs.status == QpStatus::kInfeasible ? SqpElasticEntry::kVerifiedInfeasible
-            : bound_refusal_to_elastic              ? SqpElasticEntry::kRefusedCertificate
+            : route.bound_refusal_to_elastic        ? SqpElasticEntry::kRefusedCertificate
                                                     : SqpElasticEntry::kWorkingSetTermination;
         // The window the ORIGINAL solve was given, folded into the
         // elastic problem's own box: `delta` is what the driver
@@ -2122,10 +2111,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         if (deadline_passed(st.kernel_deadline))
             return abandon_stopped_qp(st, mj, iter, row_at_xk, true, true);
-        rho0_ceiling_hit = report.rho0_ceiling_hit;
+        route.rho0_ceiling_hit = report.rho0_ceiling_hit;
         bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING
-        if (seam_exhaust_elastic) {
+        if (route.seam_exhaust_elastic) {
             ladder_usable = false;
         }
         if (!is_restoration_sub_driver_ &&
@@ -2176,12 +2165,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     opts_.qp.feasibility_tol)) {
                 const detail::TestReading reading = test_answer(st, seam, *elastic_answer);
                 if (reading == detail::TestReading::kPasses) {
-                    projected_zero_commit = true;
+                    route.projected_zero_commit = true;
                     ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                        detail::kExpSlotSqpBoxProjectionConvergedSteps);
                 } else if (reading == detail::TestReading::kBoundProductsOnly &&
                            projected_step_passes(st, seam, *elastic_answer)) {
-                    keep_projected_step = true;
+                    route.keep_projected_step = true;
                 } else {
                     Vec x_box;
                     (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(),
@@ -2197,7 +2186,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 
         const SqpElasticLadderRow lr =
             make_ladder_row(report, entry, main_qp_status, ladder_usable);
-        ladder_row = lr;
+        route.ladder_row = lr;
 
         if (!ladder_usable) {
             emit_message([&] {
@@ -2208,8 +2197,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             });
             mj.row.qp_solved = true;
             mj.row.elastic_applied = true;
-            mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
-            mj.row.ladder = ladder_row;
+            mj.row.elastic_rho0_ceiling_hit = route.rho0_ceiling_hit;
+            mj.row.ladder = route.ladder_row;
             // The MAIN QP's status; the final rung's is in `ladder`. Its inexact reason and
             // disposition travel with it: the IPQP fallback's own status (`fallback_main_status`)
             // is never kInexact, so on that route both are absent.
@@ -2332,8 +2321,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             replace_elastic_step(mj.qs);
         }
 #endif
-        elastic_applied = true;
-        elastic_weight_exhausted = report.weight_exhausted;
+        route.elastic_applied = true;
+        route.elastic_weight_exhausted = report.weight_exhausted;
         mj.relaxed_step_open = !report.closed_in_solver_units;
     }
 
@@ -2378,7 +2367,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return end_with_attempt(st, mj, MajorOutcome::kFinishQpFailure);
         }
         // THE FAILED SUBPROBLEM'S OWN STEP, unless it was offered ahead of the ladder.
-        if (!failure_step_offered && offer_failure_step()) {
+        if (!route.failure_step_offered && offer_failure_step()) {
             note_failure(false);
             push_history(st, mj, mj.row);
             return MajorOutcome::kCommitAccepted;
@@ -2414,7 +2403,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             if (replay) {
                 ++st.out.counters.diagnostics.qp_retry_replays;
             }
-            if (!failure_step_rejected && !replay) {
+            if (!route.failure_step_rejected && !replay) {
                 ++st.qp_failures_in_a_row;
             }
             // The two halves: the routed failures summed, and the longest
@@ -2564,17 +2553,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
             const bool raw_zero = raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm);
             if (!mj.row.region_limited &&
-                (projected_zero_commit || keep_projected_step || raw_zero) &&
+                (route.projected_zero_commit || route.keep_projected_step || raw_zero) &&
                 mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
                 // A STEP ONTO A BOUND, NOT REPLACED BY ZERO: where only the bounds' price times
                 // distance keeps x from passing with these multipliers and the projected step's
                 // end passes, zero would leave x refused at every major.
-                if (!projected_zero_commit && !keep_projected_step && mj.row.step_norm > 0.0) {
-                    keep_projected_step =
+                if (!route.projected_zero_commit && !route.keep_projected_step &&
+                    mj.row.step_norm > 0.0) {
+                    route.keep_projected_step =
                         test_answer(st, seam, mj.qs) == detail::TestReading::kBoundProductsOnly &&
                         projected_step_passes(st, seam, mj.qs);
                 }
-                if (!keep_projected_step) {
+                if (!route.keep_projected_step) {
                     mj.qs.x.setZero();
                     mj.x_trial = st.x;
                     mj.row.step_norm = 0.0;
@@ -2589,12 +2579,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // with these multipliers, the zero step is committed as x itself: such a point is not sent to
     // restoration, bounds or none.
     bool elastic_zero_passes = false;
-    if (elastic_applied && !keep_projected_step && !projected_zero_commit &&
+    if (route.elastic_applied && !route.keep_projected_step && !route.projected_zero_commit &&
         !mj.row.region_limited && mj.off_rows(mj.row.violation_l1, opts_.common.feasibility_tol) &&
         mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
         const detail::TestReading reading = test_answer(st, seam, mj.qs);
         if (reading == detail::TestReading::kBoundProductsOnly) {
-            keep_projected_step = projected_step_passes(st, seam, mj.qs);
+            route.keep_projected_step = projected_step_passes(st, seam, mj.qs);
         } else if (reading == detail::TestReading::kPasses) {
             mj.qs.x.setZero();
             mj.x_trial = st.x;
@@ -2657,8 +2647,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     hand_off_enabled = !detail::testing::EqualityBasisSeam::disable_hand_off;
 #endif
     // A kept step is not discarded by the hand-off.
-    if (zero_step && !keep_projected_step && !elastic_zero_passes && st.eqb.on && st.eqb.suspect &&
-        hand_off_enabled) {
+    if (zero_step && !route.keep_projected_step && !elastic_zero_passes && st.eqb.on &&
+        st.eqb.suspect && hand_off_enabled) {
         remember_unjudged_subproblem(st, mj);
         hand_off_equality_basis(st.eqb, st.out.equality_basis, seam.me());
         drop_row_coordinate_carries(st);
@@ -2674,8 +2664,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // NEITHER A KEPT STEP NOR A STEP AT A POINT THAT PASSES IS ONE: the end passes the whole test
     // (THE ELASTIC ZERO STEP above), whose feasibility is each row's violation, while h_old is
     // their sum.
-    const bool zero_elastic_exhaustion = zero_step && elastic_applied && !keep_projected_step &&
-                                         !elastic_zero_passes &&
+    const bool zero_elastic_exhaustion = zero_step && route.elastic_applied &&
+                                         !route.keep_projected_step && !elastic_zero_passes &&
                                          mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol);
     StepVerdict verdict = zero_elastic_exhaustion ? StepVerdict::kRestore
                           : zero_step ? StepVerdict::kAcceptObjectiveStep
@@ -2736,8 +2726,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 st.resto.entries, opts_.advanced.max_restoration_entries,
                 st.out.counters.steps_accepted, st.resto.accepted_at_resume);
             if (detail::elastic_step_requests_restoration(
-                    true, allow_restoration_, entry_ok, elastic_applied, elastic_weight_exhausted,
-                    true, mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol), h_lin,
+                    true, allow_restoration_, entry_ok, route.elastic_applied,
+                    route.elastic_weight_exhausted, true,
+                    mj.off_rows(mj.ctx.h_old, opts_.common.feasibility_tol), h_lin,
                     funnel->width())) {
                 verdict = StepVerdict::kRestore;
             }
@@ -2768,7 +2759,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // infinite violation would hand the subproblem kernel non-finite data. Such a
     // trial is simply rejected.
     if (verdict == StepVerdict::kReject && opts_.advanced.second_order_correction &&
-        !elastic_applied && mj.ctx.h_new > mj.ctx.h_old && mj.ev_trial.all_finite) {
+        !route.elastic_applied && mj.ctx.h_new > mj.ctx.h_old && mj.ev_trial.all_finite) {
         ++st.out.counters.soc_steps;
 
         // See build_soc_subproblem's own doc for the formula; ev.ce/

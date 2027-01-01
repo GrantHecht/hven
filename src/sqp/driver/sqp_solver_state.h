@@ -904,4 +904,28 @@ struct SqpSolverImpl::CallerPoint {
     detail::DeclaredDiagnostics diag;
 };
 
+// How a major came to the answer of its subproblem, from the QP engine's answer to the trial point.
+struct SqpSolverImpl::QpAnswerRoute {
+    bool elastic_applied = false;
+    // ElasticLadderReport::weight_exhausted of this major's own ladder. A step from the certified
+    // fallback's ladder (mj.fallback_report) leaves this FALSE even when that ladder was
+    // exhausted: conservative by design -- that route shrinks the radius as it always did.
+    bool elastic_weight_exhausted = false;
+    bool rho0_ceiling_hit = false;
+    bool projected_zero_commit = false;
+    bool projected_zero_refused = false;
+    // The projected step is committed as it is, not replaced by zero.
+    bool keep_projected_step = false;
+    // Which failure opens the elastic tier without a proof that the linearization is infeasible.
+    bool e2_termination_to_elastic = false;
+    bool bound_refusal_to_elastic = false;
+    bool rungs_exhausted_to_elastic = false;
+    std::optional<SqpElasticLadderRow> ladder_row;
+    bool failure_step_offered = false;
+    bool failure_step_rejected = false;
+#ifdef HVEN_TESTING
+    bool seam_exhaust_elastic = false;
+#endif
+};
+
 } // namespace hven::detail

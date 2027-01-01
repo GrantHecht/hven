@@ -2440,6 +2440,7 @@ class SqpSolverImpl {
     /// Forward-declared and nothing more, exactly as `SolveState` above.
     struct MajorState;
     struct CallerPoint;
+    struct QpAnswerRoute;
 
     /// @brief The kSsn dispatch arm.
     ///
