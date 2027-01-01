@@ -898,4 +898,10 @@ struct SqpSolverImpl::MajorState {
 #endif
 };
 
+// The iterate in the caller's units (SqpSolverImpl::caller_point).
+struct SqpSolverImpl::CallerPoint {
+    Vec x, lambda_e, lambda_i, z, ce, ci;
+    detail::DeclaredDiagnostics diag;
+};
+
 } // namespace hven::detail

@@ -2439,6 +2439,7 @@ class SqpSolverImpl {
     ///
     /// Forward-declared and nothing more, exactly as `SolveState` above.
     struct MajorState;
+    struct CallerPoint;
 
     /// @brief The kSsn dispatch arm.
     ///
@@ -2680,6 +2681,18 @@ class SqpSolverImpl {
     MajorOutcome run_major(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
+
+    /// The iterate in the caller's units.
+    CallerPoint caller_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                             bool want_diagnostics, bool want_rows = false, bool swept = false,
+                             const detail::DeclaredDiagnostics *carried = nullptr);
+
+    /// Takes what the row and the event of this major report of the iterate.
+    void measure_iterate(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// Adds one row, in the caller's units, to the history, and sends its trace line and event. The
+    /// only way a row reaches the history.
+    void push_history(SolveState &st, MajorState &mj, SqpMajorRow exported);
 
     /// @brief The reason a kInterrupted exit reports:
     ///        StopReason::kStopRequested when the stop token ended @p mj,

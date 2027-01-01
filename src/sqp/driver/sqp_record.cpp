@@ -24,10 +24,12 @@
 
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/solver/result_message.h>
+#include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_engine_selection.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
+#include "sqp_evaluation.h"
 #include "sqp_solver_internal.h"
 
 namespace hven::detail {
@@ -480,6 +482,440 @@ void SqpSolverImpl::emit_trace_fallback_verdict(const SqpFallbackVerdictTraceEve
 void SqpSolverImpl::emit_trace_iter(const IterationRecord &record) const {
     if (ipqp_trace_ != nullptr) {
         ipqp_trace_->on_iter(IterTraceEvent{record});
+    }
+}
+
+// THE ROW IS MEASURED IN THE SPACE THE SOLVE RUNS IN, and stays there
+// for as long as this function reads it -- `mj.row.violation_l1` seeds and
+// floors the funnel, `mj.row.f` and `mj.row.violation_l1` drive the
+// budgeted-mode best-iterate tracking, and every one of those
+// comparisons must be against the residuals the iteration itself is
+// gating on. It is `push_history` below that maps a COPY into the
+// caller's units on its way onto the solution, using the two
+// `mj.caller_row` measurements the export boundary cannot recompute from a
+// scalar -- see caller_scale_row_measures. Both are untouched, and unread,
+// on an unscaled solve.
+//
+// The fields describing THE ITERATE (as opposed to the subproblem
+// solved from it), factored out so the watchdog can re-take them
+// after a restore. Reads ev/kkt/delta, all by reference.
+// THE CURRENT POINT IN THE CALLER'S UNITS AND VARIABLES:
+// the point, its prices, its bound prices and the declared
+// constraint residuals, with the four shared diagnostics when asked and the
+// measurement is finite. The engine->caller map of `finish`: a row price picks
+// up its row factor and loses the objective factor, a bound price loses the
+// objective factor alone, a residual loses its row factor; then the column
+// layer's x = d x~, z = z~ / d. Evaluates nothing.
+//
+// THE DIAGNOSTICS ARE TAKEN AFTER BOTH MAPS, in the caller's variables and
+// against the caller's box: the Lagrangian gradient is the
+// engine's divided by obj * d_j (grad L~ = obj D grad L), so a column factor
+// never reaches a reported residual. Before this round they were taken
+// before the column map, so a column-scaled solve's events and best iterate
+// reported stationarity (and the box terms of feasibility and
+// complementarity) in the engine's variables.
+//
+// `swept` measures -- and returns -- the inequality prices AFTER the export's
+// sign repair (sweep_negative_face_prices), the prices a best iterate exports;
+// the Lagrangian gradient is re-folded by Ji^T (swept - lambda_i), no model
+// call. `carried`, when the sweep moved no price, is this point's measurement
+// at exactly these prices already in hand (the event's): it is carried, not
+// re-taken.
+SqpSolverImpl::CallerPoint SqpSolverImpl::caller_point(SolveState &st, MajorState &mj,
+                                                       AssemblyEvalSeam &seam,
+                                                       bool want_diagnostics, bool want_rows,
+                                                       bool swept,
+                                                       const detail::DeclaredDiagnostics *carried) {
+    CallerPoint cp;
+    const detail::ProblemScaling &sc = st.solve_scaling;
+    const bool scaled = sc.active;
+    cp.x = st.x;
+    cp.lambda_e = st.lambda_e;
+    cp.lambda_i = st.lambda_i;
+    cp.z = mj.kkt.z;
+    if (scaled) {
+        if (cp.lambda_e.size() == sc.eq_rows.size()) {
+            cp.lambda_e = (cp.lambda_e.array() * sc.eq_rows.array() / sc.obj).matrix();
+        }
+        if (cp.lambda_i.size() == sc.ineq_rows.size()) {
+            cp.lambda_i = (cp.lambda_i.array() * sc.ineq_rows.array() / sc.obj).matrix();
+        }
+        cp.z /= sc.obj;
+    }
+    // The swept prices, in the caller's units: the very vector attach_best_iterate
+    // exports (the repair is idempotent there).
+    Vec unswept_i;
+    bool moved = false;
+    if (swept) {
+        unswept_i = cp.lambda_i;
+        SsnCounters discarded;
+        sweep_negative_face_prices(cp.lambda_i, discarded);
+        moved = discarded.ssn_sign_swept > 0;
+    }
+    if ((want_diagnostics || want_rows) && mj.kkt.finite) {
+        cp.ce = st.ev.ce;
+        cp.ci = st.ev.ci;
+        if (scaled) {
+            if (cp.ce.size() == sc.eq_rows.size()) {
+                cp.ce.array() /= sc.eq_rows.array();
+            }
+            if (cp.ci.size() == sc.ineq_rows.size()) {
+                cp.ci.array() /= sc.ineq_rows.array();
+            }
+        }
+    }
+    // THE COLUMN LAYER'S MAP: the point and its bound prices go out
+    // in the caller's units, x = d x~, z = z~ / d.
+    const bool columns = column_units_ != nullptr && column_units_->size() == st.x.size();
+    if (columns) {
+        cp.x.array() *= column_units_->array();
+        if (cp.z.size() == column_units_->size()) {
+            cp.z.array() /= column_units_->array();
+        }
+    }
+    const bool fold_diag = want_diagnostics && mj.kkt.finite && (carried == nullptr || moved);
+    if (want_diagnostics && mj.kkt.finite && !fold_diag) {
+        cp.diag = *carried;
+    }
+    if (mj.kkt.finite && (columns || fold_diag)) {
+        // grad L in the caller's variables and units: / obj, then / d_j.
+        Vec grad_lag_c = mj.kkt.grad_lag;
+        if (scaled) {
+            grad_lag_c /= sc.obj;
+        }
+        if (columns && grad_lag_c.size() == column_units_->size()) {
+            grad_lag_c.array() /= column_units_->array();
+        }
+        bool refolded = true;
+        if (moved) {
+            // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
+            // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
+            if (st.ev.Ji.rows() == cp.lambda_i.size() && st.ev.Ji.cols() == grad_lag_c.size()) {
+                Vec w = cp.lambda_i - unswept_i;
+                if (scaled && w.size() == sc.ineq_rows.size()) {
+                    w.array() /= sc.ineq_rows.array();
+                }
+                Vec dg = st.ev.Ji.transpose() * w;
+                if (columns) {
+                    dg.array() /= column_units_->array();
+                }
+                grad_lag_c += dg;
+            } else {
+                refolded = false;
+            }
+        }
+        const AssemblyEvalSeam &box =
+            columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+        const double tol = opts_.common.feasibility_tol;
+        const bool formable = refolded && st.ev.grad.allFinite();
+        if (columns && cp.z.size() == cp.x.size()) {
+            // UNDER COLUMN FACTORS THE BOUND PRICES FOLLOW THE CALLER'S ACTIVITY ALONE, as
+            // the result's do. The engine's (its tolerance times the factor, in the caller's
+            // units) can price a variable the caller holds to be off its bound.
+            for (Index i = 0; i < cp.z.size(); ++i) {
+                if (cp.x(i) - box.lower()(i) <= tol || box.upper()(i) - cp.x(i) <= tol) {
+                    if (formable) {
+                        cp.z(i) = grad_lag_c(i);
+                    }
+                } else {
+                    cp.z(i) = 0.0;
+                }
+            }
+        } else if (moved && formable) {
+            // THE BOUND PRICES BELONG TO THE EXPORTED ROW PRICES, as in `finish`: where one
+            // was set to 0 they are formed again from grad L there.
+            cp.z = reform_bound_prices(cp.z, grad_lag_c, cp.x, box.lower(), box.upper(), tol);
+        }
+        if (fold_diag) {
+            cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
+                cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, box.lower(), box.upper(), {},
+                tol);
+            if (!refolded) {
+                // No Jacobian to re-fold with: the price-reading measure is unmeasured.
+                cp.diag.stationarity = std::numeric_limits<double>::quiet_NaN();
+            }
+        }
+    }
+    return cp;
+}
+
+void SqpSolverImpl::measure_iterate(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
+    // THE WHOLE OF WHAT THIS ROW'S EVENT WILL REPORT (widened
+    // from the two price blocks to the complete measurement),
+    // snapshotted HERE rather than read live at the push. `mj.kkt` and
+    // `st.ev` above describe THIS point and `mj.kkt.grad_lag` was folded at
+    // exactly these prices; four of the ten push sites sit AFTER an
+    // `enter_restoration` that has already replaced `st.x` and, on the
+    // resumed route, `st.ev`, so a live read there mixed two points inside
+    // one event. See MajorState::event_x for the measurement.
+    //
+    // THE ENGINE->CALLER MAP IS APPLIED HERE TOO, so the push maps nothing:
+    // a row price picks up its own row factor and loses the objective
+    // factor, a bound price loses the objective factor alone (no bound is
+    // scaled), a constraint residual loses its row factor, and the
+    // Lagrangian gradient -- homogeneous of degree one in the objective
+    // factor once the row prices are mapped with it -- loses the objective
+    // factor too. That is `finish`'s own map (problem_scaling.h); a no-op,
+    // and a copy elided, on an unscaled solve.
+    //
+    // Copied only when a callback is installed, so a solve without one pays
+    // nothing at all. Re-taken with the rest of the row when the watchdog
+    // restores an earlier iterate, which is why it lives in this lambda.
+    //
+    // AND ONLY WHAT THE CONSUMER DECLARED. Each payload bit
+    // selects its members of this snapshot; the diagnostics are computed
+    // FROM the mapped point, so a mask without kVectors still takes it and
+    // then EMPTIES what it did not ask for; a kScalars mask takes none of it.
+    const bool want_vectors =
+        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kVectors);
+    const bool want_diagnostics =
+        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kDiagnostics);
+    const bool want_constraints =
+        iteration_callback_ && payload_requests(iteration_payload_, IterationPayload::kConstraints);
+    const bool want_sides =
+        iteration_callback_ &&
+        payload_requests(iteration_payload_, IterationPayload::kBoundMultipliers);
+    auto snapshot_populated = [&mj] {
+        return mj.event_x.size() != 0 || mj.event_lambda_e.size() != 0 ||
+               mj.event_lambda_i.size() != 0 || mj.event_z.size() != 0 || mj.event_ce.size() != 0 ||
+               mj.event_ci.size() != 0;
+    };
+    // The snapshot members, emptied. A mask NARROWED from inside a
+    // callback takes effect at the next event, so a stale snapshot taken
+    // under a wider mask must not survive into one taken under this.
+    auto drop_snapshot = [&mj, &snapshot_populated] {
+        if (snapshot_populated()) {
+            mj.event_x.resize(0);
+            mj.event_lambda_e.resize(0);
+            mj.event_lambda_i.resize(0);
+            mj.event_z.resize(0);
+            mj.event_ce.resize(0);
+            mj.event_ci.resize(0);
+        }
+    };
+    if (iteration_callback_) {
+        // Left at DeclaredDiagnostics' NaN default unless the mask asks for
+        // them AND something was measured here -- the non-finite-start row
+        // is the second case, and a zero would read as a converged
+        // residual. Under a mask that omits them the same NaN means NOT
+        // REQUESTED (solver/solve_result.h's IterationPayload).
+        mj.event_diag = detail::DeclaredDiagnostics{};
+        mj.event_rows_measured = false;
+    }
+    mj.event_diag_taken = false;
+    if (want_vectors || want_diagnostics || want_constraints || want_sides) {
+        // THE MAP, ONE DEFINITION (caller_point above): shared with the best
+        // tracker, so an event and best_iterate describe a point in one arithmetic.
+        CallerPoint cp = caller_point(st, mj, seam, want_diagnostics, want_constraints);
+        drop_snapshot();
+        if (want_vectors) {
+            mj.event_x = std::move(cp.x);
+            mj.event_lambda_e = std::move(cp.lambda_e);
+            mj.event_lambda_i = std::move(cp.lambda_i);
+        }
+        if (want_vectors || want_sides) {
+            mj.event_z = std::move(cp.z);
+        }
+        if (want_constraints) {
+            mj.event_ce = std::move(cp.ce);
+            mj.event_ci = std::move(cp.ci);
+            mj.event_rows_measured = mj.kkt.finite;
+        }
+        if (want_diagnostics) {
+            mj.event_diag = cp.diag;
+            mj.event_diag_taken = mj.kkt.finite;
+        }
+    } else if (iteration_callback_) {
+        // A SCALARS-ONLY CONSUMER. Nothing is snapshotted; the only work
+        // here is the size check that keeps a wider mask's snapshot from
+        // surviving a narrowing.
+        drop_snapshot();
+    } else if (snapshot_populated()) {
+        // AND A SOLVE WITH NO CALLBACK COPIES NOTHING,
+        // checked rather than asserted in prose. The snapshot members are
+        // written at this one statement and nowhere else, so on a major
+        // whose driver has no callback they must still be the empty vectors
+        // MajorState default-constructed them as. Every no-callback push in
+        // the whole suite runs this branch, which is what makes "a solve
+        // without a callback pays nothing" a fact rather than a claim about
+        // where an `if` happens to sit.
+        throw std::logic_error(
+            "SqpSolver::solve: the iteration event's measurement snapshot is populated on "
+            "a solve with no callback installed");
+    }
+    mj.row.f = st.ev.f;
+    mj.row.stationarity = mj.kkt.stationarity;
+    mj.row.feasibility = mj.kkt.feasibility;
+    mj.row.complementarity = mj.kkt.complementarity;
+    mj.row.tested_stationarity = mj.kkt.stationarity;
+    mj.row.tested_feasibility = mj.kkt.feasibility;
+    mj.row.tested_complementarity = mj.kkt.complementarity;
+    mj.row.kkt_residual = mj.kkt.residual();
+    mj.row.violation_l1 = constraint_violation_l1(st.ev);
+    mj.row.tr_radius = st.delta;
+    mj.row.factorizations_at_point = st.out.counters.factorizations;
+    mj.row_point = st.x;
+    // ALSO ON A COLUMN-SCALED SOLVE: the convergence test's
+    // caller-unit feasibility guard reads it, and push_history maps a history
+    // row's caller-unit stationarity and feasibility from it under the column
+    // layer (with or without the row layer).
+    if (st.solve_scaling.active || column_units_ != nullptr) {
+        mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
+                                                  st.solve_scaling, column_units_);
+        mj.caller_guard = true;
+        if (column_units_ != nullptr) {
+            mj.caller_row.stationarity = caller_unit_stationarity(
+                mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                kkt_bound_tol_, st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
+                *column_units_);
+        }
+        if (!mj.kkt.finite) {
+            // The engine-scale columns are NaN here by construction
+            // (evaluate_kkt's non-finite arm), and the caller-scale
+            // ones say the same thing: nothing was measured at this
+            // point, in either space.
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            mj.caller_row.feasibility = nan;
+        }
+    }
+}
+
+// THE EXPORT OF ONE HISTORY ROW, and the only way a row reaches
+// `out.history`. On a scaled solve the six scale-carrying columns are
+// mapped to the caller's units here, so that the iteration table
+// (sqp_print.cpp) and the terminal fields it sits under are ONE scale:
+// f, stationarity and complementarity divide by `sf` (each is
+// homogeneous of degree one in it -- problem_scaling.h's multiplier
+// map), the two row-aggregate columns come from the measurement, and
+// kkt_residual is re-folded from the mapped halves exactly as
+// SqpKkt::residual() folds the unmapped ones. A no-op when unscaled,
+// where it is a move onto the vector and nothing else.
+void SqpSolverImpl::push_history(SolveState &st, MajorState &mj, SqpMajorRow exported) {
+#ifdef HVEN_TESTING
+    if (!is_restoration_sub_driver_) {
+        detail::testing::SqpLadderSeam::kernel_steps.push_back(exported.kernel_step);
+    }
+#endif
+    if (st.solve_scaling.active) {
+        exported.f /= st.solve_scaling.obj;
+        exported.stationarity /= st.solve_scaling.obj;
+        exported.complementarity /= st.solve_scaling.obj;
+        exported.feasibility = mj.caller_row.feasibility;
+        exported.violation_l1 = mj.caller_row.violation_l1;
+        exported.kkt_residual = std::max(exported.stationarity, exported.feasibility);
+    }
+    // THE COLUMN LAYER TOO (2026-12, false-opt (c)): stationarity is a per-variable
+    // measure, so dividing the scaled maximum by the objective factor alone left a
+    // column factor in it -- `stationarity_caller` on hs033's fired start read 0.5
+    // (= d_3) where the caller's residual was 1. Each component is divided by its
+    // own obj * d_j, the ceiling's measure; feasibility (rows and box) is the
+    // caller-unit measure the guard reads. Complementarity stays as it is: no column
+    // factor enters a row's value or a bound's price times its distance, and this export
+    // reads the solve's own active set.
+    if (column_units_ != nullptr) {
+        exported.stationarity = mj.caller_row.stationarity;
+        exported.feasibility = mj.caller_row.feasibility;
+        exported.violation_l1 = mj.caller_row.violation_l1;
+        exported.kkt_residual = std::max(exported.stationarity, exported.feasibility);
+    }
+    // I19-1, REPORT-ONLY: this row's work since the previous row, and the clock. Nothing
+    // reads these back.
+    exported.qp_minor_iterations_total = st.out.counters.qp_minor_iters - st.row_work_base_minor;
+    exported.qp_factorizations_total = st.out.counters.factorizations - st.row_work_base_fact;
+    exported.factorizations_delta = st.out.counters.factorizations - st.row_delta_base_fact;
+    st.row_work_base_minor = st.out.counters.qp_minor_iters;
+    st.row_work_base_fact = st.out.counters.factorizations;
+    st.row_delta_base_fact = st.out.counters.factorizations;
+    exported.t_s =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count();
+    // THE STREAM EQUALS `history`, IN CALLER UNITS: emitted here, after
+    // the map and before the push, so `major` is this row's index in
+    // the vector and all six push sites are covered by one site.
+    // The record is built unconditionally: it IS `history`'s row (always on), and the
+    // trace emits the same object.
+    // THE RECORD IS THE POINT PLUS THE ATTEMPT THAT ENDED THERE: the attempt is the
+    // previous pushed row's, and step_norm is the displacement between the two rows' points
+    // over x in the caller's units (a restoration sub-solve: its x-block, in the parent's
+    // column units) -- 0 after a rejected attempt, the whole phase after a hand-back.
+    const SolveState::PushedRow *prev = st.prev_pushed ? &*st.prev_pushed : nullptr;
+    std::optional<double> reached_norm;
+    if (prev != nullptr && prev->point.size() == mj.row_point.size()) {
+        const Vec *units = is_restoration_sub_driver_ ? step_limit_factors_ : column_units_;
+        const Index block = is_restoration_sub_driver_ && step_limit_block_ >= 0
+                                ? std::min<Index>(step_limit_block_, mj.row_point.size())
+                                : mj.row_point.size();
+        double moved = 0.0;
+        for (Index j = 0; j < block; ++j) {
+            double d = mj.row_point[j] - prev->point[j];
+            if (units != nullptr && j < units->size()) {
+                d *= (*units)[j];
+            }
+            moved = std::max(moved, std::abs(d));
+        }
+        reached_norm = moved;
+    }
+    IterationRecord record =
+        make_sqp_iteration_record(exported, prev != nullptr ? &prev->row : nullptr,
+                                  prev != nullptr ? prev->mode : mj.row_qp_mode, reached_norm,
+                                  static_cast<Index>(st.out.history.size()),
+                                  trace_mode_of(opts_.qp_mode), is_restoration_sub_driver_ ? 1 : 0);
+    if (ipqp_trace_ != nullptr) {
+        emit_trace_iter(record);
+    }
+    // THE ITERATION EVENT, AT THE SAME SITE AND IN THE SAME UNITS:
+    // after the trace emit and before the push, so the callback,
+    // the `sqp.major` stream and `history` are one row, in one order, in
+    // the caller's units -- and so the `rows_pushed` identity below covers
+    // the callback too. `exported` is already mapped; everything else the
+    // event carries was mapped at MEASURE TIME, from the point and the
+    // prices this row was measured at.
+    if (iteration_callback_) {
+        fire_iteration_event(st, exported, mj, record);
+    }
+    if (st.mb.snap_row == static_cast<Index>(st.out.history.size())) {
+        st.mb.snap.step_norm = record.step_norm;
+        st.mb.snap.sqp = record.sqp;
+        st.mb.snap.sqp->depth = 0;
+    }
+    // THE SECOND-ORDER COUNTERS: counted when the public record is pushed,
+    // never when the row is built, so an attempt no record exposes is not counted.
+    if (record.sqp && record.sqp->qp_second_order) {
+        switch (*record.sqp->qp_second_order) {
+        case QpSecondOrder::kCertified:
+            ++st.out.counters.diagnostics.qp_second_order_certified;
+            break;
+        case QpSecondOrder::kConvex:
+            ++st.out.counters.diagnostics.qp_second_order_convex;
+            break;
+        case QpSecondOrder::kIndicated:
+            ++st.out.counters.diagnostics.qp_second_order_indicated;
+            break;
+        case QpSecondOrder::kUnverified:
+            ++st.out.counters.diagnostics.qp_second_order_unverified;
+            break;
+        }
+    }
+    st.out.history.push_back(std::move(record));
+    st.prev_pushed = SolveState::PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
+    ++st.rows_pushed;
+    // AND NOTHING ELSE MAY PUSH: the identity is what makes
+    // `rows_pushed` a reading of `history` rather than of this lambda.
+    if (st.rows_pushed != static_cast<Index>(st.out.history.size())) {
+        throw std::logic_error(
+            fmt::format("SqpSolver::solve: the history holds {} rows after {} pushes -- something "
+                        "other than push_history wrote to it, so the trace stream and the history "
+                        "no longer describe the same rows",
+                        st.out.history.size(), st.rows_pushed));
+    }
+    // AND NOTHING ELSE MAY FIRE THE CALLBACK, the same identity read from
+    // the other side. Together with the one above it is what
+    // makes "one event per history row" a checked fact rather than a claim
+    // about where the call happens to sit.
+    if (iteration_callback_ && st.events_fired != st.rows_pushed) {
+        throw std::logic_error(
+            fmt::format("SqpSolver::solve: {} iteration events fired against {} history rows -- "
+                        "something other than push_history called the iteration callback",
+                        st.events_fired, st.rows_pushed));
     }
 }
 
