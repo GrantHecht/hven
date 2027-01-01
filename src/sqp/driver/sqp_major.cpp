@@ -1751,6 +1751,238 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::shrink_or_restore_after_rejection(
     return MajorOutcome::kContinue;
 }
 
+#ifdef HVEN_TESTING
+void SqpSolverImpl::forge_qp_answer_for_tests(SolveState &st, MajorState &mj,
+                                              QpAnswerRoute &route) {
+    if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
+        mj.qs.status == QpStatus::kOptimal && !mj.fallback_report) {
+        --detail::testing::SqpLadderSeam::corrupt_optimal_qps;
+        corrupt_optimal_answer(mj.qs);
+    }
+    {
+        using detail::testing::SqpLadderSeam;
+        const bool eligible = SqpLadderSeam::fail_walk_qps > 0 && !is_restoration_sub_driver_ &&
+                              mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
+                              (!SqpLadderSeam::only_after_resume || st.resto.used);
+        if (eligible && SqpLadderSeam::pass_walk_qps > 0) {
+            --SqpLadderSeam::pass_walk_qps;
+        } else if (eligible) {
+            --SqpLadderSeam::fail_walk_qps;
+            ++SqpLadderSeam::forced;
+            const std::vector<double> &target = SqpLadderSeam::forced_point;
+            if (!target.empty()) {
+                mj.qs.x =
+                    Eigen::Map<const Vec>(target.data(), static_cast<Index>(target.size())) - st.x;
+            }
+            mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
+                                                             : QpStatus::kNumericalError;
+            // The walk's own failed exit leaves its border cache untrustworthy.
+            if (mj.walk_engine != nullptr) {
+                mj.walk_engine->invalidate_hot_state();
+            }
+            mj.qs.inexact_reason.reset();
+            mj.qs.inexact_disposition.reset();
+            mj.qs.lambda_e.setZero();
+            mj.qs.lambda_i.setZero();
+            mj.qs.z.setZero();
+            if (SqpLadderSeam::as_e2_termination) {
+                mj.qs.counters.diagnostics.dep_blocker_terminations = 1;
+            }
+            if (SqpLadderSeam::as_bound_refusal) {
+                mj.qs.counters.diagnostics.certificate_bound_refusals = 1;
+            }
+            if (SqpLadderSeam::as_row_refusal) {
+                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
+            }
+            if (SqpLadderSeam::as_stagnation_stop) {
+                mj.qs.counters.diagnostics.stagnation_stops = 1;
+            }
+            if (SqpLadderSeam::as_replay) {
+                mj.qs.counters.minor_iters = 0;
+                mj.qs.counters.factorizations = 0;
+            }
+        }
+        // THE TRIAL'S BOX (v0.2.2): a chosen step in place of a solved one.
+        if (SqpLadderSeam::replace_optimal_walk_steps > 0 && !is_restoration_sub_driver_ &&
+            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
+            static_cast<Index>(SqpLadderSeam::replacement_step.size()) == mj.qs.x.size()) {
+            --SqpLadderSeam::replace_optimal_walk_steps;
+            ++SqpLadderSeam::replaced_optimal_walk_steps;
+            mj.qs.x =
+                Eigen::Map<const Vec>(SqpLadderSeam::replacement_step.data(),
+                                      static_cast<Index>(SqpLadderSeam::replacement_step.size()));
+        }
+        // ZERO-STEP AGREEMENT: a no-motion walk step of the restoration sub-driver carries
+        // rounding noise below the walk's own tolerance (see SqpLadderSeam).
+        if (SqpLadderSeam::perturb_restoration_walk_step > 0.0 && is_restoration_sub_driver_ &&
+            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal && mj.qs.x.size() > 0 &&
+            mj.qs.x.lpNorm<Eigen::Infinity>() <=
+                qp_no_motion_tol(opts_.qp.feasibility_tol, mj.qs.x.lpNorm<Eigen::Infinity>())) {
+            const double v = SqpLadderSeam::perturb_restoration_walk_step;
+            mj.qs.x(mj.qs.x.size() > 4 ? 2 : 0) += v;
+            if (mj.qs.x.size() > 4) {
+                mj.qs.x(4) -= v;
+            }
+            ++SqpLadderSeam::perturbed_restoration_steps;
+        }
+        // THE RESTORATION SUB-DRIVER'S OWN KNOB: a walk subproblem of the
+        // phase that fails on the exact model, which is what kModelThenRegularized reads.
+        if (SqpLadderSeam::fail_restoration_walk_qps > 0 && is_restoration_sub_driver_ &&
+            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
+            SqpLadderSeam::pass_restoration_walk_qps > 0) {
+            --SqpLadderSeam::pass_restoration_walk_qps;
+        } else if (SqpLadderSeam::fail_restoration_walk_qps > 0 && is_restoration_sub_driver_ &&
+                   mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal) {
+            --SqpLadderSeam::fail_restoration_walk_qps;
+            ++SqpLadderSeam::forced_restoration;
+            mj.qs.status = QpStatus::kNumericalError;
+            mj.qs.inexact_reason.reset();
+            mj.qs.inexact_disposition.reset();
+            mj.qs.lambda_e.setZero();
+            mj.qs.lambda_i.setZero();
+            mj.qs.z.setZero();
+            if (SqpLadderSeam::restoration_as_row_refusal) {
+                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
+            }
+            // ... or as an infeasible subproblem whose elastic ladder is exhausted.
+            if (SqpLadderSeam::exhaust_restoration_elastic > 0) {
+                --SqpLadderSeam::exhaust_restoration_elastic;
+                mj.qs.status = QpStatus::kInfeasible;
+                route.seam_exhaust_elastic = true;
+            }
+        }
+    }
+}
+#endif
+
+bool SqpSolverImpl::place_trial_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                                      QpAnswerRoute &route) {
+    // THE TRIAL POINT, VALUES ONLY FIRST (the eval-economics
+    // rule). funnel.h's judge() reads StepContext, and every
+    // field of it (f_old/f_new/h_old/h_new/pred_df/tr_active/
+    // rejections_at_iterate -- confirmed against funnel.h's
+    // own struct) comes from f/cE/cI or from the QP already solved,
+    // NEVER from a gradient or a Jacobian; build_soc_subproblem below
+    // reads only ev.ce/ev.ci and ev_trial.ce/ev_trial.ci for the same
+    // reason. So the trial is evaluated through eval_nlp_values here,
+    // and stays that way through every REJECTED outcome (including a
+    // rejected-then-SOC-rejected one) -- on a rejection-heavy
+    // fixture this is the entire saving, since the rejected majority
+    // never pays for a gradient or a Jacobian it was always going to
+    // throw away. ONE EXCEPTION IS AN ACCEPTANCE (a second, the
+    // restoration seed, is at the request sites below): an accepted
+    // trial's `ev_trial` becomes the next iterate's `ev` (see MODEL
+    // EVALUATION), which the convergence test and the next
+    // subproblem both need in full -- so the direct-accept branch
+    // below (the ACCEPTED... section's `else`) upgrades it in place
+    // (upgrade_to_full) the moment that is known, and a SOC-promoted
+    // acceptance upgrades `ev_soc` instead, right where its own
+    // promotion is decided -- `ev_trial` in that case is never
+    // upgraded at all, because nothing downstream ever reads it
+    // again.
+    //
+    // THE TRIAL'S BOX (v0.2.2; project_step_onto_box). The subproblem's step is off its box by
+    // the QP engine's own tolerance, so x + p can leave the variable bounds, and a model that is
+    // undefined outside them (sqrt or log at a bound) would be evaluated there. The step is
+    // projected onto the box around x and the trial formed from it, so the trial is inside the
+    // bounds exactly; `qs.x` holds the projected step from here on, and everything below reads
+    // it: the step norm (the zero-step test, the radius updates), the predicted decrease, the
+    // linearized violation and the second-order correction's right-hand side. The multipliers
+    // stay the subproblem's. When nothing is clamped `qs.x` and the trial are bitwise what they
+    // were, so a solve in which no projection fires is unchanged.
+    //
+    // A PROJECTED ZERO STEP IS x ITSELF. When the projection changed a step that was already a
+    // zero step by the test below (not region-limited, within qp_no_motion_tol) and is one still,
+    // what is left of it is the subproblem's rounding residue less the coordinates the clamp
+    // removed, not a step the subproblem chose: the trial is x (p' := 0), KLV's d = 0. So is a
+    // step above the tolerance that the projection turns into a zero step at a point the
+    // convergence test passes with the answer's multipliers (projected_zero_commit, THE
+    // PROJECTED ZERO STEP above); where that test fails such a step never reaches here on the
+    // main subproblem or below feas_tol on the elastic tier (it is refused above). An elastic one
+    // above feas_tol keeps its projected remainder; an elastic zero step above feas_tol is asked
+    // after this block before it is routed as exhaustion. A zero step the projection did not change
+    // is committed as it stands (x + p, p within the tolerance), with the subproblem's multipliers,
+    // and the next major's convergence test asks exactly that pair, so nothing is asked of it here.
+    // So is a projected step whose end passes the test where only the bounds' products keep x from
+    // passing (keep_projected_step).
+    {
+        const double raw_norm = mj.row.step_norm;
+        const detail::BoxProjectedStep b =
+            detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), mj.qs.x, mj.x_trial);
+        count_box_projection(st.out.counters.diagnostics.experimental, b);
+        if (b.step_changed) {
+            mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+            const bool raw_zero = raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm);
+            if (!mj.row.region_limited &&
+                (route.projected_zero_commit || route.keep_projected_step || raw_zero) &&
+                mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
+                // A STEP ONTO A BOUND, NOT REPLACED BY ZERO: where only the bounds' price times
+                // distance keeps x from passing with these multipliers and the projected step's
+                // end passes, zero would leave x refused at every major.
+                if (!route.projected_zero_commit && !route.keep_projected_step &&
+                    mj.row.step_norm > 0.0) {
+                    route.keep_projected_step =
+                        test_answer(st, seam, mj.qs) == detail::TestReading::kBoundProductsOnly &&
+                        projected_step_passes(st, seam, mj.qs);
+                }
+                if (!route.keep_projected_step) {
+                    mj.qs.x.setZero();
+                    mj.x_trial = st.x;
+                    mj.row.step_norm = 0.0;
+                }
+            }
+        }
+    }
+    // AN ELASTIC ZERO STEP AT h > feas_tol IS ASKED BEFORE IT IS CALLED EXHAUSTED
+    // (zero_elastic_exhaustion below), whether or not the projection changed it: h is the rows'
+    // summed violation, the test reads each row's. Where only the bounds' products keep x from
+    // passing and the end of the step passes, the step is kept. Where x passes the whole test
+    // with these multipliers, the zero step is committed as x itself: such a point is not sent to
+    // restoration, bounds or none.
+    bool elastic_zero_passes = false;
+    if (route.elastic_applied && !route.keep_projected_step && !route.projected_zero_commit &&
+        !mj.row.region_limited && mj.off_rows(mj.row.violation_l1, opts_.common.feasibility_tol) &&
+        mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
+        const detail::TestReading reading = test_answer(st, seam, mj.qs);
+        if (reading == detail::TestReading::kBoundProductsOnly) {
+            route.keep_projected_step = projected_step_passes(st, seam, mj.qs);
+        } else if (reading == detail::TestReading::kPasses) {
+            mj.qs.x.setZero();
+            mj.x_trial = st.x;
+            mj.row.step_norm = 0.0;
+            elastic_zero_passes = true;
+        }
+    }
+    return elastic_zero_passes;
+}
+
+void SqpSolverImpl::measure_trial(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam) {
+    mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
+
+    mj.ctx.f_old = st.ev.f;
+    mj.ctx.f_new = mj.ev_trial.f;
+    mj.ctx.h_old = mj.row.violation_l1;
+    mj.ctx.h_new = constraint_violation_l1(mj.ev_trial);
+    mj.ctx.pred_df = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
+                                  : predicted_decrease(st.qp, mj.qs.x);
+    mj.ctx.tr_active = mj.row.region_limited;
+    mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
+    mj.row.switching_ratio = detail::switching_ratio_value(
+        mj.ctx.pred_df, detail::kFunnelDelta * mj.ctx.h_old * mj.ctx.h_old);
+    // I19-1, REPORT-ONLY: what the judgement below sees, in the caller's units. Nothing in this
+    // block is read back, and `mj.ctx` is untouched.
+    {
+        const detail::ProblemScaling &sc = st.solve_scaling;
+        mj.row.pred_df = sc.active ? mj.ctx.pred_df / sc.obj : mj.ctx.pred_df;
+        mj.row.f_trial = sc.active ? mj.ev_trial.f / sc.obj : mj.ev_trial.f;
+        mj.row.h_trial = violation_l1_caller_units(mj.ev_trial.ce, mj.ev_trial.ci, sc);
+        mj.row.h_lin = linearized_violation_l1(st.qp, mj.qs.x, seam.me(), seam.mi(), sc);
+        if (!mj.row.h_lin) { // the subproblem carries fewer rows than the model
+            mj.row.h_lin = detail::linearized_violation_all_rows(st.ev, mj.qs.x, sc);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // ONE MAJOR, from the KKT measurement of the iterate it
 // starts at to the history row it emits, returning the CONTROL DECISION its
@@ -2069,104 +2301,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     route.rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
     mj.relaxed_step_open = mj.fallback_report && !mj.fallback_report->closed_in_solver_units;
 #ifdef HVEN_TESTING
-    if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
-        mj.qs.status == QpStatus::kOptimal && !mj.fallback_report) {
-        --detail::testing::SqpLadderSeam::corrupt_optimal_qps;
-        corrupt_optimal_answer(mj.qs);
-    }
-    {
-        using detail::testing::SqpLadderSeam;
-        const bool eligible = SqpLadderSeam::fail_walk_qps > 0 && !is_restoration_sub_driver_ &&
-                              mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
-                              (!SqpLadderSeam::only_after_resume || st.resto.used);
-        if (eligible && SqpLadderSeam::pass_walk_qps > 0) {
-            --SqpLadderSeam::pass_walk_qps;
-        } else if (eligible) {
-            --SqpLadderSeam::fail_walk_qps;
-            ++SqpLadderSeam::forced;
-            const std::vector<double> &target = SqpLadderSeam::forced_point;
-            if (!target.empty()) {
-                mj.qs.x =
-                    Eigen::Map<const Vec>(target.data(), static_cast<Index>(target.size())) - st.x;
-            }
-            mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
-                                                             : QpStatus::kNumericalError;
-            // The walk's own failed exit leaves its border cache untrustworthy.
-            if (mj.walk_engine != nullptr) {
-                mj.walk_engine->invalidate_hot_state();
-            }
-            mj.qs.inexact_reason.reset();
-            mj.qs.inexact_disposition.reset();
-            mj.qs.lambda_e.setZero();
-            mj.qs.lambda_i.setZero();
-            mj.qs.z.setZero();
-            if (SqpLadderSeam::as_e2_termination) {
-                mj.qs.counters.diagnostics.dep_blocker_terminations = 1;
-            }
-            if (SqpLadderSeam::as_bound_refusal) {
-                mj.qs.counters.diagnostics.certificate_bound_refusals = 1;
-            }
-            if (SqpLadderSeam::as_row_refusal) {
-                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
-            }
-            if (SqpLadderSeam::as_stagnation_stop) {
-                mj.qs.counters.diagnostics.stagnation_stops = 1;
-            }
-            if (SqpLadderSeam::as_replay) {
-                mj.qs.counters.minor_iters = 0;
-                mj.qs.counters.factorizations = 0;
-            }
-        }
-        // THE TRIAL'S BOX (v0.2.2): a chosen step in place of a solved one.
-        if (SqpLadderSeam::replace_optimal_walk_steps > 0 && !is_restoration_sub_driver_ &&
-            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
-            static_cast<Index>(SqpLadderSeam::replacement_step.size()) == mj.qs.x.size()) {
-            --SqpLadderSeam::replace_optimal_walk_steps;
-            ++SqpLadderSeam::replaced_optimal_walk_steps;
-            mj.qs.x =
-                Eigen::Map<const Vec>(SqpLadderSeam::replacement_step.data(),
-                                      static_cast<Index>(SqpLadderSeam::replacement_step.size()));
-        }
-        // ZERO-STEP AGREEMENT: a no-motion walk step of the restoration sub-driver carries
-        // rounding noise below the walk's own tolerance (see SqpLadderSeam).
-        if (SqpLadderSeam::perturb_restoration_walk_step > 0.0 && is_restoration_sub_driver_ &&
-            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal && mj.qs.x.size() > 0 &&
-            mj.qs.x.lpNorm<Eigen::Infinity>() <=
-                qp_no_motion_tol(opts_.qp.feasibility_tol, mj.qs.x.lpNorm<Eigen::Infinity>())) {
-            const double v = SqpLadderSeam::perturb_restoration_walk_step;
-            mj.qs.x(mj.qs.x.size() > 4 ? 2 : 0) += v;
-            if (mj.qs.x.size() > 4) {
-                mj.qs.x(4) -= v;
-            }
-            ++SqpLadderSeam::perturbed_restoration_steps;
-        }
-        // THE RESTORATION SUB-DRIVER'S OWN KNOB: a walk subproblem of the
-        // phase that fails on the exact model, which is what kModelThenRegularized reads.
-        if (SqpLadderSeam::fail_restoration_walk_qps > 0 && is_restoration_sub_driver_ &&
-            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
-            SqpLadderSeam::pass_restoration_walk_qps > 0) {
-            --SqpLadderSeam::pass_restoration_walk_qps;
-        } else if (SqpLadderSeam::fail_restoration_walk_qps > 0 && is_restoration_sub_driver_ &&
-                   mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal) {
-            --SqpLadderSeam::fail_restoration_walk_qps;
-            ++SqpLadderSeam::forced_restoration;
-            mj.qs.status = QpStatus::kNumericalError;
-            mj.qs.inexact_reason.reset();
-            mj.qs.inexact_disposition.reset();
-            mj.qs.lambda_e.setZero();
-            mj.qs.lambda_i.setZero();
-            mj.qs.z.setZero();
-            if (SqpLadderSeam::restoration_as_row_refusal) {
-                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
-            }
-            // ... or as an infeasible subproblem whose elastic ladder is exhausted.
-            if (SqpLadderSeam::exhaust_restoration_elastic > 0) {
-                --SqpLadderSeam::exhaust_restoration_elastic;
-                mj.qs.status = QpStatus::kInfeasible;
-                route.seam_exhaust_elastic = true;
-            }
-        }
-    }
+    forge_qp_answer_for_tests(st, mj, route);
 #endif
     // THE OPTIMAL-ANSWER GUARD (v0.2.1; see demote_unusable_optimal_answer). From here down a
     // kOptimal `mj.qs` is this major's answer, whichever kernel or tier produced it (the walk, the
@@ -2252,127 +2387,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.pending_rung = RetryRung::kNone;
     st.retry_fp_valid = false;
 
-    // THE TRIAL POINT, VALUES ONLY FIRST (the eval-economics
-    // rule). funnel.h's judge() reads StepContext, and every
-    // field of it (f_old/f_new/h_old/h_new/pred_df/tr_active/
-    // rejections_at_iterate -- confirmed against funnel.h's
-    // own struct) comes from f/cE/cI or from the QP already solved,
-    // NEVER from a gradient or a Jacobian; build_soc_subproblem below
-    // reads only ev.ce/ev.ci and ev_trial.ce/ev_trial.ci for the same
-    // reason. So the trial is evaluated through eval_nlp_values here,
-    // and stays that way through every REJECTED outcome (including a
-    // rejected-then-SOC-rejected one) -- on a rejection-heavy
-    // fixture this is the entire saving, since the rejected majority
-    // never pays for a gradient or a Jacobian it was always going to
-    // throw away. ONE EXCEPTION IS AN ACCEPTANCE (a second, the
-    // restoration seed, is at the request sites below): an accepted
-    // trial's `ev_trial` becomes the next iterate's `ev` (see MODEL
-    // EVALUATION), which the convergence test and the next
-    // subproblem both need in full -- so the direct-accept branch
-    // below (the ACCEPTED... section's `else`) upgrades it in place
-    // (upgrade_to_full) the moment that is known, and a SOC-promoted
-    // acceptance upgrades `ev_soc` instead, right where its own
-    // promotion is decided -- `ev_trial` in that case is never
-    // upgraded at all, because nothing downstream ever reads it
-    // again.
-    //
-    // THE TRIAL'S BOX (v0.2.2; project_step_onto_box). The subproblem's step is off its box by
-    // the QP engine's own tolerance, so x + p can leave the variable bounds, and a model that is
-    // undefined outside them (sqrt or log at a bound) would be evaluated there. The step is
-    // projected onto the box around x and the trial formed from it, so the trial is inside the
-    // bounds exactly; `qs.x` holds the projected step from here on, and everything below reads
-    // it: the step norm (the zero-step test, the radius updates), the predicted decrease, the
-    // linearized violation and the second-order correction's right-hand side. The multipliers
-    // stay the subproblem's. When nothing is clamped `qs.x` and the trial are bitwise what they
-    // were, so a solve in which no projection fires is unchanged.
-    //
-    // A PROJECTED ZERO STEP IS x ITSELF. When the projection changed a step that was already a
-    // zero step by the test below (not region-limited, within qp_no_motion_tol) and is one still,
-    // what is left of it is the subproblem's rounding residue less the coordinates the clamp
-    // removed, not a step the subproblem chose: the trial is x (p' := 0), KLV's d = 0. So is a
-    // step above the tolerance that the projection turns into a zero step at a point the
-    // convergence test passes with the answer's multipliers (projected_zero_commit, THE
-    // PROJECTED ZERO STEP above); where that test fails such a step never reaches here on the
-    // main subproblem or below feas_tol on the elastic tier (it is refused above). An elastic one
-    // above feas_tol keeps its projected remainder; an elastic zero step above feas_tol is asked
-    // after this block before it is routed as exhaustion. A zero step the projection did not change
-    // is committed as it stands (x + p, p within the tolerance), with the subproblem's multipliers,
-    // and the next major's convergence test asks exactly that pair, so nothing is asked of it here.
-    // So is a projected step whose end passes the test where only the bounds' products keep x from
-    // passing (keep_projected_step).
-    {
-        const double raw_norm = mj.row.step_norm;
-        const detail::BoxProjectedStep b =
-            detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), mj.qs.x, mj.x_trial);
-        count_box_projection(st.out.counters.diagnostics.experimental, b);
-        if (b.step_changed) {
-            mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
-            const bool raw_zero = raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm);
-            if (!mj.row.region_limited &&
-                (route.projected_zero_commit || route.keep_projected_step || raw_zero) &&
-                mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
-                // A STEP ONTO A BOUND, NOT REPLACED BY ZERO: where only the bounds' price times
-                // distance keeps x from passing with these multipliers and the projected step's
-                // end passes, zero would leave x refused at every major.
-                if (!route.projected_zero_commit && !route.keep_projected_step &&
-                    mj.row.step_norm > 0.0) {
-                    route.keep_projected_step =
-                        test_answer(st, seam, mj.qs) == detail::TestReading::kBoundProductsOnly &&
-                        projected_step_passes(st, seam, mj.qs);
-                }
-                if (!route.keep_projected_step) {
-                    mj.qs.x.setZero();
-                    mj.x_trial = st.x;
-                    mj.row.step_norm = 0.0;
-                }
-            }
-        }
-    }
-    // AN ELASTIC ZERO STEP AT h > feas_tol IS ASKED BEFORE IT IS CALLED EXHAUSTED
-    // (zero_elastic_exhaustion below), whether or not the projection changed it: h is the rows'
-    // summed violation, the test reads each row's. Where only the bounds' products keep x from
-    // passing and the end of the step passes, the step is kept. Where x passes the whole test
-    // with these multipliers, the zero step is committed as x itself: such a point is not sent to
-    // restoration, bounds or none.
-    bool elastic_zero_passes = false;
-    if (route.elastic_applied && !route.keep_projected_step && !route.projected_zero_commit &&
-        !mj.row.region_limited && mj.off_rows(mj.row.violation_l1, opts_.common.feasibility_tol) &&
-        mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
-        const detail::TestReading reading = test_answer(st, seam, mj.qs);
-        if (reading == detail::TestReading::kBoundProductsOnly) {
-            route.keep_projected_step = projected_step_passes(st, seam, mj.qs);
-        } else if (reading == detail::TestReading::kPasses) {
-            mj.qs.x.setZero();
-            mj.x_trial = st.x;
-            mj.row.step_norm = 0.0;
-            elastic_zero_passes = true;
-        }
-    }
-    mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
-
-    mj.ctx.f_old = st.ev.f;
-    mj.ctx.f_new = mj.ev_trial.f;
-    mj.ctx.h_old = mj.row.violation_l1;
-    mj.ctx.h_new = constraint_violation_l1(mj.ev_trial);
-    mj.ctx.pred_df = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
-                                  : predicted_decrease(st.qp, mj.qs.x);
-    mj.ctx.tr_active = mj.row.region_limited;
-    mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
-    mj.row.switching_ratio = detail::switching_ratio_value(
-        mj.ctx.pred_df, detail::kFunnelDelta * mj.ctx.h_old * mj.ctx.h_old);
-    // I19-1, REPORT-ONLY: what the judgement below sees, in the caller's units. Nothing in this
-    // block is read back, and `mj.ctx` is untouched.
-    {
-        const detail::ProblemScaling &sc = st.solve_scaling;
-        mj.row.pred_df = sc.active ? mj.ctx.pred_df / sc.obj : mj.ctx.pred_df;
-        mj.row.f_trial = sc.active ? mj.ev_trial.f / sc.obj : mj.ev_trial.f;
-        mj.row.h_trial = violation_l1_caller_units(mj.ev_trial.ce, mj.ev_trial.ci, sc);
-        mj.row.h_lin = linearized_violation_l1(st.qp, mj.qs.x, seam.me(), seam.mi(), sc);
-        if (!mj.row.h_lin) { // the subproblem carries fewer rows than the model
-            mj.row.h_lin = detail::linearized_violation_all_rows(st.ev, mj.qs.x, sc);
-        }
-    }
-
+    const bool elastic_zero_passes = place_trial_point(st, mj, seam, route);
+    measure_trial(st, mj, seam);
     // KLV ALGORITHM 2'S ||d|| = 0 SHORT-CIRCUIT (docs/migration-0.2.md, "Zero-step
     // short-circuit", for why it is here and not left to the convergence test at the top
     // of the loop). ZERO IS THE QP KERNELS' NO-MOTION TEST, qp_no_motion_tol. The

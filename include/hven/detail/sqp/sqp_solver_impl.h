@@ -2686,6 +2686,19 @@ class SqpSolverImpl {
                            NlpModelAssembly &bridge, const detail::SqpWarmState &warm,
                            const SolveBudget &budget, Index iter);
 
+    /// Evaluates the trial point and fills what the step acceptance reads.
+    void measure_trial(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam);
+
+    /// The trial point, inside the variables' bounds; whether an elastic zero step passes the end
+    /// test.
+    bool place_trial_point(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
+                           QpAnswerRoute &route);
+
+#ifdef HVEN_TESTING
+    /// Test builds only: the failures and steps that a test puts in place of an answer.
+    void forge_qp_answer_for_tests(SolveState &st, MajorState &mj, QpAnswerRoute &route);
+#endif
+
     /// Whether the point that refuted the carried rows lies lower over every row too.
     bool lower_over_every_row(AssemblyEvalSeam &seam, NlpModelAssembly &bridge,
                               const RestorationPhase &ph, SqpCounters &c,
