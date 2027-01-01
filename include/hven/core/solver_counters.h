@@ -3711,8 +3711,8 @@ struct SqpDiagnosticCounters {
     /// resolve. It is not a count of UNIT STEPS taken: a trial the mode declined to
     /// accept (only a non-finite trial point does that) is counted here too.
     Index full_step_majors = 0;
-    /// EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or
-    /// not it also read values first); evals_values is a query that fetched f/cE/cI
+    /// EVAL ECONOMICS. evals_full is a query that asked for derivatives (whether or
+    /// not it also read values first); evals_values is a query that asked for f/cE/cI
     /// only and never got upgraded. The two partition every model query this solve
     /// made, folded in from a restoration sub-solve like the work counters.
     ///
@@ -3721,8 +3721,8 @@ struct SqpDiagnosticCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
-    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
+    /// trial's evaluation that is not upgraded to a full one, counted before the
+    /// model is asked; the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
     /// derivatives without values, charged here as the warm probe's Jacobians are),
@@ -3732,11 +3732,6 @@ struct SqpDiagnosticCounters {
     /// restoration curvature reads where they are not in hand.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
-    ///
-    /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-    /// decision) and read no rows in a restoration for the second-order check or for
-    /// the regularized curvature.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -7047,8 +7042,8 @@ struct SqpCounters {
     /// sub-solve's radius shrinks happen to a point in the feasibility
     /// wrapper's variables.
     Index qp_failures_routed = 0;
-    /// EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or
-    /// not it also read values first); evals_values is a query that fetched f/cE/cI
+    /// EVAL ECONOMICS. evals_full is a query that asked for derivatives (whether or
+    /// not it also read values first); evals_values is a query that asked for f/cE/cI
     /// only and never got upgraded. The two partition every model query this solve
     /// made, folded in from a restoration sub-solve like the work counters.
     ///
@@ -7057,8 +7052,8 @@ struct SqpCounters {
     /// restoration exit's re-evaluation of the main model at a finite restored
     /// point, and the restoration seed's guard query at the exhausted-ladder site,
     /// charged whether the guard passes or fails. evals_values COUNTS: every
-    /// REJECTED trial's evaluation, that of a subproblem without a step at whose point
-    /// the solve ends, the warm-resolution probe's f/cE/cI fetch,
+    /// trial's evaluation that is not upgraded to a full one, counted before the
+    /// model is asked; the warm-resolution probe's f/cE/cI fetch,
     /// the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
     /// the default kAuto included, unless the warm start carries the decision;
     /// derivatives without values, charged here as the warm probe's Jacobians are),
@@ -7068,11 +7063,6 @@ struct SqpCounters {
     /// restoration curvature reads where they are not in hand.
     /// One exception: a rejected trial that restoration UPGRADED at the request site
     /// moves to evals_full and out of evals_values, so the partition stays exact.
-    ///
-    /// evals_values is identically zero on a solve that never rejected a trial,
-    /// never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-    /// decision) and read no rows in a restoration for the second-order check or for
-    /// the regularized curvature.
     ///
     /// What they do not count: both are incremented from the driver's own
     /// control-flow DECISION at each call site, never from observing which NlpModel
@@ -7286,8 +7276,8 @@ struct SqpCounters {
       "sub-solve's radius shrinks happen to a point in the feasibility\n"                          \
       "wrapper's variables.")                                                                      \
     X(evals_full, counter_never_absent,                                                            \
-      "EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or\n"               \
-      "not it also read values first); evals_values is a query that fetched f/cE/cI\n"             \
+      "EVAL ECONOMICS. evals_full is a query that asked for derivatives (whether or\n"             \
+      "not it also read values first); evals_values is a query that asked for f/cE/cI\n"           \
       "only and never got upgraded. The two partition every model query this solve\n"              \
       "made, folded in from a restoration sub-solve like the work counters.\n"                     \
       "\n"                                                                                         \
@@ -7296,8 +7286,8 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
-      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
+      "trial's evaluation that is not upgraded to a full one, counted before the\n"                \
+      "model is asked; the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
       "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
@@ -7307,11 +7297,6 @@ struct SqpCounters {
       "restoration curvature reads where they are not in hand.\n"                                  \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
-      "\n"                                                                                         \
-      "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
-      "decision) and read no rows in a restoration for the second-order check or for\n"            \
-      "the regularized curvature.\n"                                                               \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \
@@ -7490,8 +7475,8 @@ struct SqpCounters {
       "resolve. It is not a count of UNIT STEPS taken: a trial the mode declined to\n"             \
       "accept (only a non-finite trial point does that) is counted here too.")                     \
     X(evals_values, counter_never_absent,                                                          \
-      "EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or\n"               \
-      "not it also read values first); evals_values is a query that fetched f/cE/cI\n"             \
+      "EVAL ECONOMICS. evals_full is a query that asked for derivatives (whether or\n"             \
+      "not it also read values first); evals_values is a query that asked for f/cE/cI\n"           \
       "only and never got upgraded. The two partition every model query this solve\n"              \
       "made, folded in from a restoration sub-solve like the work counters.\n"                     \
       "\n"                                                                                         \
@@ -7500,8 +7485,8 @@ struct SqpCounters {
       "restoration exit's re-evaluation of the main model at a finite restored\n"                  \
       "point, and the restoration seed's guard query at the exhausted-ladder site,\n"              \
       "charged whether the guard passes or fails. evals_values COUNTS: every\n"                    \
-      "REJECTED trial's evaluation, that of a subproblem without a step at whose point\n"          \
-      "the solve ends, the warm-resolution probe's f/cE/cI fetch,\n"                               \
+      "trial's evaluation that is not upgraded to a full one, counted before the\n"                \
+      "model is asked; the warm-resolution probe's f/cE/cI fetch,\n"                               \
       "the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,\n"            \
       "the default kAuto included, unless the warm start carries the decision;\n"                  \
       "derivatives without values, charged here as the warm probe's Jacobians are),\n"             \
@@ -7511,11 +7496,6 @@ struct SqpCounters {
       "restoration curvature reads where they are not in hand.\n"                                  \
       "One exception: a rejected trial that restoration UPGRADED at the request site\n"            \
       "moves to evals_full and out of evals_values, so the partition stays exact.\n"               \
-      "\n"                                                                                         \
-      "evals_values is identically zero on a solve that never rejected a trial,\n"                 \
-      "never ran the warm-resolution probe, ran no column rule (kOff, or a carried\n"              \
-      "decision) and read no rows in a restoration for the second-order check or for\n"            \
-      "the regularized curvature.\n"                                                               \
       "\n"                                                                                         \
       "What they do not count: both are incremented from the driver's own\n"                       \
       "control-flow DECISION at each call site, never from observing which NlpModel\n"             \
