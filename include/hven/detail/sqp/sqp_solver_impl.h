@@ -2441,6 +2441,8 @@ class SqpSolverImpl {
     struct MajorState;
     struct CallerPoint;
     struct QpAnswerRoute;
+    struct PhaseReading;
+    struct RestorationPhase;
 
     /// @brief The kSsn dispatch arm.
     ///
