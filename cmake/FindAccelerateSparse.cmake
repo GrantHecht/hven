@@ -111,17 +111,18 @@ endif()
 set(AccelerateSparse_FOUND TRUE)
 # Determine if the Accelerate framework detected includes the sparse solvers.
 include(CheckCXXSourceCompiles)
-set(CMAKE_REQUIRED_INCLUDES ${AccelerateSparse_INCLUDE_DIR})
-set(CMAKE_REQUIRED_LIBRARIES ${AccelerateSparse_LIBRARY})
+# Header and framework come from the compiler's own SDK, as in the library
+# itself: the paths found above can lie in another SDK, whose headers are then
+# no system headers to the compiler.
+set(CMAKE_REQUIRED_LIBRARIES "-framework Accelerate")
 check_cxx_source_compiles(
-  "#include <Accelerate.h>
+  "#include <Accelerate/Accelerate.h>
    int main() {
      SparseMatrix_Double A;
      SparseFactor(SparseFactorizationCholesky, A);
      return 0;
    }"
    ACCELERATE_FRAMEWORK_HAS_SPARSE_SOLVER)
-unset(CMAKE_REQUIRED_INCLUDES)
 unset(CMAKE_REQUIRED_LIBRARIES)
 if (NOT ACCELERATE_FRAMEWORK_HAS_SPARSE_SOLVER)
   accelerate_sparse_report_not_found(
