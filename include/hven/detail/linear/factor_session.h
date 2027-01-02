@@ -25,6 +25,8 @@
 
 namespace hven::linear::detail {
 
+struct FactorBackend;
+
 class FactorSession {
   public:
     virtual ~FactorSession() = default;
@@ -39,6 +41,9 @@ class FactorSession {
     // The numeric factorization against the analysis. Returns the solver's status, 0 on
     // success. A failure leaves no usable numerics and does not advance the epoch.
     virtual int factorize(const SpMatRM &A) = 0;
+
+    // The sparse solver this session is one of.
+    virtual const FactorBackend &backend() const noexcept = 0;
 
     // A full solve is two calls: before_solve(), then solve(). The first does what must be
     // done even for a solve that then throws (MKL: note a solve the analysis cannot serve
@@ -100,7 +105,11 @@ class FactorSession {
     FactorSession() = default;
 };
 
-// A sparse solver, as the contract reaches it.
+// What a solver's failed factorization was: the matrix refused for its NUMBERS (a zero
+// pivot, a singular block), or a failure of the solver itself.
+enum class FailureClass { kNumericalRefusal, kBackendError };
+
+// A sparse solver, as the contract and the KKT layer reach it.
 struct FactorBackend {
     // Refuses, with std::invalid_argument, the Options this solver cannot honour. Runs
     // after the checks every solver shares.
@@ -115,9 +124,29 @@ struct FactorBackend {
     // The contract then answers without reading the session, which a co-owner may be
     // refactorizing.
     bool may_support_partial_solve;
+
+    // Of a non-zero status that factorize() returned, or of a code the solver does not
+    // know. The same number means different things to different solvers, and in a solve it
+    // can mean that memory was refused. hven's own sentinels are not asked about here
+    // (computation_info_of, kkt_factorization.h).
+    FailureClass (*failure_class)(int code) noexcept;
 };
 
 // The sparse solver of this build, defined by its backend file.
 const FactorBackend &platform_backend() noexcept;
+
+// The door from a factor to what it holds.
+struct FactorAccess {
+    // The sparse solver whose codes and rules speak for `factor`: its session's, and the build's
+    // where it holds no sparse session.
+    static const FactorBackend &backend(const SymmetricFactor &factor) noexcept {
+        return factor.session_ ? factor.session_->backend() : platform_backend();
+    }
+
+    // The sparse session itself. A test puts a double of a solver's in it.
+    static std::shared_ptr<FactorSession> &session(SymmetricFactor &factor) noexcept {
+        return factor.session_;
+    }
+};
 
 } // namespace hven::linear::detail

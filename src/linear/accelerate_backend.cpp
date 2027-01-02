@@ -41,6 +41,7 @@ constexpr bool is_accelerate_status(int code) {
            code == SparseMatrixIsSingular || code == SparseInternalError ||
            code == SparseParameterError || code == SparseStatusReleased;
 }
+static_assert(SparseStatusOK == 0, "computation_info_of reads 0 as success");
 static_assert(!is_accelerate_status(kDenseSingular),
               "kDenseSingular collides with an Accelerate SparseStatus_t value");
 static_assert(!is_accelerate_status(kDenseFallbackAnalyzeFailed),
@@ -335,6 +336,8 @@ class AccelerateFactorSession final : public FactorSession {
     AccelerateFactorSession(const AccelerateConfig &cfg, std::uint64_t initial_epoch)
         : session_(cfg, initial_epoch) {}
 
+    const FactorBackend &backend() const noexcept override { return platform_backend(); }
+
     void analyze(const SpMatRM &A) override { session_.analyze(A); }
     int factorize(const SpMatRM &A) override { return session_.factorize(A); }
 
@@ -387,6 +390,22 @@ class AccelerateFactorSession final : public FactorSession {
     AccelerateSession session_;
 };
 
+// By the status enumerators' names: Accelerate's codes overlap Pardiso's numerically and
+// mean other things.
+FailureClass failure_class(int code) noexcept {
+    switch (static_cast<SparseStatus_t>(code)) {
+    case SparseFactorizationFailed:
+    case SparseMatrixIsSingular:
+        return FailureClass::kNumericalRefusal;
+    case SparseStatusOK:
+    case SparseInternalError:
+    case SparseParameterError:
+    case SparseStatusReleased:
+    default:
+        return FailureClass::kBackendError;
+    }
+}
+
 std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts,
                                             std::uint64_t initial_epoch) {
     return std::make_shared<AccelerateFactorSession>(config_from(opts), initial_epoch);
@@ -401,7 +420,7 @@ const FactorBackend &platform_backend() noexcept {
     // construction, not merely uninvestigated. This is the frozen contract's conservative
     // rung -- never a fabricated true.
     static constexpr FactorBackend kAccelerate{&validate, &make_session,
-                                               /*may_support_partial_solve=*/false};
+                                               /*may_support_partial_solve=*/false, &failure_class};
     return kAccelerate;
 }
 

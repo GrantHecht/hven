@@ -432,6 +432,8 @@ class PardisoFactorSession final : public FactorSession {
     PardisoFactorSession(const PardisoConfig &cfg, std::uint64_t initial_epoch)
         : session_(cfg, initial_epoch) {}
 
+    const FactorBackend &backend() const noexcept override { return platform_backend(); }
+
     void analyze(const SpMatRM &A) override { session_.analyze(A); }
     int factorize(const SpMatRM &A) override { return session_.factorize(A); }
 
@@ -552,6 +554,12 @@ class PardisoFactorSession final : public FactorSession {
     PardisoSession session_;
 };
 
+// Pardiso's -4 / -7 (zero or near-zero pivot) is the ordinary outcome of probing a
+// perturbation during inertia correction; every other code is a hard error.
+FailureClass failure_class(int code) noexcept {
+    return code == -4 || code == -7 ? FailureClass::kNumericalRefusal : FailureClass::kBackendError;
+}
+
 std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts,
                                             std::uint64_t initial_epoch) {
     return std::make_shared<PardisoFactorSession>(config_from(opts), initial_epoch);
@@ -561,7 +569,7 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
 
 const FactorBackend &platform_backend() noexcept {
     static constexpr FactorBackend kPardiso{&validate, &make_session,
-                                            /*may_support_partial_solve=*/true};
+                                            /*may_support_partial_solve=*/true, &failure_class};
     return kPardiso;
 }
 

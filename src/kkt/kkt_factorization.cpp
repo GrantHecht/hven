@@ -9,55 +9,20 @@
 #include <fmt/format.h>
 
 #include <hven/detail/kkt/kkt_factorization.h>
+#include <hven/detail/linear/factor_session.h>
 #include <hven/detail/linear/non_finite_values.h>
-
-#ifdef USE_ACCELERATE_SPARSE
-// For the backend's own status enumerators. The two backends' error codes
-// overlap numerically and mean entirely different things -- precisely the
-// confusion a raw comparison would introduce -- so the categorization below is
-// written in terms of the names, never raw values.
-#include <Accelerate/Accelerate.h>
-
-#endif
 
 namespace hven::detail {
 
-// The status categories. The ladder's warnings depend on them, so each branch reproduces, verbatim,
-// the categorization the engine has always recorded for that backend's outcome codes;
-// numeric_refusal.h tells a refused matrix from a failed backend by them.
-#ifdef USE_ACCELERATE_SPARSE
-Eigen::ComputationInfo computation_info_of(int backend_code) {
-    // The dense arm's exactly singular report (kReport) is a numeric outcome,
-    // never a symbolic failure, on either backend.
-    if (backend_code == hven::linear::kDenseSingular) {
-        return Eigen::NumericalIssue;
-    }
-    // So is the refusal of a matrix with a NaN or an infinite entry.
-    if (backend_code == hven::linear::detail::kNonFiniteValues) {
-        return Eigen::NumericalIssue;
-    }
-    switch (static_cast<SparseStatus_t>(backend_code)) {
-    case SparseStatusOK:
-        return Eigen::Success;
-    case SparseFactorizationFailed:
-    case SparseMatrixIsSingular:
-        // A numeric refusal -- normal while the ladder probes perturbations;
-        // recorded, not printed.
-        return Eigen::NumericalIssue;
-    case SparseInternalError:
-    case SparseParameterError:
-    case SparseStatusReleased:
-    default:
-        return Eigen::InvalidInput;
-    }
-}
-#else
-Eigen::ComputationInfo computation_info_of(int backend_code) {
+// The status categories. The ladder's warnings depend on them; numeric_refusal.h tells a
+// refused matrix from a failed backend by them.
+Eigen::ComputationInfo computation_info_of(const hven::linear::SymmetricFactor &factor,
+                                           int backend_code) {
     if (backend_code == 0) {
         return Eigen::Success;
     }
     // The dense arm's exactly singular report (kReport) is a numeric outcome,
-    // never a symbolic failure, on either backend.
+    // never a symbolic failure, whatever the sparse solver.
     if (backend_code == hven::linear::kDenseSingular) {
         return Eigen::NumericalIssue;
     }
@@ -65,12 +30,13 @@ Eigen::ComputationInfo computation_info_of(int backend_code) {
     if (backend_code == hven::linear::detail::kNonFiniteValues) {
         return Eigen::NumericalIssue;
     }
-    // Pardiso's -4 / -7 (zero or near-zero pivot) is the ordinary outcome of
-    // probing a perturbation during inertia correction, so it is recorded
-    // without printing; anything else is a hard error.
-    return (backend_code == -4 || backend_code == -7) ? Eigen::NumericalIssue : Eigen::InvalidInput;
+    // Every other code is the sparse solver's. A numeric refusal is normal while the
+    // ladder probes perturbations: recorded, not printed.
+    return hven::linear::detail::FactorAccess::backend(factor).failure_class(backend_code) ==
+                   hven::linear::detail::FailureClass::kNumericalRefusal
+               ? Eigen::NumericalIssue
+               : Eigen::InvalidInput;
 }
-#endif
 
 } // namespace hven::detail
 
@@ -172,7 +138,7 @@ void KktFactorization::record(const hven::linear::FactorizeOutcome &outcome) {
     inertia_ = outcome.inertia;
     arm_ = outcome.arm;
 
-    info_ = computation_info_of(outcome.backend_code);
+    info_ = computation_info_of(factor_, outcome.backend_code);
 
     if (outcome.status != hven::linear::FactorizeOutcome::Status::kOk) {
         record_failed_factorization(outcome);

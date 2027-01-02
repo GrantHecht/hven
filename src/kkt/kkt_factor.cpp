@@ -242,9 +242,10 @@ std::string failure_text(const hven::linear::FactorizeOutcome &outcome) {
                        outcome.backend_code);
 }
 
-[[noreturn]] void throw_failed(const hven::linear::FactorizeOutcome &outcome) {
+[[noreturn]] void throw_failed(const hven::linear::SymmetricFactor &factor,
+                               const hven::linear::FactorizeOutcome &outcome) {
     const std::string what = failure_text(outcome);
-    if (refused_for_its_numbers(outcome)) {
+    if (refused_for_its_numbers(factor, outcome)) {
         throw NumericRefusal(what);
     }
     throw hven::BackendError(what);
@@ -404,7 +405,7 @@ hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
         platform_response(k, K, outcome, request);
     }
     if (outcome.status == hven::linear::FactorizeOutcome::Status::kBackendError) {
-        throw_failed(outcome);
+        throw_failed(k.factor, outcome);
     }
     return outcome;
 }
@@ -477,7 +478,7 @@ hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K,
         platform_response(k, K, outcome, request);
     }
     if (outcome.status == Status::kBackendError) {
-        throw_failed(outcome);
+        throw_failed(k.factor, outcome);
     }
     return outcome;
 }
