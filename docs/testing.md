@@ -2100,7 +2100,9 @@ injector is faithful for (above):
 Fault injection covers paths no real backend takes. The complementary need —
 confirming the evidence-honesty invariants hold against whichever backend a
 given build actually links — is covered separately, by
-`tests/linear/test_symmetric_factor_evidence_invariants.cpp`: written once,
+`tests/linear/test_symmetric_factor_evidence_invariants.cpp` (and, for sharing,
+adoption, epochs and stale handles,
+`tests/linear/test_symmetric_factor_handles.cpp`, also built everywhere): written once,
 BUILT to compile and run on both platforms (unlike
 `test_symmetric_factor.cpp`, which is MKL-specific and gated
 `if(NOT APPLE)`). Linux and Windows CI compile and execute the MKL halves of
@@ -2938,8 +2940,9 @@ green.
 fixes**, and the two cases they added
 (`SymmetricFactor.ReanalysisForksTheSessionAndTheSessionIdSeparatesTheBranches`,
 `SymmetricFactor.APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOverride`)
-both live in `tests/linear/test_symmetric_factor.cpp`, which is MKL-only, so
-the Mac projection below is unaffected — the same shape as the previous
+both lived in `tests/linear/test_symmetric_factor.cpp`, which is MKL-only (the
+first has since moved to `test_symmetric_factor_handles.cpp`, built on every
+platform), so the Mac projection below is unaffected — the same shape as the previous
 amendment, and re-derived the same way: a real three-seam Linux run at the
 fix commit shows 155 with the identical one failure and 3 green controls,
 and the rig's own `Arms/*` count did not change.

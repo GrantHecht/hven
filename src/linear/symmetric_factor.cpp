@@ -306,8 +306,33 @@ SymmetricFactor::SymmetricFactor(Options opts) : opts_(opts) {
 }
 
 SymmetricFactor::~SymmetricFactor() = default;
-SymmetricFactor::SymmetricFactor(SymmetricFactor &&) noexcept = default;
-SymmetricFactor &SymmetricFactor::operator=(SymmetricFactor &&) noexcept = default;
+
+// THE ONE PLACE THAT SAYS WHAT A MOVED-FROM ENGINE IS: one without an analysis. Both sessions
+// leave with the move, and so does every flag that speaks of them, so no member has to ask
+// whether the engine was moved from. The options and the counters stay. A new member that
+// describes a session belongs in both functions.
+SymmetricFactor::SymmetricFactor(SymmetricFactor &&other) noexcept
+    : opts_(other.opts_), session_(std::move(other.session_)), dense_(std::move(other.dense_)),
+      dense_active_(std::exchange(other.dense_active_, false)),
+      pattern_hash_(std::exchange(other.pattern_hash_, 0)),
+      has_pattern_(std::exchange(other.has_pattern_, false)),
+      numerics_refused_(std::exchange(other.numerics_refused_, false)),
+      refused_epoch_(std::exchange(other.refused_epoch_, 0)), counters_(other.counters_) {}
+
+SymmetricFactor &SymmetricFactor::operator=(SymmetricFactor &&other) noexcept {
+    if (this != &other) {
+        opts_ = other.opts_;
+        session_ = std::move(other.session_);
+        dense_ = std::move(other.dense_);
+        dense_active_ = std::exchange(other.dense_active_, false);
+        pattern_hash_ = std::exchange(other.pattern_hash_, 0);
+        has_pattern_ = std::exchange(other.has_pattern_, false);
+        numerics_refused_ = std::exchange(other.numerics_refused_, false);
+        refused_epoch_ = std::exchange(other.refused_epoch_, 0);
+        counters_ = other.counters_;
+    }
+    return *this;
+}
 
 void SymmetricFactor::set_threads(int num_threads) {
     // Validated before anything moves, so a rejected count leaves this engine
@@ -778,8 +803,8 @@ SolveInfo SymmetricFactor::solve_partial(SolvePhase phase, ConstVecRef rhs, VecR
 }
 
 bool SymmetricFactor::supports_partial_solve() const {
-    // dense_active_ before anything that reads a session: a moved-from engine keeps the
-    // flag and has neither session.
+    // dense_active_ before anything that reads a session: the dense arm has no partial
+    // solves, whatever the platform session holds.
     return detail::platform_backend().may_support_partial_solve && !dense_active_ &&
            has_usable_numerics() && session_->supports_partial_solve(opts_);
 }

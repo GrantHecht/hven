@@ -31,9 +31,12 @@ namespace hven::detail {
 
 /// @brief What a factorization's raw backend code says: Success, NumericalIssue where the backend
 ///        refused the matrix for its NUMBERS (a zero pivot, a singular block), InvalidInput for
-///        every other failure. The one table of these codes, written per backend. Only of a code
-///        that factorize() returned: in a solve the same code can mean that memory was refused.
-Eigen::ComputationInfo computation_info_of(int backend_code);
+///        every other failure. What a sparse solver's own codes mean is for the backend of
+///        `factor`, which returned the code, to say (FactorBackend::failure_class). Only of a
+///        code that factorize() returned: in a solve the same code can mean that memory was
+///        refused.
+Eigen::ComputationInfo computation_info_of(const hven::linear::SymmetricFactor &factor,
+                                           int backend_code);
 
 class KktFactorization {
   public:
@@ -183,8 +186,8 @@ class KktFactorization {
     /// engine turns on it; it is surfaced in the exit statistics.
     Eigen::ComputationInfo info() const { return info_; }
 
-    /// Factor size, in whichever unit this backend reports: an entry count on
-    /// MKL Pardiso, a byte size on Apple Accelerate.
+    /// Factor size, in whichever unit the sparse solver reports: an entry count
+    /// (MKL Pardiso, and the dense arm) or a byte size (Apple Accelerate).
     Index factor_mem() const { return factor_mem_; }
 
     /// Estimated factorization cost in Mflops, or 0 on a backend that reports
@@ -198,6 +201,9 @@ class KktFactorization {
     hven::linear::FactorArm arm() const { return arm_; }
 
   private:
+    // A test puts a double of a solver's session in the factor (tests/kkt).
+    friend struct KktFactorizationTestAccess;
+
     void record(const hven::linear::FactorizeOutcome &outcome);
 
     /// The evidence a factorization that did not produce one leaves behind.

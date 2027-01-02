@@ -8,6 +8,8 @@ set(_hven_kkt_sources
 )
 list(APPEND _hven_kkt_sources
     test_border_ops.cpp
+    test_factor_backend_double.cpp
+    test_factor_failure_class.cpp
     test_kkt_assembly.cpp
     test_kkt_factor.cpp
     test_kkt_inertia_probe.cpp

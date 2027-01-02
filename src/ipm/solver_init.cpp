@@ -4,31 +4,22 @@
 #include <mutex>
 
 #include <hven/detail/ipm/solver_init.h>
+#include <hven/detail/linear/factor_session.h>
 #include <hven/detail/util/timer.h>
-
-#ifdef USE_ACCELERATE_SPARSE
-#include <hven/detail/ipm/accelerate_threads.h>
-#else
-#include <mkl.h>
-#endif
+#include <hven/ipm/ipm_options.h> // HVEN_DEFAULT_IPM_THREADS
 
 namespace hven {
 
 double detail::ensure_solver_initialized() {
-    static std::once_flag flag;
+    return ensure_solver_initialized(hven::linear::detail::platform_backend());
+}
+
+double detail::ensure_solver_initialized(const hven::linear::detail::FactorBackend &backend) {
     double first_init_ms = 0.0;
-    std::call_once(flag, [&first_init_ms]() {
+    std::call_once(backend.start_up_once, [&]() {
         hven::detail::Timer t;
         t.start();
-#ifdef USE_ACCELERATE_SPARSE
-        ensure_accelerate_initialized(HVEN_DEFAULT_IPM_THREADS);
-#else
-        // Brings up MKL's threading layer (the OpenMP runtime), the first-call
-        // cost a first factorization would otherwise carry. Not dsecnd(): its
-        // first call calibrates the clock by spinning to a wall-second boundary
-        // (~1 s, ~4e9 instructions) and warms nothing Pardiso uses.
-        (void)mkl_get_max_threads();
-#endif
+        backend.start_up(HVEN_DEFAULT_IPM_THREADS);
         t.stop();
         first_init_ms = double(t.count<std::chrono::microseconds>()) / 1000.0;
     });

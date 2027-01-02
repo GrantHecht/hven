@@ -82,6 +82,9 @@ EOF
     printf '# README\n' > tests/solver/fixtures/experimental_dump/README.md
     printf 'static_assert(sizeof(S) == 4);\n' > tests/solver/test_options_dump.cpp
     printf 'layout sizeof hven::S 4\n' > tests/compat/manifest/v0.2.0.txt
+    printf '%s\n' '#pragma once' 'namespace detail {' 'class Other;' '} // namespace detail' \
+        'class F {' '  public:' '    int a = 1;' '  private:' '    int b = 2;' '};' \
+        'class G {' '    // closed to users \' '  public:' '    int c = 3;' '};' > include/hven/solver/f.h
     git add -A && git commit -qm base
 }
 
@@ -331,6 +334,113 @@ case_ declared-text-and-added-entry fail "$N_EDIT && swap_ 's/X(m, never, \"The 
 says_ declared-text-and-added-entry "$BEYOND"
 case2_ declared-text-malformed-hash "$N_EDIT && printf '$C_H | T_COUNTERS | n | 12 | 34\\n' > $TEXT_DECL"
 case2_ declared-text-twice "$N_EDIT && $N_TEXT && $N_TEXT"
+
+# Declared added lines: a patch may add a forward declaration of a detail type, or a friend
+# declaration of one, to a stable header, only if declared. Exactly the declared lines, byte for
+# byte: nothing beside them, none stale, none that the base held.
+ADD_DECL=tests/compat/declared_header_additions.txt
+F_H=include/hven/solver/f.h
+NS='class Other;'                   # a line of f.h inside namespace detail
+PRIV='    int b = 2;'               # the last line of F's private part
+CLOSED='    // closed to users \'   # G's comment that already ends in a backslash
+FWD='struct Door;'
+FRIEND='    friend struct detail::Door;'
+# ins_ <line of f.h> <lines...> -- puts the lines after the first line that reads as the first one.
+ins_() {
+    local after=$1 l done_=
+    shift
+    while IFS= read -r l; do
+        printf '%s\n' "$l"
+        if [ -z "$done_" ] && [ "$l" = "$after" ]; then
+            printf '%s\n' "$@"
+            done_=1
+        fi
+    done < "$F_H" > f.tmp
+    cat f.tmp > "$F_H" && rm f.tmp
+}
+# repl_ <line of f.h> <new line>
+repl_() {
+    local l
+    while IFS= read -r l; do
+        if [ "$l" = "$1" ]; then printf '%s\n' "$2"; else printf '%s\n' "$l"; fi
+    done < "$F_H" > f.tmp
+    cat f.tmp > "$F_H" && rm f.tmp
+}
+add_() { mkdir -p tests/compat && printf '%s | %s | %s\n' "$F_H" "$1" "why" >> "$ADD_DECL"; } # <line>
+both_="ins_ \"\$NS\" \"\$FWD\" && ins_ \"\$PRIV\" \"\$FRIEND\" && add_ \"\$FWD\" && add_ \"\$FRIEND\""
+friend_="ins_ \"\$PRIV\" \"\$FRIEND\" && add_ \"\$FRIEND\""
+CHANGES="the stable header $F_H changes beyond its comments"
+STALE="the declared line is not in $F_H: stale declaration"
+BACKSLASH="at or before a difference from the base, ends in a backslash"
+CONTROL="holds a control or line-separator character"
+
+case_ declared-added-lines pass "$both_"
+case_ declared-added-lines-beside-a-comment pass "ins_ \"\$PRIV\" '    // the door' && $both_"
+case_ undeclared-added-line fail "ins_ \"\$PRIV\" '    friend struct detail::Other;' && $friend_"
+says_ undeclared-added-line "$CHANGES"
+case_ declared-added-line-twice-in-the-header fail "ins_ \"\$PRIV\" \"\$FRIEND\" && $friend_"
+says_ declared-added-line-twice-in-the-header "$CHANGES"
+case_ declared-added-line-and-removed-line fail "repl_ '    int a = 1;' '' && $friend_"
+says_ declared-added-line-and-removed-line "$CHANGES"
+case_ declared-added-line-and-changed-line fail "repl_ '    int a = 1;' '    int a = 3;' && $friend_"
+says_ declared-added-line-and-changed-line "$CHANGES"
+case_ declared-added-line-stale fail "add_ \"\$FRIEND\""
+says_ declared-added-line-stale "$STALE: $FRIEND"
+case_ declared-added-line-only-in-a-comment fail \
+    "ins_ \"\$PRIV\" '    /*' \"\$FRIEND\" '    */' && add_ \"\$FRIEND\""
+says_ declared-added-line-only-in-a-comment "$STALE"
+case_ declared-added-line-only-in-a-literal fail \
+    "ins_ \"\$PRIV\" '    const char *s = R\"(' \"\$FRIEND\" ')\";' && add_ \"\$FRIEND\""
+says_ declared-added-line-only-in-a-literal "$STALE"
+case_ declared-added-line-at-the-base-already fail "add_ \"\$NS\""
+says_ declared-added-line-at-the-base-already "the declared line of $F_H stands there at the base already: $NS"
+case_ declared-forward-outside-detail fail "ins_ \"\$PRIV\" \"    \$FWD\" && add_ \"    \$FWD\""
+says_ declared-forward-outside-detail "is not directly inside a namespace detail in $F_H"
+case_ declared-added-line-spaced-differently fail \
+    "ins_ \"\$PRIV\" '    friend  struct detail::Door;' && add_ \"\$FRIEND\""
+says_ declared-added-line-spaced-differently "$STALE"
+case_ declared-added-line-indented-differently fail "ins_ \"\$PRIV\" \"  \$FRIEND\" && add_ \"\$FRIEND\""
+says_ declared-added-line-indented-differently "$STALE"
+case_ declared-added-line-in-another-header fail \
+    "printf '%s\n' \"\$FRIEND\" >> include/hven/solver/i.h && add_ \"\$FRIEND\""
+says_ declared-added-line-in-another-header "the stable header include/hven/solver/i.h changes"
+
+# A comment ending in a backslash swallows the next line for the compiler: the declared friend is
+# no code, and taking it out would comment out the `public:` that follows instead.
+case_ declared-friend-behind-a-backslash fail \
+    "ins_ '  private:' '// \\' \"\$FRIEND\" '  public:' && add_ \"\$FRIEND\""
+says_ declared-friend-behind-a-backslash "$BACKSLASH"
+# The same with the backslash already in the base: the friend goes between it and `public:`.
+case_ declared-friend-behind-a-backslash-of-the-base fail "ins_ \"\$CLOSED\" \"\$FRIEND\" && add_ \"\$FRIEND\""
+says_ declared-friend-behind-a-backslash-of-the-base "$BACKSLASH"
+# A form feed does not end a line, so the member behind `//` is gone from the layout. The other
+# characters that some readers take for a line end are refused with it.
+case_ declared-member-commented-with-a-form-feed fail \
+    "repl_ '    int a = 1;' \$'//\\f    int a = 1;' && $friend_"
+says_ declared-member-commented-with-a-form-feed "$CONTROL"
+for c in 'vertical-tab:\v' 'carriage-return:\r' 'next-line:\xc2\x85' 'line-separator:\xe2\x80\xa8' \
+    'paragraph-separator:\xe2\x80\xa9'; do
+    name=declared-beside-a-${c%%:*}
+    case_ "$name" fail "ins_ \"\$PRIV\" \"\$(printf '// x${c#*:} y')\" && $friend_"
+    says_ "$name" "$CONTROL"
+done
+
+# Only the two kinds of line may be declared: anything else is an error of the gate.
+case2_ declared-a-member "ins_ \"\$PRIV\" '    int extra;' && add_ '    int extra;'"
+case2_ declared-an-access-specifier "ins_ \"\$PRIV\" '  private:' && add_ '  private:'"
+case2_ declared-a-virtual-function "ins_ \"\$PRIV\" '    virtual void f();' && add_ '    virtual void f();'"
+# A default argument that differs only in the spaces inside its literal.
+case2_ declared-a-function-with-a-literal \
+    "ins_ \"\$PRIV\" '    void f(const char *s = \"a  b\");' && add_ '    void f(const char *s = \"a b\");'"
+case2_ declared-a-friend-outside-detail "ins_ \"\$PRIV\" '    friend struct Door;' && add_ '    friend struct Door;'"
+case2_ declared-a-line-with-a-comment "ins_ \"\$PRIV\" \"\$FRIEND // x\" && add_ \"\$FRIEND // x\""
+case2_ declared-added-line-without-a-reason "mkdir -p tests/compat && printf '$F_H | struct Door;\n' > $ADD_DECL"
+case2_ declared-added-line-outside-the-stable-headers \
+    "mkdir -p tests/compat && printf 'include/hven/detail/core/d.h | struct E; | why\n' > $ADD_DECL"
+
+# A friend declaration in another class than the one meant: the gate does not ask which class.
+# The declaration file says why that is harmless to users.
+case_ declared-friend-in-another-class pass "ins_ 'class G {' \"\$FRIEND\" && add_ \"\$FRIEND\""
 
 # The `consumer` subcommand: the base release's compat consumer may fail on EXACTLY the declared
 # default changes, each as it words it, with the matching failure count.

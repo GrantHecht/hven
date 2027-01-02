@@ -8,8 +8,8 @@
 
 #pragma once
 
-// Apple Accelerate thread control and startup initialization for the
-// interior-point engine.
+// Apple Accelerate thread control for the interior-point engine. The one-time start-up
+// work is the sparse solver's (detail/linear/accelerate_startup.h).
 //
 // This is deliberately NOT part of hven's linear-algebra surface, and it is
 // what the engine keeps for itself when that surface owns everything else
@@ -18,8 +18,8 @@
 // Accelerate's control is version-split, per-calling-thread, and binary rather
 // than a count -- a shape no per-instance option can honestly promise. Until
 // some hven surface adopts that contract explicitly, the engine keeps driving
-// it here: the startup initialization, the per-solve repair of a lingering
-// single-thread pin, and Jet's per-worker pin.
+// it here: the per-solve repair of a lingering single-thread pin, and Jet's
+// per-worker pin.
 //
 // What they reach, observed on Apple silicon with macOS 27: the thread count of
 // Accelerate's Sparse factorization followed VECLIB_MAXIMUM_THREADS as it was at
@@ -45,71 +45,6 @@
 #if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
 #define HVEN_HAS_BLAS_SET_THREADING 1
 #endif
-
-// Warm up the Accelerate sparse solver subsystem by performing a trivial
-// LDLT factorization. On macOS 26+, this triggers MT-METIS thread pool
-// initialization so the first real solve doesn't pay the cold-start penalty.
-inline void warmup_sparse_solver() {
-    // Tiny 2x2 SPD matrix (upper triangle of [[2,-1],[-1,2]])
-    long columnStarts[] = {0, 1, 3};
-    int rowIndices[] = {0, 0, 1};
-    double values[] = {2.0, -1.0, 2.0};
-
-    SparseMatrixStructure structure{};
-    structure.rowCount = 2;
-    structure.columnCount = 2;
-    structure.columnStarts = columnStarts;
-    structure.rowIndices = rowIndices;
-    structure.attributes.kind = SparseSymmetric;
-    structure.attributes.triangle = SparseUpperTriangle;
-    structure.blockSize = 1;
-
-    SparseMatrix_Double A{};
-    A.structure = structure;
-    A.data = values;
-
-    SparseSymbolicFactorOptions fopts{};
-    fopts.control = SparseDefaultControl;
-    // Serial METIS, deliberately, on every OS version. This warmup used to
-    // request SparseOrderMTMetis where available, but (a) libSparse's
-    // MT-METIS path deadlocks inside dispatch_apply on constrained
-    // virtualized hosts (observed and stack-sampled on a 3-core macOS 26.5
-    // CI VM, at default QoS as well as degraded), hanging every first solve;
-    // and (b) the solver's own default ordering on this platform is serial
-    // METIS, so MT-METIS pool warm-up only ever benefited a caller who
-    // explicitly selects the parallel ordering -- that caller now pays the
-    // pool's cold start on first use instead of at startup. Numerics are
-    // unaffected either way: this factors a throwaway 2x2.
-    fopts.orderMethod = SparseOrderMetis;
-    fopts.malloc = malloc;
-    fopts.free = free;
-    // Without a reportError callback, an Accelerate parameter-check failure
-    // takes its null-callback branch: os_log_error followed by _SparseTrap(),
-    // i.e. an abort on the startup path.
-    fopts.reportError = [](const char *) {};
-
-    auto sym = SparseFactor(SparseFactorizationLDLTTPP, structure, fopts);
-    if (sym.status == SparseStatusOK) {
-        auto num = SparseFactor(sym, A);
-        // Apple requires SparseCleanup even for a FAILED factorization.
-        SparseCleanup(num);
-    }
-    SparseCleanup(sym);
-}
-
-// Called once at startup (before any BLAS call) to set the Accelerate thread
-// pool size and warm up the runtime (thread pool, CPU dispatch, memory
-// allocators). VECLIB_MAXIMUM_THREADS must be set before the first BLAS call;
-// it is cached at that point and setenv() is a no-op afterwards.
-inline void ensure_accelerate_initialized(int num_threads) {
-    // A pre-set value wins; num_threads is the default only when the variable is unset.
-    setenv("VECLIB_MAXIMUM_THREADS", std::to_string(num_threads).c_str(), 0);
-    // Trigger BLAS/vDSP runtime initialization.
-    double x = 1.0, result = 0.0;
-    vDSP_dotprD(&x, 1, &x, 1, &result, 1);
-    // Warm up the sparse solver subsystem (including MT-METIS thread pool).
-    warmup_sparse_solver();
-}
 
 // Dynamic thread control for Accelerate BLAS/LAPACK operations.
 // On macOS 15+, uses BLASSetThreading (per-thread, thread-local).

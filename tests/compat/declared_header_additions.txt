@@ -1,0 +1,11 @@
+# Lines this patch release adds to a stable header (docs/stability.md; checked by
+# scripts/check_patch_surface.sh against the actual header diff). One line per added line:
+#   header | the added line | reason
+# Only two kinds of line may be declared: a forward declaration of one type of namespace detail,
+# and a friend declaration of one such type. The line is compared byte for byte, indentation
+# included; anything else in this file is an error of the gate.
+# The gate does not ask which class a declared friend stands in. That is harmless to users: a
+# friend of namespace detail opens private members to hven's own internals only.
+# Replace the lines at each release; an empty list declares no addition.
+include/hven/linear/symmetric_factor.h | struct FactorAccess; | names the private door of SymmetricFactor
+include/hven/linear/symmetric_factor.h |     friend struct detail::FactorAccess; | lets hven ask a factor for its sparse solver

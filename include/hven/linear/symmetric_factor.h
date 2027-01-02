@@ -59,6 +59,7 @@ class FactorSession;
 // LAPACK Bunch-Kaufman factorization of the densified matrix. Incomplete here
 // for the same reason as FactorSession.
 class DenseSession;
+struct FactorAccess;
 struct DenseShift;
 
 // Eigen binds a vector to a matrix Ref and a matrix to a vector Ref, so a
@@ -1142,6 +1143,8 @@ class SymmetricFactor {
     static SymmetricFactor adopt(std::shared_ptr<const Factorization> handle);
 
   private:
+    friend struct detail::FactorAccess;
+
     SolveInfo solve_single(ConstVecRef rhs, VecRef x) const;
 
     // Throws unless this engine may solve against the session right now,

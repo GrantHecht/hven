@@ -59,6 +59,7 @@ set(_hven_ipm_sources
     test_recovery_dispatch_gate.cpp
     test_restoration_verdict.cpp
     test_soc.cpp
+    test_solver_init.cpp
     test_stop_recovery.cpp
     test_ipm_declared_bounds.cpp
     test_structure_epoch_gating.cpp

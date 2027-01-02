@@ -26,12 +26,13 @@ class NumericRefusal final : public BackendError {
     using BackendError::BackendError;
 };
 
-/// Of what a factorize() of SymmetricFactor returned, and of nothing else: in a solve the same
+/// Of what a factorize() of `factor` returned, and of nothing else: in a solve the same
 /// backend code can mean that memory was refused. Which codes these are is computation_info_of()'s
 /// to say, for every engine.
-inline bool refused_for_its_numbers(const linear::FactorizeOutcome &outcome) {
+inline bool refused_for_its_numbers(const linear::SymmetricFactor &factor,
+                                    const linear::FactorizeOutcome &outcome) {
     return outcome.status != linear::FactorizeOutcome::Status::kOk &&
-           computation_info_of(outcome.backend_code) == Eigen::NumericalIssue;
+           computation_info_of(factor, outcome.backend_code) == Eigen::NumericalIssue;
 }
 
 } // namespace hven::detail

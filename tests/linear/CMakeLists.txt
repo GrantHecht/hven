@@ -18,6 +18,7 @@ set(_hven_linear_sources
     test_parallel_solve.cpp
     test_symmetric_factor_dense_arm.cpp
     test_symmetric_factor_evidence_invariants.cpp
+    test_symmetric_factor_handles.cpp
     test_symmetric_factor_pardiso_only_options.cpp
 )
 if(NOT APPLE)

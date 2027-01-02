@@ -2180,8 +2180,8 @@ TEST(IpmTrace, AWholeHs071StreamHasOneLinePerRecordKindAndNoUnknownSpelling) {
 //
 // THE INITIALIZATION NOTICE CANNOT BE PINNED THE SAME WAY, and this is the
 // place that says so. `solver_initialized` fires at most ONCE PER PROCESS --
-// `ensure_solver_initialized()` is a `std::call_once` over a function-local
-// `std::once_flag` (src/ipm/solver_init.cpp:19) with no reset -- and this
+// `ensure_solver_initialized()` is a `std::call_once` over the sparse solver's
+// `std::once_flag` (FactorBackend::start_up_once) with no reset -- and this
 // file's tests share one process with every other interior test, in an order
 // no test controls. No test here can be the process's first solve, so an
 // assertion about a set made from that notice would be vacuous whenever it did

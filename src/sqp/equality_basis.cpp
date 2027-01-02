@@ -107,11 +107,12 @@ struct RowDependence {
 // A matrix the backend refuses for its numbers is evidence that is not clean, and the caller
 // refuses the split. Any other failure (memory, an internal error) says nothing about the rows: it
 // is thrown.
-bool factorized(const linear::FactorizeOutcome &out, const char *what) {
+bool factorized(const linear::SymmetricFactor &factor, const linear::FactorizeOutcome &out,
+                const char *what) {
     if (out.status == linear::FactorizeOutcome::Status::kOk) {
         return true;
     }
-    if (!refused_for_its_numbers(out)) {
+    if (!refused_for_its_numbers(factor, out)) {
         throw BackendError(fmt::format("EqualityBasis: the factorization of {} failed in the "
                                        "backend (code {})",
                                        what, out.backend_code));
@@ -233,7 +234,7 @@ Index certified_negatives(linear::SymmetricFactor &factor, GramOperator &gram, d
     const Index m = gram.upper().rows();
     const double anorm = gram.set(t, mask);
     const linear::FactorizeOutcome out = factor.factorize(gram.upper());
-    const bool ok = factorized(out, "the rows' Gram matrix");
+    const bool ok = factorized(factor, out, "the rows' Gram matrix");
     ++tally.gram_factorizations;
     const linear::InertiaEvidence &in = out.inertia;
     if (in.perturbed_pivots.has_value()) {
@@ -1007,7 +1008,7 @@ void EqualityBasis::compute(const SpMatRM &Je, const Vec &lower, const Vec &uppe
         b.k_factor->analyze(b.k_upper);
         const linear::FactorizeOutcome fo = b.k_factor->factorize(b.k_upper);
         const linear::InertiaEvidence &in = fo.inertia;
-        bool clean = factorized(fo, "the lift's system") &&
+        bool clean = factorized(*b.k_factor, fo, "the lift's system") &&
                      in.state == linear::InertiaEvidence::State::kObserved && in.zero == 0 &&
                      in.positive == nb && in.negative == nd &&
                      (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);

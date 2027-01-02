@@ -630,7 +630,7 @@ endfunction()
 #
 # EXCLUDED, by these two explicit lists and nothing else: the headers that belong to exactly one
 # sparse backend. The Apple-only ones name Apple frameworks (accelerate_session.h, lapacke_shim.h)
-# or the Accelerate thread control (accelerate_threads.h); the MKL-only one (pardiso_session.h)
+# or the Accelerate thread control and start-up (accelerate_threads.h, accelerate_startup.h); the MKL-only one (pardiso_session.h)
 # includes mkl_pardiso.h, which an Apple build does not have. Each list is excluded only where its
 # backend is absent and is checked like every other header where it is present. Adding a header to
 # either list needs a reason that says why it cannot be parsed alone on the other platforms; "it is
@@ -638,6 +638,7 @@ endfunction()
 set(HVEN_HEADER_CHECK_APPLE_ONLY
     hven/detail/ipm/accelerate_threads.h
     hven/detail/linear/accelerate_session.h
+    hven/detail/linear/accelerate_startup.h
     hven/detail/linear/lapacke_shim.h)
 set(HVEN_HEADER_CHECK_MKL_ONLY
     hven/detail/linear/pardiso_session.h)
