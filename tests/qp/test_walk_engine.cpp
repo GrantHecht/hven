@@ -1698,7 +1698,11 @@ TEST(QpEngineRowLevel, AnInactiveRowThatReadsNaNIsNotMet) {
     const QpProblem qp = overflowing_row_qp();
     const Vec x = Vec::Constant(3, 4.0);
     ASSERT_TRUE(std::isnan((qp.Ai * x)(0)));
-    const CycleHistory history(qp, Vec(0), Vec::Constant(1, 1.6e308), QpOptions{});
+    // The history keeps references to what it is made from.
+    const Vec ae_row_norm1(0);
+    const Vec ai_row_norm1 = Vec::Constant(1, 1.6e308);
+    const QpOptions opts;
+    const CycleHistory history(qp, ae_row_norm1, ai_row_norm1, opts);
     EXPECT_EQ(history.row_level(Vec::Ones(3), {}), 0.0);
     EXPECT_EQ(history.row_level(x, {}), std::numeric_limits<double>::infinity());
 }

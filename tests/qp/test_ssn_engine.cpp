@@ -3763,15 +3763,15 @@ TEST(SsnEngineLocal, TheFarkasResidualToleranceDecidesWhichDirectionsAreCertific
     }
 }
 
-// A RESIDUAL THAT IS NaN CERTIFIES NOTHING, whatever its place. Row `where` of four reads
+namespace {
+// A RESIDUAL THAT IS NaN CERTIFIES NOTHING, whatever its place. Row `where` of n reads
 // -2^664 x <= 1 at x = 2^498 with the multiplier 4: its value overflows, so its complementarity
 // residual is inf / inf, and every other entry of the residual is exactly zero. The start is not
-// the minimizer; the other rows are at theirs.
-TEST(SsnEngineLocal, AResidualThatIsNaNAtAnyRowIsNeverCertified) {
-    const Index n = 4;
+// the minimizer; the other rows are at theirs. n runs across the packet widths of 2, 4 and 8.
+void expect_nan_row_uncertified(Index n) {
     for (Index where = 0; where < n; ++where) {
         for (const SsnSafeguards mode : {SsnSafeguards::kBare, SsnSafeguards::kFull}) {
-            SCOPED_TRACE(fmt::format("row {} mode {}", where, static_cast<int>(mode)));
+            SCOPED_TRACE(fmt::format("row {} of {} mode {}", where, n, static_cast<int>(mode)));
             QpProblem qp;
             qp.H = SpMatRM(n, n);
             qp.Ai = SpMatRM(n, n);
@@ -3802,5 +3802,12 @@ TEST(SsnEngineLocal, AResidualThatIsNaNAtAnyRowIsNeverCertified) {
             EXPECT_NE(res.status, QpStatus::kOptimal);
             EXPECT_FALSE(res.fb_residual <= sopts.fb_tol) << res.fb_residual;
         }
+    }
+}
+} // namespace
+
+TEST(SsnEngineLocal, AResidualThatIsNaNAtAnyRowIsNeverCertified) {
+    for (Index n = 1; n <= 9; ++n) {
+        expect_nan_row_uncertified(n);
     }
 }
