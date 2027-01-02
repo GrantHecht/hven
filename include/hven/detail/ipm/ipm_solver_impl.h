@@ -2693,6 +2693,12 @@ struct IpmSolverAccess {
     static int session_num_threads(const IpmSolver &solver) {
         return solver.impl().kkt_sol_.session_num_threads();
     }
+    /// step_refine() on the last factorization, with @p kkt in place of the KKT matrix.
+    static double step_refine(IpmSolver &solver, const SpMatRM &kkt, const Eigen::VectorXd &rhs,
+                              Eigen::VectorXd &x) {
+        solver.impl().kkt_sol_.matrix() = kkt;
+        return solver.impl().step_refine(rhs, x);
+    }
 };
 
 } // namespace hven::detail

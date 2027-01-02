@@ -1277,4 +1277,17 @@ TEST(IpqpDenseSolveCheck, TheCheckReadsTheEquilibratedSystem) {
     EXPECT_LE((d.x - s.x).lpNorm<Eigen::Infinity>(), 1e-6 * (1.0 + s.x.lpNorm<Eigen::Infinity>()));
 }
 
+TEST(IpqpResiduals, TheWorstOfTheFourKeepsANaNAndAnInfinityFromEachOfThem) {
+    for (double IpqpResiduals::*part :
+         {&IpqpResiduals::stationarity, &IpqpResiduals::primal_eq, &IpqpResiduals::primal_iq,
+          &IpqpResiduals::complementarity}) {
+        IpqpResiduals r{1e-3, 2e-3, 3e-3, 4e-3};
+        EXPECT_EQ(r.worst(), 4e-3);
+        r.*part = kInf;
+        EXPECT_EQ(r.worst(), kInf);
+        r.*part = std::numeric_limits<double>::quiet_NaN();
+        EXPECT_TRUE(std::isnan(r.worst()));
+    }
+}
+
 } // namespace hven

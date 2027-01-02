@@ -1192,8 +1192,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             for (Index j = 0; j < mi; ++j) {
                 const double r = aix(j) - qp.bi(j);
                 const bool working = row_level_working[static_cast<std::size_t>(j)] != 0;
-                read(working ? std::abs(r) : std::max(0.0, r), qp.bi(j), ai_row_norm1(j),
-                     working ? lambda_i(j) : 0.0);
+                read(working ? std::abs(r) : detail::nan_sticky_max(0.0, r), qp.bi(j),
+                     ai_row_norm1(j), working ? lambda_i(j) : 0.0);
             }
             for (const Index j : ws.active_ineq()) {
                 row_level_working[static_cast<std::size_t>(j)] = 0;
@@ -4663,10 +4663,10 @@ QpEngine::WorkingRowResidual QpEngine::working_row_residual(const QpProblem &qp,
     WorkingRowResidual r;
     const auto read = [&](double resid, double b, double norm1) {
         const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
-        r.largest = std::max(r.largest, std::abs(resid));
-        r.in_floor_units = std::max(r.in_floor_units,
-                                    std::abs(resid) / std::max(row_tolerance(row_scale, 0.0, opts),
-                                                               std::numeric_limits<double>::min()));
+        r.largest = detail::nan_sticky_max(r.largest, std::abs(resid));
+        r.in_floor_units = detail::nan_sticky_max(
+            r.in_floor_units, std::abs(resid) / std::max(row_tolerance(row_scale, 0.0, opts),
+                                                         std::numeric_limits<double>::min()));
     };
     for (Index j = 0; j < qp.me(); ++j) {
         read(qp.Ae.row(j).dot(x) - qp.be(j), qp.be(j), ae_row_norm1(j));
@@ -9153,7 +9153,7 @@ double detail::CycleHistory::row_level(const Vec &x, const std::vector<Index> &w
         for (Index j = 0; j < mi; ++j) {
             const double r = aix(j) - qp_.bi(j);
             const bool w = working_mark_[static_cast<std::size_t>(j)] != 0;
-            read(w ? std::abs(r) : std::max(0.0, r), qp_.bi(j), ai_row_norm1_(j));
+            read(w ? std::abs(r) : nan_sticky_max(0.0, r), qp_.bi(j), ai_row_norm1_(j));
         }
         for (const Index j : working) {
             working_mark_[static_cast<std::size_t>(j)] = 0;

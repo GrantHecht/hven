@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #ifndef USE_ACCELERATE_SPARSE
@@ -3759,5 +3760,47 @@ TEST(SsnEngineLocal, TheFarkasResidualToleranceDecidesWhichDirectionsAreCertific
         const SsnResult loose = run(sign_cone_discriminating_infeasible_qp(), 1e-2);
         EXPECT_EQ(loose.status, QpStatus::kInfeasible);
         EXPECT_EQ(loose.farkas_fired, 1);
+    }
+}
+
+// A RESIDUAL THAT IS NaN CERTIFIES NOTHING, whatever its place. Row `where` of four reads
+// -2^664 x <= 1 at x = 2^498 with the multiplier 4: its value overflows, so its complementarity
+// residual is inf / inf, and every other entry of the residual is exactly zero. The start is not
+// the minimizer; the other rows are at theirs.
+TEST(SsnEngineLocal, AResidualThatIsNaNAtAnyRowIsNeverCertified) {
+    const Index n = 4;
+    for (Index where = 0; where < n; ++where) {
+        for (const SsnSafeguards mode : {SsnSafeguards::kBare, SsnSafeguards::kFull}) {
+            SCOPED_TRACE(fmt::format("row {} mode {}", where, static_cast<int>(mode)));
+            QpProblem qp;
+            qp.H = SpMatRM(n, n);
+            qp.Ai = SpMatRM(n, n);
+            for (Index i = 0; i < n; ++i) {
+                qp.H.insert(i, i) = 1.0;
+                qp.Ai.insert(i, i) = i == where ? -std::ldexp(1.0, 664) : 1.0;
+            }
+            qp.H.makeCompressed();
+            qp.Ai.makeCompressed();
+            qp.Ae = SpMatRM(0, n);
+            qp.g = Vec::Zero(n);
+            qp.g(where) = std::ldexp(1.0, 666);
+            qp.be = Vec(0);
+            qp.bi = Vec::Ones(n);
+            qp.lower = Vec::Constant(n, -std::numeric_limits<double>::infinity());
+            qp.upper = Vec::Constant(n, std::numeric_limits<double>::infinity());
+
+            SsnStart start;
+            start.x = Vec::Zero(n);
+            start.x(where) = std::ldexp(1.0, 498);
+            start.lambda_i = Vec::Zero(n);
+            start.lambda_i(where) = 4.0;
+            SsnOptions sopts;
+            sopts.safeguards = mode;
+            SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
+            SsnResult res;
+            engine.solve(qp, start, sopts, &res);
+            EXPECT_NE(res.status, QpStatus::kOptimal);
+            EXPECT_FALSE(res.fb_residual <= sopts.fb_tol) << res.fb_residual;
+        }
     }
 }

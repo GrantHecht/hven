@@ -1646,7 +1646,7 @@ detail::SsnNorms SsnEngine::residual(const QpProblem &qp, const Vec &x, const Ve
     double sq = 0.0;
     auto acc = [&out, &sq](const Vec &v) {
         if (v.size() > 0) {
-            out.inf_norm = std::max(out.inf_norm, v.cwiseAbs().maxCoeff());
+            out.inf_norm = detail::nan_sticky_max(out.inf_norm, detail::nan_sticky_inf_norm(v));
             sq += v.squaredNorm();
         }
     };

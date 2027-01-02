@@ -2090,6 +2090,41 @@ TEST(QpRowContractPolish, ARowTriggeredEntryFloorsTheIncumbentsStationarity) {
         QpEngineTestAccess::polish_would_adopt(engine, qp, ws, cand, x, le, li, z, opts, false));
 }
 
+// A CANDIDATE WHOSE PRICE OVERFLOWED IS REFUSED. At (1, 0) the price of the pinned x0 is
+// 1e308 + 1e308 = inf, and its complementarity 0 * inf = NaN; stationarity falls to zero, so
+// nothing else stands against it.
+TEST(QpRowContractPolish, ACandidateWithAnInfinitePriceOnItsPinnedBoundIsRefused) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(0, 0) = 1e308;
+    qp.H.insert(0, 1) = 0.5e308;
+    qp.H.insert(1, 1) = 1e308;
+    qp.H.makeCompressed();
+    qp.g = Vec(2);
+    qp.g << 1e308, -0.5e308;
+    qp.Ae = SpMatRM(0, 2);
+    qp.Ai = SpMatRM(0, 2);
+    qp.be = Vec(0);
+    qp.bi = Vec(0);
+    qp.lower = Vec(2);
+    qp.lower << 1.0, -kInf;
+    qp.upper = Vec::Constant(2, kInf);
+    WorkingSet ws(2, 0);
+    ws.bound_state()[0] = BoundState::kAtLower;
+    const QpOptions opts;
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
+    Vec x(2);
+    x << 1.0, -1.0;
+    EqpResult cand;
+    cand.x = Vec(2);
+    cand.x << 1.0, 0.0;
+    cand.lambda_e = Vec(0);
+    cand.lambda_w = Vec(0);
+    EXPECT_FALSE(QpEngineTestAccess::polish_would_adopt(engine, qp, ws, cand, x, Vec(0), Vec(0),
+                                                        Vec::Zero(2), opts));
+}
+
 // KOPT-1X R2: THE MULTIPLIER-REPRICING MASK. Two identical equality rows with cancelling
 // multipliers leave stationarity unchanged (A'lambda = 0 either way), so a candidate may
 // re-price them freely. The incumbent's large pair puts dual_mu*|lambda| above the row, so
