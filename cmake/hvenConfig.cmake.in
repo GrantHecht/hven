@@ -55,7 +55,7 @@ set(_hven_include_dir "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
 
 # Eigen3 -- vendored, no upstream Config file of its own. hven's install
 # rules flatten dep/eigen's headers into this package's own include tree
-# (${_hven_include_dir}/Eigen, .../unsupported), so the target is
+# (${_hven_include_dir}/Eigen, .../unsupported, .../contrib), so the target is
 # reconstructed directly from that location rather than via
 # find_dependency(Eigen3). Guarded by NOT TARGET so this composes cleanly
 # when a sibling package that vendors the same Eigen commit has already

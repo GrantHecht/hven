@@ -71,6 +71,19 @@
   `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
   counted, hyperthreads not), with at least 1. The constructor no longer lowers a count you set.
   MKL's sparse factorization has had a limit of its own since 0.2.4.
+- The vendored Eigen moves from the 5.0.1 release to commit `485da515a` of Eigen's master branch
+  (2026-12-31). It is a development snapshot, not an Eigen release, and its version macros still
+  say 5.0.1 (`EIGEN_VERSION_STRING` is `5.0.1-dev+master`), so they do not tell the two apart.
+- If your program has its own `Eigen3::Eigen` target, hven's installed headers are compiled against
+  that one. Build hven and your program with the same Eigen: Eigen's templates are header code, and
+  two copies in one program are not supported. Use commit `485da515a`.
+- Dense linear algebra rounds differently at this commit, so a solve can differ from 0.2.4 in the
+  last digits and, through them, in its path.
+- Eigen renamed `unsupported/` to `contrib/`. `<unsupported/Eigen/...>` includes still work, and an
+  installed hven now has both directories.
+- Other changes of Eigen's can reach your own code. Among them: `LDLT` picks its pivots
+  differently, and assigning to a writable `Ref<SparseMatrix>` no longer compiles. Eigen's
+  `CHANGELOG.md` lists them under "Unreleased".
 - A wheel build (`-DBUILD_HVEN_WHEEL=ON`) no longer turns link-time optimization on. It is set by
   `HVEN_LINK_TIME_OPT` alone, off by default, as in every other build. To build as before, pass
   `-DHVEN_LINK_TIME_OPT=ON`.
