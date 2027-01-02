@@ -86,10 +86,9 @@ endif()
 # spelling -- nothing outside this repository consumed it, and an alias would
 # reintroduce exactly the unprefixed name (2) exists to avoid.
 #
-# BUILD_HVEN_WHEEL still forces LTO on by shadowing this inside
-# hven_compile_options(); that shadowing is deliberate and stays.
+# This option alone decides, in a wheel build (BUILD_HVEN_WHEEL) too.
 option(HVEN_LINK_TIME_OPT
-       "Build hven with IPO/LTO. Default OFF: measured to buy nothing on this library. Forced ON by BUILD_HVEN_WHEEL."
+       "Build hven with IPO/LTO. Default OFF: measured to buy nothing on this library."
        OFF)
 set(CLANG_MAX_INLINE_DEPTH 225)
 

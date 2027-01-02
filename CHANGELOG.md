@@ -42,6 +42,9 @@
   `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
   counted, hyperthreads not), with at least 1. The constructor no longer lowers a count you set.
   MKL's sparse factorization has had a limit of its own since 0.2.4.
+- A wheel build (`-DBUILD_HVEN_WHEEL=ON`) no longer turns link-time optimization on. It is set by
+  `HVEN_LINK_TIME_OPT` alone, off by default, as in every other build. To build as before, pass
+  `-DHVEN_LINK_TIME_OPT=ON`.
 - The interior-point solver no longer ends `infeasible` once it has evaluated a point that meets
   your constraints and bounds within `feasibility_tol`. It then ends `stalled` with stop reason
   `kNone`, as the SQP solver does, and the message says so. The returned point can still violate
