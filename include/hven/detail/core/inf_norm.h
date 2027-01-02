@@ -3,13 +3,13 @@
 
 #pragma once
 
-// inf_norm.h -- NaN-sticky max reductions for refusal gates and keep-while-
-// falling monitors, whose rule is "a NaN refuses".
+// inf_norm.h -- largest-entry measures that keep a NaN.
 //
-// `v.lpNorm<Eigen::Infinity>()` is `cwiseAbs().maxCoeff()`, whose NaN behaviour
-// Eigen documents as undefined; on this toolchain it reads a NaN only in the
-// first element. These helpers equal it (and std::max) bit for bit on input
-// without a NaN.
+// For a measure of error: with these helpers a NaN entry, at any place, makes the measure NaN, so
+// a test written `measure <= tolerance` fails. Without them it can be lost: `std::max(a, b)`
+// returns a where b is NaN, Eigen leaves `maxCoeff()` undefined on input with a NaN, and what
+// `lpNorm<Infinity>()` then returns depends on the Eigen version. On input without a NaN these
+// helpers equal the three bit for bit.
 //
 // UNDER core/, NOT detail/, so every tier may include it. The namespace is
 // `hven::detail`.

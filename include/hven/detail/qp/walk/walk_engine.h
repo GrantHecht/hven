@@ -1754,8 +1754,8 @@ inline TerminalKkt terminal_kkt(const QpProblem &qp, const WorkingSet &ws, const
             const double row_scale =
                 std::max({1.0, std::abs(qp.be(j)), qp.Ae.row(j).cwiseAbs().sum() * xmag});
             const double rel = std::abs(resid(j)) / row_scale;
-            out.rows = std::max(out.rows, rel);
-            out.complementarity = std::max(out.complementarity, rel * std::abs(lambda_e(j)));
+            out.rows = nan_sticky_max(out.rows, rel);
+            out.complementarity = nan_sticky_max(out.complementarity, rel * std::abs(lambda_e(j)));
         }
     }
     if (qp.mi() > 0) {
@@ -1763,14 +1763,14 @@ inline TerminalKkt terminal_kkt(const QpProblem &qp, const WorkingSet &ws, const
         for (Index j = 0; j < qp.mi(); ++j) {
             const double row_scale =
                 std::max({1.0, std::abs(qp.bi(j)), qp.Ai.row(j).cwiseAbs().sum() * xmag});
-            out.rows = std::max(out.rows, std::max(0.0, resid(j)) / row_scale);
+            out.rows = nan_sticky_max(out.rows, nan_sticky_max(0.0, resid(j)) / row_scale);
             // In the working set? The list is index-ordered, and this is the same
             // binary search QpEngine::in_working runs on the same vector (a private
             // static this free function cannot name).
             const auto &aw = ws.active_ineq();
             if (std::binary_search(aw.begin(), aw.end(), j)) {
-                out.complementarity = std::max(out.complementarity, std::abs(resid(j)) / row_scale *
-                                                                        std::abs(lambda_i(j)));
+                out.complementarity = nan_sticky_max(
+                    out.complementarity, std::abs(resid(j)) / row_scale * std::abs(lambda_i(j)));
             }
         }
     }
@@ -1779,12 +1779,15 @@ inline TerminalKkt terminal_kkt(const QpProblem &qp, const WorkingSet &ws, const
         const double above = x(i) - qp.upper(i);
         const double bound = below >= above ? qp.lower(i) : qp.upper(i);
         const double row_scale = std::max({1.0, std::abs(bound), xmag});
-        out.rows = std::max(out.rows, std::max(below, above) / row_scale);
+        // Inside its bounds it adds nothing (without bounds the quotient would be -inf / inf).
+        if (const double outside = nan_sticky_max(below, above); !(outside <= 0.0)) {
+            out.rows = nan_sticky_max(out.rows, outside / row_scale);
+        }
         const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];
         if (st != BoundState::kFree) {
             const double at = st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i);
-            out.complementarity =
-                std::max(out.complementarity, std::abs(x(i) - at) / row_scale * std::abs(z(i)));
+            out.complementarity = nan_sticky_max(out.complementarity,
+                                                 std::abs(x(i) - at) / row_scale * std::abs(z(i)));
         }
     }
     return out;

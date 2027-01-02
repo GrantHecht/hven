@@ -1560,7 +1560,7 @@ void hven::detail::IpmSolverImpl::fill_residual_info(AlgorithmMode algmode, KktV
             }
         }
         m.feasibility = g.active ? hven::detail::nan_sticky_max(eq, iq)
-                                 : std::max(iter.econ_inf, iter.icon_inf);
+                                 : hven::detail::nan_sticky_max(iter.econ_inf, iter.icon_inf);
         m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
         m.eq_viol = eq;
         m.iq_viol = iq_viol;
@@ -2545,16 +2545,16 @@ double hven::detail::IpmSolverImpl::primal_dual_error(KktVector &xsl, KktVector 
                                                       const BoundDualState *z) const {
     double err = 0.0;
     if (!solve_equations && this->primal_vars_ > 0)
-        err = std::max(err, this->dual_infeasibility_inf(prim_base));
+        err = this->dual_infeasibility_inf(prim_base);
     if (this->equal_cons_ > 0)
-        err = std::max(err, rhs.eq_cons().template lpNorm<Eigen::Infinity>());
+        err = detail::nan_sticky_max(err, detail::nan_sticky_inf_norm(rhs.eq_cons()));
     if (this->inequal_cons_ > 0) {
-        err = std::max(err, rhs.iq_cons().template lpNorm<Eigen::Infinity>());
+        err = detail::nan_sticky_max(err, detail::nan_sticky_inf_norm(rhs.iq_cons()));
         // Complementarity deviation max|s_i·z_i − μ| (Ipopt's primal_dual_system_
         // error uses the shifted complementarity residual, not the raw product).
-        const double comp =
-            (xsl.slacks().cwiseProduct(xsl.iq_lmults()).array() - mu).abs().maxCoeff();
-        err = std::max(err, comp);
+        const double comp = detail::nan_sticky_inf_norm(
+            (xsl.slacks().cwiseProduct(xsl.iq_lmults()).array() - mu).matrix());
+        err = detail::nan_sticky_max(err, comp);
     }
     if (solve_equations && this->bounds_ && z != nullptr) {
         double avgcomp = 0.0, mincomp = 0.0, maxcomp = 0.0;
@@ -3144,8 +3144,8 @@ double hven::detail::IpmSolverImpl::step_residual_ratio(const Eigen::VectorXd &r
     r.resize(rhs.size());
     r.noalias() = this->kkt_sol_.matrix().selfadjointView<Eigen::Upper>() * x;
     r -= rhs;
-    const double den = x.lpNorm<Eigen::Infinity>() + rhs.lpNorm<Eigen::Infinity>();
-    const double num = r.lpNorm<Eigen::Infinity>();
+    const double den = nan_sticky_inf_norm(x) + nan_sticky_inf_norm(rhs);
+    const double num = nan_sticky_inf_norm(r);
     if (!std::isfinite(num) || !std::isfinite(den))
         return std::numeric_limits<double>::infinity();
     return den == 0.0 ? 0.0 : num / den;
@@ -7938,12 +7938,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // constr_mult_init_max (1e3; W&B 2006 Sec. 3.6), and a square problem starts at 0.
     if (this->experimental_.published_multiplier_estimate && !estimate_discarded) [[unlikely]] {
         constexpr double kConstrMultInitMax = 1e3;
-        const double y_e =
-            this->equal_cons_ > 0 ? v_dx.eq_lmults().template lpNorm<Eigen::Infinity>() : 0.0;
-        const double y_i =
-            this->inequal_cons_ > 0 ? v_dx.iq_lmults().template lpNorm<Eigen::Infinity>() : 0.0;
+        const double largest =
+            hven::detail::nan_sticky_max(hven::detail::nan_sticky_inf_norm(v_dx.eq_lmults()),
+                                         hven::detail::nan_sticky_inf_norm(v_dx.iq_lmults()));
         // Not finite, or above the cap: no estimate (a NaN fails the <= test).
-        if (!(std::max(y_e, y_i) <= kConstrMultInitMax) || this->equal_cons_ == this->primal_vars_)
+        if (!(largest <= kConstrMultInitMax) || this->equal_cons_ == this->primal_vars_)
             estimate_discarded = true;
     }
 

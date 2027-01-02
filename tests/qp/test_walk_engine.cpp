@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/walk/walk_engine.h>
@@ -1617,4 +1618,111 @@ TEST(QpEngineFaceRefine, AnIndefiniteFaceIsRefusedByTheInertiaGate) {
     EXPECT_EQ(1, out.counters.factorizations)
         << "the verdict is READ FROM the factorization, so it cannot be refused before paying";
     EXPECT_EQ(at, out.x) << "and the caller keeps its own answer";
+}
+
+// The measure the finished point is compared by: a row, a bound or the price of a pinned bound
+// that reads NaN or infinity is kept whatever its place, and a variable without bounds adds
+// nothing.
+TEST(QpEngineTerminalKkt, ARowABoundOrAPriceThatReadsNaNOrInfinityIsKept) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    const Index n = 3;
+    QpProblem qp;
+    qp.H = SpMatRM(n, n);
+    qp.H.setIdentity();
+    qp.Ae = qp.H;
+    qp.Ai = qp.H;
+    qp.g = Vec::Zero(n);
+    qp.be = Vec::Zero(n);
+    qp.bi = Vec::Zero(n);
+    qp.lower = Vec::Constant(n, -kInf);
+    qp.upper = Vec::Constant(n, kInf);
+    const Vec zero = Vec::Zero(n);
+    WorkingSet ws(n, n);
+    const auto read = [&](const QpProblem &p) {
+        return terminal_kkt(p, ws, zero, zero, zero, zero);
+    };
+    EXPECT_EQ(read(qp).rows, 0.0);
+    EXPECT_TRUE(read(qp).all_finite());
+    for (const double bad : {std::numeric_limits<double>::quiet_NaN(), -kInf}) {
+        for (Index k = 0; k < n; ++k) {
+            SCOPED_TRACE(fmt::format("{} at {}", bad, k));
+            QpProblem eq = qp;
+            eq.be(k) = bad;
+            EXPECT_FALSE(read(eq).all_finite());
+            QpProblem iq = qp;
+            iq.bi(k) = bad;
+            EXPECT_FALSE(read(iq).all_finite());
+            QpProblem box = qp;
+            box.upper(k) = bad;
+            EXPECT_FALSE(read(box).all_finite());
+            box.upper(k) = -1.0;
+            EXPECT_EQ(read(box).rows, 1.0);
+            // On its pinned bound: 0 times a price that is NaN or infinite is NaN.
+            QpProblem at = qp;
+            at.lower(k) = 0.0;
+            WorkingSet pinned(n, n);
+            pinned.bound_state()[static_cast<std::size_t>(k)] = BoundState::kAtLower;
+            Vec z = zero;
+            z(k) = bad;
+            EXPECT_TRUE(std::isnan(terminal_kkt(at, pinned, zero, zero, zero, z).complementarity));
+        }
+    }
+}
+
+namespace {
+// Row 0 reads 0.8e308 (x0 - x1) <= 1. Its two products overflow with opposite signs where
+// x0 = x1 > 2.25, and the value is NaN there.
+QpProblem overflowing_row_qp() {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    qp.H = SpMatRM(3, 3);
+    qp.H.setIdentity();
+    qp.g = Vec(3);
+    qp.g << -4.0, -4.0, -4.0;
+    qp.Ae = SpMatRM(0, 3);
+    qp.be = Vec(0);
+    qp.Ai = SpMatRM(1, 3);
+    qp.Ai.insert(0, 0) = 0.8e308;
+    qp.Ai.insert(0, 1) = -0.8e308;
+    qp.Ai.makeCompressed();
+    qp.bi = Vec::Ones(1);
+    qp.lower = Vec::Constant(3, -kInf);
+    qp.upper = Vec::Constant(3, kInf);
+    return qp;
+}
+} // namespace
+
+// The level of a point's rows: an inactive row that reads NaN is off its tolerance without bound,
+// not met.
+TEST(QpEngineRowLevel, AnInactiveRowThatReadsNaNIsNotMet) {
+    const QpProblem qp = overflowing_row_qp();
+    const Vec x = Vec::Constant(3, 4.0);
+    ASSERT_TRUE(std::isnan((qp.Ai * x)(0)));
+    // The history keeps references to what it is made from.
+    const Vec ae_row_norm1(0);
+    const Vec ai_row_norm1 = Vec::Constant(1, 1.6e308);
+    const QpOptions opts;
+    const CycleHistory history(qp, ae_row_norm1, ai_row_norm1, opts);
+    EXPECT_EQ(history.row_level(Vec::Ones(3), {}), 0.0);
+    EXPECT_EQ(history.row_level(x, {}), std::numeric_limits<double>::infinity());
+}
+
+// The same reading inside the walk: the first step stops at the bound x2 <= 2 where the row is
+// met, the second goes on to x0 = x1 = 4 where it reads NaN. That is no progress over the level
+// reached, whatever the objective gained.
+TEST(QpEngineRowLevel, AStepOntoARowThatReadsNaNIsNoProgress) {
+    QpProblem qp = overflowing_row_qp();
+    qp.upper(2) = 2.0;
+    QpOptions opts;
+    opts.independent_working_set = true;
+    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
+    QpSolution start;
+    start.x = Vec::Zero(3);
+    start.lambda_e = Vec(0);
+    start.lambda_i = Vec::Zero(1);
+    start.z = Vec::Zero(3);
+    start.bound_state.assign(3, BoundState::kFree);
+    start.ineq_active.assign(1, false);
+    const QpSolution sol = engine.solve(qp, start);
+    EXPECT_EQ(sol.counters.diagnostics.point_memory_holds, 1);
 }

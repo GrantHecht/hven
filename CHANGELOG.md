@@ -88,6 +88,14 @@
   now always the one you get, however many evaluation errors came before it.
 - Interior-point engine, macOS 15 and later: a solve puts back the calling thread's Accelerate
   threading mode. Before, it stayed as the solve had set it.
+- Some measures of error lost a NaN and read as small. It takes numbers that overflow: products
+  beyond about 1.8e308. Interior-point engine, sparse factorization: the check of a step by its
+  residual (`ipm.step_residual_test`) now sees the NaN and analyzes the matrix again, where it
+  could keep the step before. Such a solve can take longer, and one that ended `diverging` can now
+  end with another status. SQP with `qp_mode = kSsn`: the engine no longer calls a subproblem
+  solved on such a reading. SQP with the active-set walk (`sqp.active_set_kernel` set to `false`):
+  it no longer prefers a point on one. Some other measures, mostly of the QP engines, are not
+  covered yet.
 - SQP engine: a new experimental key, `sqp.first_violation_limit`, sets the floor of the funnel's
   first width, `max(limit, 1.25 h0)`, h0 the sum of the constraint violations at the start
   (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.

@@ -24,6 +24,7 @@ set(_hven_solver_sources
     test_iteration_history.cpp
     test_limits.cpp
     test_message_sites.cpp
+    test_nonfinite_positions.cpp
     test_options.cpp
     test_options_dump.cpp
     test_options_reference.cpp

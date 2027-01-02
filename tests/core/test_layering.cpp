@@ -1161,3 +1161,103 @@ TEST(DriverPage, NamesTheFilesOfTheFolderAndNoFileThatIsNot) {
     }
     EXPECT_GE(files, 20U) << "premise: the files of the folder were found";
 }
+
+// --- A LARGEST-ENTRY NORM INSIDE std::max ----------------------------------------------------
+//
+// `std::max(a, v.lpNorm<Eigen::Infinity>())` loses a NaN, and with it every other entry of v. A
+// measure of error is folded with nan_sticky_max / nan_sticky_inf_norm (detail/core/inf_norm.h).
+// The calls below are no measures of error, or read values already screened for finiteness, unless
+// their reason says "open": then a NaN can reach them, and what follows is not settled yet. The
+// number per file is exact: a new call is a decision, a call that is gone leaves the list.
+//
+// It counts text and sees only a norm written inside the call. It does not see a norm that stands
+// alone or is first put into a variable, a loop over the entries, a residual clipped with
+// std::max(0.0, r), `.abs().maxCoeff()`, or an allowed call replaced by another in the same file.
+
+namespace {
+
+struct NormInMax {
+    const char *file;
+    int calls;
+    const char *why;
+};
+
+constexpr NormInMax kNormInMax[] = {
+    {"include/hven/detail/qp/walk/certificate_seam.h", 1, "the scale of a tolerance"},
+    {"include/hven/detail/qp/walk/walk_engine.h", 3, "the scale of a tolerance"},
+    {"src/ipm/ipm_solver.cpp", 7,
+     "open: residuals in restoration, and the multipliers after its return, which can overflow"},
+    {"src/ipm/ipm_solver_globalization.cpp", 2, "residuals of a point screened finite"},
+    {"src/qp/ipqp/ipqp_engine.cpp", 15,
+     "scales of tolerances, sizes of finite steps, and (open) the growth of the multipliers"},
+    {"src/qp/ssn/ssn_engine.cpp", 3,
+     "open: the size of the multipliers, which a step taken without a merit test can overflow"},
+    {"src/qp/walk/walk_engine.cpp", 3, "the scale of a tolerance, and two values of a test record"},
+    {"src/sqp/driver/sqp_elastic_ladder.cpp", 1, "the scale of a tolerance"},
+    {"src/sqp/driver/sqp_evaluation.cpp", 2, "an evaluation and prices screened finite"},
+    {"src/sqp/driver/sqp_major.cpp", 1, "the scale of a tolerance"},
+    {"src/sqp/driver/sqp_record.cpp", 2, "the scale of a tolerance"},
+    {"src/sqp/driver/sqp_restoration.cpp", 1, "a radius from a finite point and its bounds"},
+    {"src/sqp/globalization/second_order_certificate.cpp", 1, "the scale of a tolerance"},
+};
+
+// The calls of std::max or std::min whose arguments hold a largest-entry norm, comments left out.
+// A call inside another counts once, as the outer one.
+int norms_inside_max(const std::string &source) {
+    static const std::regex comment(R"(//[^\n]*)");
+    static const std::regex norm(
+        R"(lpNorm\s*<\s*(Eigen::)?Infinity\s*>|cwiseAbs\(\)\s*\.maxCoeff)");
+    const std::string text = std::regex_replace(source, comment, "");
+    int calls = 0;
+    std::size_t at = 0;
+    while ((at = text.find("std::m", at)) != std::string::npos) {
+        const std::string_view name = std::string_view(text).substr(at, 9);
+        if (name != "std::max(" && name != "std::min(") {
+            ++at;
+            continue;
+        }
+        std::size_t end = at + name.size();
+        for (int depth = 1; end < text.size() && depth > 0; ++end) {
+            depth += text[end] == '(' ? 1 : text[end] == ')' ? -1 : 0;
+        }
+        calls += std::regex_search(text.substr(at, end - at), norm) ? 1 : 0;
+        at = end;
+    }
+    return calls;
+}
+
+} // namespace
+
+TEST(NormInMax, TheScanCountsTheCallsThatItIsFor) {
+    EXPECT_EQ(norms_inside_max("m = std::max(m, v.lpNorm<Eigen::Infinity>());"), 1);
+    EXPECT_EQ(norms_inside_max("m = std::max(m,\n    f(a).template lpNorm<Infinity>() / s);"), 1);
+    EXPECT_EQ(norms_inside_max("m = std::max({1.0, v.cwiseAbs().maxCoeff(), 2.0});"), 1);
+    EXPECT_EQ(norms_inside_max("m = std::max(std::max(1.0, a), v.lpNorm<Eigen::Infinity>());"), 1);
+    EXPECT_EQ(norms_inside_max("// std::max(m, v.lpNorm<Eigen::Infinity>())\nstd::max(a, b);"), 0);
+    EXPECT_EQ(norms_inside_max("m = nan_sticky_max(m, nan_sticky_inf_norm(v));"), 0);
+}
+
+TEST(NormInMax, NoNewCallLosesANaN) {
+    for (const auto &[dir, prefix] :
+         {std::pair{HVEN_INCLUDE_ROOT, "include/hven/"}, std::pair{HVEN_SRC_ROOT, "src/"}}) {
+        for (const auto &e : std::filesystem::recursive_directory_iterator(dir)) {
+            const auto ext = e.path().extension();
+            if (!e.is_regular_file() || (ext != ".h" && ext != ".cpp")) {
+                continue;
+            }
+            const std::string file =
+                prefix + normalised(std::filesystem::relative(e.path(), dir).string());
+            std::ifstream in(e.path());
+            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            int allowed = 0;
+            for (const NormInMax &k : kNormInMax) {
+                allowed = file == k.file ? k.calls : allowed;
+            }
+            EXPECT_EQ(norms_inside_max(text), allowed)
+                << file << ": a largest-entry norm inside std::max or std::min loses a NaN. Fold a "
+                << "measure of error with nan_sticky_max and nan_sticky_inf_norm "
+                << "(hven/detail/core/inf_norm.h); otherwise correct this file's entry in "
+                   "kNormInMax.";
+        }
+    }
+}

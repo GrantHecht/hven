@@ -423,7 +423,8 @@ double step_to_boundary(Vec &v, Vec &dv, double tau, Index count) {
 } // namespace
 
 double IpqpResiduals::worst() const {
-    return std::max(std::max(stationarity, primal_eq), std::max(primal_iq, complementarity));
+    return detail::nan_sticky_max(detail::nan_sticky_max(stationarity, primal_eq),
+                                  detail::nan_sticky_max(primal_iq, complementarity));
 }
 
 // ---------------------------------------------------------------------------
@@ -1439,7 +1440,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         scale_d =
             std::max({scale_d, w.zl.lpNorm<Eigen::Infinity>(), w.zu.lpNorm<Eigen::Infinity>()});
         w.scale_d = scale_d;
-        r.stationarity = rd.lpNorm<Eigen::Infinity>() / scale_d;
+        r.stationarity = detail::nan_sticky_inf_norm(rd) / scale_d;
 
         if (me > 0) {
             const Vec aex = qp.Ae * w.x;
@@ -1447,7 +1448,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             const double sc =
                 std::max({1.0, aex.lpNorm<Eigen::Infinity>(), qp.be.lpNorm<Eigen::Infinity>()});
             w.scale_pe = sc;
-            r.primal_eq = w.r_pe.lpNorm<Eigen::Infinity>() / sc;
+            r.primal_eq = detail::nan_sticky_inf_norm(w.r_pe) / sc;
         }
         if (mi > 0) {
             const Vec aix = qp.Ai * w.x;
@@ -1456,7 +1457,7 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                 std::max({1.0, aix.lpNorm<Eigen::Infinity>(), qp.bi.lpNorm<Eigen::Infinity>(),
                           w.s.lpNorm<Eigen::Infinity>()});
             w.scale_pi = sc;
-            r.primal_iq = w.r_pi.lpNorm<Eigen::Infinity>() / sc;
+            r.primal_iq = detail::nan_sticky_inf_norm(w.r_pi) / sc;
         }
 
         double avg = 0.0, lo = 0.0, hi = 0.0;
@@ -2476,15 +2477,15 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
             Vec rd_reg = w.grad + rho_sched * (w.x - w.zeta);
             detail::ipqp_accumulate_bound_dual_terms(bounds.lower, bounds.upper, w.zl, w.zu, n,
                                                      rd_reg);
-            double R = rd_reg.lpNorm<Eigen::Infinity>() / w.scale_d;
+            double R = detail::nan_sticky_inf_norm(rd_reg) / w.scale_d;
             if (me > 0) {
-                R = std::max(
-                    R, (w.r_pe - delta_sched * (w.ye - w.lam_est_e)).lpNorm<Eigen::Infinity>() /
+                R = detail::nan_sticky_max(
+                    R, detail::nan_sticky_inf_norm(w.r_pe - delta_sched * (w.ye - w.lam_est_e)) /
                            w.scale_pe);
             }
             if (mi > 0) {
-                R = std::max(
-                    R, (w.r_pi - delta_sched * (w.yi - w.lam_est_i)).lpNorm<Eigen::Infinity>() /
+                R = detail::nan_sticky_max(
+                    R, detail::nan_sticky_inf_norm(w.r_pi - delta_sched * (w.yi - w.lam_est_i)) /
                            w.scale_pi);
             }
             if (!std::isfinite(reg_gate_ref)) {
