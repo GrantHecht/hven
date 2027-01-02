@@ -35,6 +35,8 @@ hven is 0.x, a major release from 1.0.0.
   it (header, table, entry, sha256 of the old and the new text). The script accepts only a field it
   can tell is a description: names, keys, types, order and layout may not change. The CHANGELOG
   need not list such a correction.
+  A line may be added to a stable header only if `tests/compat/declared_header_additions.txt`
+  declares it (header, the line, a reason); that file says which lines may be declared.
   `scripts/check_patch_compat.sh` accepts the earlier release's consumer failing only on exactly
   the declared defaults (the library's new value against the old one compiled into the object);
   every other check of that consumer, the layout and the symbols must still pass. An object compiled against an earlier

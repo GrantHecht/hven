@@ -26,6 +26,11 @@
 # of a stable header, the sha256 of its description before and after (format, and how a description
 # is told from a name, in scripts/declared_text.py). Again the range must contain exactly those
 # changes. The CHANGELOG need not name them: no value, name or behaviour changes with them.
+# Declared added lines: HEAD's tests/compat/declared_header_additions.txt lists, per line, a stable
+# header, the line and a reason. Only a forward declaration of a type of namespace detail and a
+# friend declaration of one may be listed, compared byte for byte; the rules, with what else fails
+# a header that has such lines, are in scripts/declared_additions.py. An entry whose line the
+# header does not hold at HEAD, or held at BASE already, fails.
 # Everything else passes: src/, detail/, the experimental surface, the generated references,
 # tests/solver/fixtures/experimental_dump/.
 #
@@ -43,6 +48,8 @@ TEXTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/declared_text.py"
 [ -f "$LEXER" ] || { echo "check_patch_surface: no $LEXER" >&2; exit 2; }
 [ -f "$DECLS" ] || { echo "check_patch_surface: no $DECLS" >&2; exit 2; }
 [ -f "$TEXTS" ] || { echo "check_patch_surface: no $TEXTS" >&2; exit 2; }
+ADDS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/declared_additions.py"
+[ -f "$ADDS" ] || { echo "check_patch_surface: no $ADDS" >&2; exit 2; }
 command -v python3 > /dev/null || { echo "check_patch_surface: python3 is required" >&2; exit 2; }
 BASE=$(git -C "$REPO" rev-parse --verify -q "$1^{commit}") || { echo "check_patch_surface: no commit '$1'" >&2; exit 2; }
 HEAD=$(git -C "$REPO" rev-parse --verify -q "$2^{commit}") || { echo "check_patch_surface: no commit '$2'" >&2; exit 2; }
@@ -52,15 +59,18 @@ trap 'rm -rf "$WORK"' EXIT
 bad=0
 offend() { echo "check_patch_surface: NOT A PATCH: $*"; bad=1; }
 
-# Tokens of one version of a header, comments stripped (scripts/strip_cxx_comments.py, which
+# Tokens of one header file, comments stripped (scripts/strip_cxx_comments.py, which
 # fails closed on anything it cannot lex): empty when the file does not exist there. An infinite
 # initializer reads the same in both of its spellings, `std::numeric_limits<double>::infinity()`
 # and `kInfinity` (core/types.h): the value and the type are the same.
+tokens_of() {
+    python3 -I "$LEXER" "$1" |
+        sed 's/ = \(-\{0,1\}\)std::numeric_limits<double>::infinity();/ = \1kInfinity;/g'
+}
 tokens() {
     if git -C "$REPO" cat-file -e "$1:$2" 2> /dev/null; then
         git -C "$REPO" show "$1:$2" > "$WORK/h.h" || return 2
-        python3 -I "$LEXER" "$WORK/h.h" |
-            sed 's/ = \(-\{0,1\}\)std::numeric_limits<double>::infinity();/ = \1kInfinity;/g' || return 2
+        tokens_of "$WORK/h.h" || return 2
     fi
     return 0
 }
@@ -79,6 +89,29 @@ if git -C "$REPO" cat-file -e "$HEAD:$TEXT_DECL_PATH" 2> /dev/null; then
 fi
 python3 -I "$TEXTS" headers "$WORK/text_decl" > "$WORK/text_headers" || { echo "check_patch_surface: bad declaration file" >&2; exit 2; }
 : > "$WORK/changed_headers"
+# The declared added lines: each declared header of HEAD without them, as $WORK/add/<path>, is
+# what the comparison below reads.
+ADD_DECL_PATH=tests/compat/declared_header_additions.txt
+: > "$WORK/add_decl"
+if git -C "$REPO" cat-file -e "$HEAD:$ADD_DECL_PATH" 2> /dev/null; then
+    git -C "$REPO" show "$HEAD:$ADD_DECL_PATH" > "$WORK/add_decl" || exit 2
+fi
+python3 -I "$ADDS" headers "$WORK/add_decl" > "$WORK/add_headers" || { echo "check_patch_surface: bad declaration file" >&2; exit 2; }
+while IFS= read -r h; do
+    mkdir -p "$WORK/add/$(dirname "$h")" || exit 2
+    : > "$WORK/add_base"
+    : > "$WORK/add_head"
+    if git -C "$REPO" cat-file -e "$BASE:$h" 2> /dev/null; then
+        git -C "$REPO" show "$BASE:$h" > "$WORK/add_base" || exit 2
+    fi
+    if git -C "$REPO" cat-file -e "$HEAD:$h" 2> /dev/null; then
+        git -C "$REPO" show "$HEAD:$h" > "$WORK/add_head" || exit 2
+    fi
+    out=$(python3 -I "$ADDS" strip "$WORK/add_decl" "$h" "$WORK/add_base" "$WORK/add_head" "$WORK/add/$h")
+    rc=$?
+    [ $rc -le 1 ] || { echo "check_patch_surface: declaration check failed to run" >&2; exit 2; }
+    [ $rc -eq 0 ] || while IFS= read -r l; do offend "$l"; done <<< "$out"
+done < "$WORK/add_headers"
 git -C "$REPO" diff --no-renames --name-status -z "$BASE" "$HEAD" > "$WORK/files" || { echo "check_patch_surface: git diff failed" >&2; exit 2; }
 changed_files=0
 while IFS= read -r -d '' status && IFS= read -r -d '' f; do
@@ -87,7 +120,11 @@ while IFS= read -r -d '' status && IFS= read -r -d '' f; do
     include/hven/experimental/* | include/hven/detail/*) ;;
     include/hven/*)
         a=$(tokens "$BASE" "$f") || { echo "check_patch_surface: cannot read or lex $f at BASE" >&2; exit 2; }
-        b=$(tokens "$HEAD" "$f") || { echo "check_patch_surface: cannot read or lex $f at HEAD" >&2; exit 2; }
+        if [ "$status" != D ] && grep -qxF "$f" "$WORK/add_headers"; then
+            b=$(tokens_of "$WORK/add/$f") || { echo "check_patch_surface: cannot lex $f without its declared lines" >&2; exit 2; }
+        else
+            b=$(tokens "$HEAD" "$f") || { echo "check_patch_surface: cannot read or lex $f at HEAD" >&2; exit 2; }
+        fi
         if [ "$a" != "$b" ]; then
             echo "$f" >> "$WORK/changed_headers"
             a=$(printf '%s\n' "$a" | python3 -I "$DECLS" apply "$WORK/decl" "$f")
