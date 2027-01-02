@@ -561,7 +561,7 @@ jobs:
   macos-clang-release:
     # This job raised the milestone's Apple-hardware claim ceiling: the
     # Accelerate session, shim, and Apple-gated test halves
-    # (src/linear/accelerate_session.cpp, symmetric_factor_accelerate.cpp,
+    # (src/linear/accelerate_session.cpp, accelerate_backend.cpp,
     # tests/linear's `#if defined(__APPLE__)` blocks) had, up to this job's
     # first green run, only ever been syntax-checked against a hand-written
     # stub on Linux (the job above) -- see

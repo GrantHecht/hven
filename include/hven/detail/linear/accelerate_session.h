@@ -51,7 +51,7 @@ namespace hven::linear::detail {
 // The three partial-solve stages Accelerate can genuinely provide via
 // SparseCreateSubfactor, in the order SymmetricFactor::SolvePhase names them
 // (kForward, kDiagonal, kBackward). The adapter
-// (symmetric_factor_accelerate.cpp's accelerate_phase_of) maps SolvePhase to
+// (accelerate_backend.cpp's accelerate_phase_of) maps SolvePhase to
 // this enum via an explicit, exhaustive switch -- not a bare cast -- so a
 // future reordering of either enum fails to COMPILE there rather than
 // silently swapping which subfactor a phase solves against. That switch is
@@ -64,7 +64,7 @@ enum class SubfactorPhase : int { kForward = 0, kDiagonal = 1, kBackward = 2 };
 // adopts a session inherits them rather than reinterpreting them.
 //
 // THE EXCEPTION IS num_threads, the same one the MKL twin carries:
-// FactorSession::set_num_threads moves it in place, which keeps the stored
+// AccelerateSession::set_num_threads moves it in place, which keeps the stored
 // value -- and therefore SymmetricFactor::adopt()'s Options round trip --
 // honest after a live SymmetricFactor::set_num_threads.
 //
@@ -114,10 +114,10 @@ struct AccelerateConfig {
 // Accelerate's SparseMatrixStructure needs in `long` width.
 //
 // The session is the unit of SHARING -- see the identical note on the MKL
-// FactorSession (hven/detail/linear/pardiso_session.h); it applies verbatim
-// here. Both backends define a class with this exact name because
-// hven/linear/symmetric_factor.h forward-declares and holds it by that name;
-// only one of the two definitions is ever compiled into a given build.
+// PardisoSession (hven/detail/linear/pardiso_session.h); it applies verbatim
+// here. SymmetricFactor does not see this class: it drives a
+// detail::FactorSession (factor_session.h), whose Accelerate implementation
+// (src/linear/accelerate_backend.cpp) owns one of these.
 //
 // Errors are surfaced the same two ways as the MKL session: analyze() throws
 // (nowhere to report a numeric outcome), factorize() RETURNS a nonzero status
@@ -125,13 +125,13 @@ struct AccelerateConfig {
 //
 // Not internally synchronized -- see the thread-safety note on the public
 // class.
-class FactorSession {
+class AccelerateSession {
   public:
-    FactorSession(const AccelerateConfig &cfg, std::uint64_t initial_epoch);
-    ~FactorSession();
+    AccelerateSession(const AccelerateConfig &cfg, std::uint64_t initial_epoch);
+    ~AccelerateSession();
 
-    FactorSession(const FactorSession &) = delete;
-    FactorSession &operator=(const FactorSession &) = delete;
+    AccelerateSession(const AccelerateSession &) = delete;
+    AccelerateSession &operator=(const AccelerateSession &) = delete;
 
     // Accelerate symbolic factorization (SparseFactor with no matrix data,
     // LDLTTPP). Throws std::runtime_error carrying Accelerate's status code
@@ -202,7 +202,7 @@ class FactorSession {
     std::uint64_t session_id() const noexcept { return session_id_; }
 
     // The native factorization handle, exposed so the ADAPTER
-    // (symmetric_factor_accelerate.cpp, Apache-licensed, not MPL-derived)
+    // (accelerate_backend.cpp, Apache-licensed, not MPL-derived)
     // can call SparseGetInertia against it directly. This is a deliberate
     // architectural choice, not a leak: unlike Pardiso's inertia counters
     // (cheap fields cached from iparm_), SparseGetInertia is a genuine,

@@ -33,11 +33,10 @@ target_sources(hven PRIVATE
 )
 
 # --- linear: the sparse symmetric factor, its backends, and the dense arm -------------------
-# The sparse backends are split at the source level, not inside a shared TU: MKL Pardiso's
-# phase-driven session and Accelerate's factor objects share nothing below the public header,
-# so each platform compiles only its own pair (a file that #if's itself away to nothing is a TU
-# the build should not be compiling). The dense arm and the matching/scaling are backend
-# independent.
+# The sparse factorization's contract is one TU (symmetric_factor.cpp); what only one solver
+# has is in that solver's backend and session TUs, and each platform compiles only its own pair
+# (a file that #if's itself away to nothing is a TU the build should not be compiling). The dense
+# arm and the matching/scaling are backend independent.
 target_sources(hven PRIVATE
     linear/analysis_tally.cpp
     linear/dense_cholesky.cpp
@@ -45,18 +44,19 @@ target_sources(hven PRIVATE
     linear/dense_spectral.cpp
     linear/dense_symmetric_factor.cpp
     linear/matching_scaling.cpp
+    linear/symmetric_factor.cpp   # linear/symmetric_factor.h: the sparse contract, every platform
 )
 if(NOT APPLE)
     target_sources(hven PRIVATE
+        linear/pardiso_backend.cpp    # detail/linear/factor_session.h over MKL Pardiso
         linear/pardiso_session.cpp
-        linear/symmetric_factor_mkl.cpp
     )
 else()
     # Configured, built and tested against the real Accelerate framework on every macOS CI run;
     # scripts/check_accelerate_syntax_linux.sh is only a narrower structural cross-check.
     target_sources(hven PRIVATE
+        linear/accelerate_backend.cpp # detail/linear/factor_session.h over Apple Accelerate
         linear/accelerate_session.cpp
-        linear/symmetric_factor_accelerate.cpp
     )
 endif()
 
@@ -244,7 +244,7 @@ target_sources(hven PRIVATE
 # dated record: docs/build.md, "History: the PCH sweep table".
 #
 # The macOS-only linear backends (linear/accelerate_session.cpp,
-# linear/symmetric_factor_accelerate.cpp) are unmeasured -- the table above is
+# linear/accelerate_backend.cpp) are unmeasured -- the table above is
 # Linux -- so they are not on the opt-in list and are explicitly opted out on
 # that branch, like every other unlisted source.
 #
@@ -383,10 +383,12 @@ endif()
 # linear/dense_cholesky.cpp, OUT of the PCH on the same footing: one LAPACK call at a factor that is
 # formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise;
 # the test behind the interior point's "infeasible" added ipm/violation_test.cpp, OUT of the PCH on
-# the same footing: one pass over the KKT matrix's entries per recorded point and per would-be end.
+# the same footing: one pass over the KKT matrix's entries per recorded point and per would-be end;
+# joining the two platform adapters added linear/symmetric_factor.cpp beside the backend TU, OUT
+# of the PCH on the same footing.
 # Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
 # per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 116)
+set(_hven_expected_source_count 117)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

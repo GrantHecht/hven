@@ -5,9 +5,10 @@
 
 // The key AnalysisTally (hven/detail/linear/analysis_tally.h) remembers an analysis
 // by: the pattern hash, the order and stored-entry count, and every Options
-// field that reaches the symbolic phase. Both platform adapters compute it the
-// same way, after a completed platform analysis; MKL's adds the thread count the
-// analysis ran on, since no other count can reuse it.
+// field that reaches the symbolic phase. The contract
+// (src/linear/symmetric_factor.cpp) computes it after a completed platform analysis;
+// on MKL it carries the thread count the analysis ran on too, since no other count
+// can reuse it.
 
 #include <cstdint>
 

@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // AnalysisTally and SolveTally (hven/detail/linear/analysis_tally.h): the per-thread stacks of open
-// tallies and the records the adapters call after a completed analysis / solve.
+// tallies and the records the contract calls after a completed analysis / solve.
 
 #include <unordered_set>
 

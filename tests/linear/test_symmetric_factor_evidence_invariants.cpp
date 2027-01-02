@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -326,6 +327,22 @@ TEST(SymmetricFactorFactorEvidence, CollectFactorMflopsAddsTheCostlyFieldOnMkl) 
     EXPECT_FALSE(outcome.factor.factor_size_bytes.has_value())
         << "MKL reports an entry count and a cost estimate, never a byte size";
 #endif
+}
+
+// A moved-from engine holds no factorization: the answer is false, on the dense arm too,
+// where the engine's dense flag outlives the session that was moved out.
+TEST_F(SymmetricFactorEvidenceInvariants, AMovedFromEngineSupportsNoPartialSolve) {
+    for (const auto policy :
+         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
+        SymmetricFactor::Options opts;
+        opts.dense_policy = policy;
+        SymmetricFactor source(opts);
+        const SpMatRM A = upper_csr(Mat::Identity(1, 1));
+        source.analyze(A);
+        source.factorize(A);
+        const SymmetricFactor target(std::move(source));
+        EXPECT_FALSE(source.supports_partial_solve()); // NOLINT(bugprone-use-after-move)
+    }
 }
 
 } // namespace

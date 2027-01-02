@@ -221,7 +221,7 @@ TEST_F(IpqpSeamTest, WithNothingInjectedTheTierSolvesExactlyAsItDoesInProduction
     EXPECT_EQ(Observer::last_final.state, InertiaEvidence::State::kObserved);
 #ifdef USE_ACCELERATE_SPARSE
     // Accelerate's declared state is that it reports NO
-    // pivot count (`std::nullopt` by construction, symmetric_factor_accelerate.cpp); asserting
+    // pivot count (`std::nullopt` by construction, accelerate_backend.cpp); asserting
     // that absence is the backend's own contract, not an observed value.
     EXPECT_FALSE(Observer::last_final.perturbed_pivots.has_value());
 #else

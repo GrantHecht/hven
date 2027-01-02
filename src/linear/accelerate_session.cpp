@@ -52,19 +52,19 @@ void capture_error(const char *message) {
 
 } // namespace
 
-FactorSession::FactorSession(const AccelerateConfig &cfg, std::uint64_t initial_epoch)
+AccelerateSession::AccelerateSession(const AccelerateConfig &cfg, std::uint64_t initial_epoch)
     : cfg_(cfg), epoch_(initial_epoch) {}
 
-FactorSession::~FactorSession() { release(); }
+AccelerateSession::~AccelerateSession() { release(); }
 
-void FactorSession::release_numeric() noexcept {
+void AccelerateSession::release_numeric() noexcept {
     if (have_numeric_) {
         SparseCleanup(numeric_);
         have_numeric_ = false;
     }
 }
 
-void FactorSession::release() noexcept {
+void AccelerateSession::release() noexcept {
     release_numeric();
     if (have_symbolic_) {
         SparseCleanup(symbolic_);
@@ -72,7 +72,7 @@ void FactorSession::release() noexcept {
     }
 }
 
-SparseMatrixStructure FactorSession::structure() const {
+SparseMatrixStructure AccelerateSession::structure() const {
     // A's upper-triangle CSR, read column-wise, is exactly the lower
     // triangle of A^T = A (A is symmetric): row starts become column starts,
     // column indices within a row become row indices within a column, and no
@@ -88,7 +88,7 @@ SparseMatrixStructure FactorSession::structure() const {
     return s;
 }
 
-void FactorSession::analyze(const SpMatRM &A) {
+void AccelerateSession::analyze(const SpMatRM &A) {
     release();
 
     if (A.rows() > std::numeric_limits<int>::max()) {
@@ -140,7 +140,7 @@ void FactorSession::analyze(const SpMatRM &A) {
     }
 }
 
-int FactorSession::factorize(const SpMatRM &A) {
+int AccelerateSession::factorize(const SpMatRM &A) {
     if (!have_symbolic_) {
         throw std::runtime_error(
             "SymmetricFactor::factorize: no symbolic analysis is available in this session");
@@ -229,7 +229,7 @@ int FactorSession::factorize(const SpMatRM &A) {
     return 0;
 }
 
-void FactorSession::solve(const double *b, double *x, Index nrhs) const {
+void AccelerateSession::solve(const double *b, double *x, Index nrhs) const {
     if (!have_numeric_) {
         throw std::runtime_error("SymmetricFactor::solve: called before a successful factorize()");
     }
@@ -249,7 +249,7 @@ void FactorSession::solve(const double *b, double *x, Index nrhs) const {
     }
 }
 
-void FactorSession::solve_partial(SubfactorPhase phase, const double *b, double *x) const {
+void AccelerateSession::solve_partial(SubfactorPhase phase, const double *b, double *x) const {
     if (!have_numeric_) {
         throw std::runtime_error(
             "SymmetricFactor::solve_partial: called before a successful factorize()");

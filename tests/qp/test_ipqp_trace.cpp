@@ -289,7 +289,7 @@ TEST(IpqpTrace, IterEventsCarryTheDriverSetMajorAndCrossCheckAgainstTheResult) {
 #endif
 #ifdef USE_ACCELERATE_SPARSE
         // Accelerate's declared state is an absent pivot
-        // count (`std::nullopt` by construction, symmetric_factor_accelerate.cpp).
+        // count (`std::nullopt` by construction, accelerate_backend.cpp).
         EXPECT_FALSE(ev.perturbed.has_value()) << "Accelerate reports no pivot count";
 #else
         ASSERT_TRUE(ev.perturbed.has_value()) << "MKL always reports a pivot count";

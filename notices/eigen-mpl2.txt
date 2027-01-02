@@ -87,6 +87,12 @@ are listed here as they are added.
       numeric phase, and the CSR-upper-as-CSC-lower interpretation of a
       symmetric matrix's stored entries.
 
+      Modification of note, to both pairs above: the session class of each
+      (FactorSession) is renamed, to PardisoSession and AccelerateSession,
+      because FactorSession now names hven's own abstract interface over
+      the two. A rename and the comments that name the class or hven's
+      adapter files; no statement changed.
+
   Package:   Eigen
   Source:    https://eigen.tuxfamily.org/
   License:   Mozilla Public License, Version 2.0 (reproduced in full below)

@@ -6,12 +6,11 @@
 // The dense arm behind SymmetricFactor: LAPACK Bunch-Kaufman (dsytrf/dsytrs,
 // uplo 'U'; rook, dsytrf_rook/dsytrs_rook, under DenseSingularPolicy::kReport)
 // on the densified upper triangle, selected per analyzed pattern by
-// SymmetricFactor::Options::dense_policy. Internal: the platform
-// adapters (symmetric_factor_mkl.cpp, symmetric_factor_accelerate.cpp) drive
-// it; no public header includes this one.
+// SymmetricFactor::Options::dense_policy. Internal:
+// src/linear/symmetric_factor.cpp drives it; no public header includes this one.
 //
 // Every buffer is sized at analyze(); factorize() and solve() allocate
-// nothing. The epoch is proposed by the adapter (engine-wide, monotone across
+// nothing. The epoch is proposed by the contract (engine-wide, monotone across
 // the dense arm and the platform fallback session) and committed by the
 // session as the larger of that proposal and its own epoch + 1, so a session
 // that share()/adopt() co-owners advance in turn never rewinds and never
@@ -227,7 +226,7 @@ class DenseSession {
     std::uint64_t session_id_ = 0;
 };
 
-// The adapters' shared readings of a dense session.
+// The contract's readings of a dense session.
 InertiaEvidence dense_evidence_of(const DenseSession &session);
 FactorEvidence dense_factor_evidence_of(const DenseSession &session);
 

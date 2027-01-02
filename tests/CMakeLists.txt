@@ -425,17 +425,18 @@ function(hven_add_isolated_test_executable name)
     gtest_discover_tests(${name} DISCOVERY_MODE ${HVEN_GTEST_DISCOVERY_MODE} ${HVEN_GTEST_PROPERTIES})
 endfunction()
 
-# The platform's backend session and adapter TUs a seam executable recompiles beside the
-# dense arm's session (the dispatch the adapter does) and the analysis tally (the record the
-# adapter makes).
+# The sparse contract's TU and the platform's backend and session TUs a seam executable
+# recompiles beside the dense arm's session (the dispatch the contract does) and the analysis
+# tally (the record the contract makes).
 function(_hven_seam_backend_sources out)
-    set(_l ${HVEN_SRC_DIR}/linear/dense_session.cpp ${HVEN_SRC_DIR}/linear/analysis_tally.cpp)
+    set(_l ${HVEN_SRC_DIR}/linear/dense_session.cpp ${HVEN_SRC_DIR}/linear/analysis_tally.cpp
+           ${HVEN_SRC_DIR}/linear/symmetric_factor.cpp)
     if(NOT APPLE)
         list(APPEND _l ${HVEN_SRC_DIR}/linear/pardiso_session.cpp
-                       ${HVEN_SRC_DIR}/linear/symmetric_factor_mkl.cpp)
+                       ${HVEN_SRC_DIR}/linear/pardiso_backend.cpp)
     else()
         list(APPEND _l ${HVEN_SRC_DIR}/linear/accelerate_session.cpp
-                       ${HVEN_SRC_DIR}/linear/symmetric_factor_accelerate.cpp)
+                       ${HVEN_SRC_DIR}/linear/accelerate_backend.cpp)
     endif()
     set(${out} ${_l} PARENT_SCOPE)
 endfunction()

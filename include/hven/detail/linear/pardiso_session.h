@@ -100,7 +100,7 @@ static_assert(sizeof(MKL_INT) == sizeof(SpMatRM::StorageIndex),
 // independent of it: with MKL 2026.2 a factorization on fewer threads than the
 // symbolic phase had run on was observed to be wrong, to crash or not to end.
 // Another count therefore takes a new session (session_threads,
-// symmetric_factor_mkl.cpp).
+// pardiso_backend.cpp).
 struct PardisoConfig {
     int mtype = -2;      // real symmetric indefinite
     int num_threads = 0; // 0 = leave MKL's own default alone
@@ -118,7 +118,7 @@ struct PardisoConfig {
     // Fill-in reordering override for iparm[1]. std::nullopt means "leave
     // iparm[1] alone" and is the only state this field takes at
     // SymmetricFactor::Options::Ordering::kBackendDefault; a present value
-    // is written verbatim. The values FactorSession::analyze is asked for
+    // is written verbatim. The values PardisoSession::analyze is asked for
     // today are 0 (minimum degree, kMinimumDegree), 2 (nested dissection /
     // METIS), and 3 (its OpenMP-parallel variant), matching
     // Options::Ordering exactly. std::optional side-steps the collision an
@@ -189,25 +189,20 @@ struct PardisoConfig {
 // Not internally synchronized -- see the thread-safety note on the public
 // class.
 //
-// Named `FactorSession`, not `PardisoSession`: hven/linear/symmetric_factor.h
-// forward-declares and holds this type by that name, so the ONE session type
-// actually compiled into a given build -- this one on MKL platforms, its
-// Accelerate counterpart (hven/detail/linear/accelerate_session.h) on Apple
-// -- must share it. No polymorphism is involved:
-// src/CMakeLists.txt compiles exactly one of the two implementations per
-// platform, so there is only ever one definition of
-// hven::linear::detail::FactorSession in a linked binary.
-class FactorSession {
+// SymmetricFactor does not see this class: it drives a detail::FactorSession
+// (factor_session.h), whose MKL implementation (src/linear/pardiso_backend.cpp)
+// owns one of these.
+class PardisoSession {
   public:
     // `initial_epoch` seeds this session's numeric epoch so that an engine
     // re-analyzing into a fresh session continues its epoch sequence instead
     // of restarting it, which would let one epoch value name two different
     // sets of numerics.
-    FactorSession(const PardisoConfig &cfg, std::uint64_t initial_epoch);
-    ~FactorSession();
+    PardisoSession(const PardisoConfig &cfg, std::uint64_t initial_epoch);
+    ~PardisoSession();
 
-    FactorSession(const FactorSession &) = delete;
-    FactorSession &operator=(const FactorSession &) = delete;
+    PardisoSession(const PardisoSession &) = delete;
+    PardisoSession &operator=(const PardisoSession &) = delete;
 
     /// @brief Pardiso phase 11: takes the CSR copy this session will
     /// factorize.
