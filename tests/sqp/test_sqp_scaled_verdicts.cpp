@@ -761,21 +761,24 @@ TEST_P(SqpScaledVerdicts, AMissInsideTheToleranceInYourUnitsIsAcceptable) {
     }
 }
 
-// x(0) has a factor above 1: its miss of 1e-2 is about 1e-5 in scaled variables. A guard: the
-// confirmation after the solve refuses the label too, so this holds without the reading in
-// `finish`.
+// x(0) has a factor above 1: its miss of 1e-2 is about 1e-5 in scaled variables. The status alone
+// is a guard: the confirmation after the solve refuses the label too. The message shows that
+// `finish` has not given it: it does not say that the confirmation took a label back. The threshold
+// makes kAuto take column factors here.
 TEST_P(SqpScaledVerdicts, AMissAboveTheToleranceInYourUnitsIsNotAcceptable) {
     const OnlyAtStart m(0x1p-10, 1.0, 1e-2);
     for (const auto columns :
          {SqpColumnScaling::kOff, SqpColumnScaling::kAuto, SqpColumnScaling::kAlways}) {
         SCOPED_TRACE(static_cast<int>(columns));
-        const SqpResult r = solve(m, only_at_start_options(columns));
+        SqpOptions options = only_at_start_options(columns);
+        options.column_scaling_threshold = 2.0;
+        const SqpResult r = solve(m, options);
         EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
         EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.message.find("acceptable tolerances in your units"), std::string::npos)
+            << r.message;
         EXPECT_NEAR(r.feasibility, 1e-2, 1e-8);
-        if (columns == SqpColumnScaling::kAlways) {
-            ASSERT_TRUE(r.scaling.columns_active) << "premise";
-        }
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
     }
 }
 

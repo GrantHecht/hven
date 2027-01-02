@@ -16,6 +16,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -3130,6 +3131,11 @@ struct Circle : hven::detail::NlpModel {
     mutable Index points = 0; // constraint values asked for
     mutable Index grads = 0;  // gradients asked for
     mutable Index jacs = 0;   // Jacobians asked for
+    // Where they were asked for, in order.
+    mutable std::vector<hven::Vec> point_at, jac_at;
+    // What was returned: the objective with its point, and the constraint at each of point_at.
+    mutable std::vector<std::pair<hven::Vec, double>> f_out;
+    mutable std::vector<double> ce_out;
     Index throw_at_point = -1;
     Index throw_at_jac = -1;
     bool maratos = false;
@@ -3138,11 +3144,10 @@ struct Circle : hven::detail::NlpModel {
     Index me() const override { return 1; }
     Index mi() const override { return 0; }
     double eval_f(const hven::Vec &x) const override {
-        if (maratos) {
-            return 2.0 * (x.squaredNorm() - 1.0) - x(0);
-        }
         const double a = x(1) - x(0) * x(0);
-        return 100.0 * a * a + (1.0 - x(0)) * (1.0 - x(0));
+        f_out.emplace_back(x, maratos ? 2.0 * (x.squaredNorm() - 1.0) - x(0)
+                                      : 100.0 * a * a + (1.0 - x(0)) * (1.0 - x(0)));
+        return f_out.back().second;
     }
     hven::Vec eval_grad(const hven::Vec &x) const override {
         ++grads;
@@ -3153,10 +3158,12 @@ struct Circle : hven::detail::NlpModel {
         return hven::Vec{{-400.0 * a * x(0) - 2.0 * (1.0 - x(0)), 200.0 * a}};
     }
     hven::Vec eval_ce(const hven::Vec &x) const override {
+        point_at.push_back(x);
         if (points++ == throw_at_point) {
             throw std::runtime_error("model");
         }
-        return hven::Vec::Constant(1, x.squaredNorm() - (maratos ? 1.0 : 2.0));
+        ce_out.push_back(x.squaredNorm() - (maratos ? 1.0 : 2.0));
+        return hven::Vec::Constant(1, ce_out.back());
     }
     hven::Vec eval_ci(const hven::Vec &) const override { return hven::Vec(0); }
     hven::SpMatRM eval_hess(const hven::Vec &x, double s, const hven::Vec &le,
@@ -3175,6 +3182,7 @@ struct Circle : hven::detail::NlpModel {
         return h;
     }
     hven::SpMatRM eval_jac_e(const hven::Vec &x) const override {
+        jac_at.push_back(x);
         if (jacs++ == throw_at_jac) {
             throw std::runtime_error("model");
         }
@@ -3241,6 +3249,57 @@ Index counted_points(const hven::SqpCounters &c) {
 void expect_counted(const hven::SqpCounters &c, const Circle &model, Index beside_values = 0) {
     EXPECT_EQ(c.evals_full, model.grads);
     EXPECT_EQ(c.diagnostics.evals_values, model.points - model.grads + beside_values);
+}
+
+// The queries that a clean run makes at the corrected trial points that it accepts, by their
+// number: of values, and of derivatives. Such a point is an iterate, the one with the objective and
+// violation that a row records for its correction; the queries are those at exactly that x.
+struct CorrectedQueries {
+    std::set<Index> values, derivatives;
+};
+
+CorrectedQueries corrected_queries(const SqpOptions &opts, bool maratos) {
+    Circle model;
+    model.maratos = maratos;
+    SqpSolver s(opts);
+    std::vector<hven::Vec> iterates;
+    s.set_iteration_callback([&](const hven::IterationEvent &e) {
+        iterates.emplace_back(e.x);
+        return hven::CallbackAction::kContinue;
+    });
+    const auto r = s.solve(hven::detail::problem_ref(model), model.start_point());
+    CorrectedQueries out;
+    for (const auto &row : r.history) {
+        const auto &sqp = row.diagnostics.sqp;
+        if (!sqp || !sqp->soc_f || !sqp->soc_h) {
+            continue;
+        }
+        for (const hven::Vec &x : iterates) {
+            // By what the model returned to the solver: a second evaluation may round otherwise.
+            bool f_is = false;
+            bool h_is = false;
+            for (const auto &[at, f] : model.f_out) {
+                f_is = f_is || (at == x && f == *sqp->soc_f);
+            }
+            for (std::size_t k = 0; k < model.ce_out.size(); ++k) {
+                h_is = h_is || (model.point_at[k] == x && std::abs(model.ce_out[k]) == *sqp->soc_h);
+            }
+            if (!f_is || !h_is) {
+                continue;
+            }
+            for (std::size_t k = 0; k < model.point_at.size(); ++k) {
+                if (model.point_at[k] == x) {
+                    out.values.insert(static_cast<Index>(k));
+                }
+            }
+            for (std::size_t k = 0; k < model.jac_at.size(); ++k) {
+                if (model.jac_at[k] == x) {
+                    out.derivatives.insert(static_cast<Index>(k));
+                }
+            }
+        }
+    }
+    return out;
 }
 
 } // namespace counted
@@ -3327,9 +3386,12 @@ TEST(SqpEvaluationCounts, AnExceptionOutOfTheModelAtATrialCountsTheQuery) {
     pairs.advanced.lbfgs_update_on_reject = true;
     Index corrections = 0;
     Index rejections = 0;
+    // Exceptions thrown at a corrected trial point: out of its values, and out of its derivatives.
+    Index in_correction[2] = {0, 0};
     for (const auto &[opts, maratos] :
          {std::pair{plain, false}, std::pair{pairs, false}, std::pair{plain, true}}) {
         SCOPED_TRACE(static_cast<int>(opts.hessian_mode) + 10 * maratos);
+        const counted::CorrectedQueries corrected = counted::corrected_queries(opts, maratos);
         for (const bool derivatives : {false, true}) {
             SCOPED_TRACE(derivatives);
             int ends = 0;
@@ -3347,6 +3409,8 @@ TEST(SqpEvaluationCounts, AnExceptionOutOfTheModelAtATrialCountsTheQuery) {
                     break;
                 } catch (const std::runtime_error &) {
                     ++ends;
+                    in_correction[derivatives] +=
+                        (derivatives ? corrected.derivatives : corrected.values).count(k);
                     const hven::SqpCounters c = s.last_result().counters;
                     // Derivatives read at a rejected trial ask for no values of their own.
                     const Index pairs = opts.advanced.lbfgs_update_on_reject ? c.rejected_steps : 0;
@@ -3357,6 +3421,8 @@ TEST(SqpEvaluationCounts, AnExceptionOutOfTheModelAtATrialCountsTheQuery) {
         }
     }
     EXPECT_GT(corrections, 0) << "premise";
+    EXPECT_GT(in_correction[0], 0) << "premise";
+    EXPECT_GT(in_correction[1], 0) << "premise";
     EXPECT_GT(rejections, 0) << "premise";
 }
 
