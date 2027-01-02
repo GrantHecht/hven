@@ -169,10 +169,87 @@ if [ "${lusol_found}" -ne 1 ] || [ "${lusol_upstream}" -ne 0 ]; then
 fi
 echo "-- the vendored LU installs under the hven_lusol archive name"
 
+# HVEN_WITH_SPRAL, as the installed build had it.
+if grep -Eiq '^HVEN_WITH_SPRAL:[A-Z]+=(1|ON|YES|TRUE|Y)$' "${BUILD_DIR}/CMakeCache.txt"; then
+    WITH_SPRAL=ON
+    sparse_archives=1
+else
+    WITH_SPRAL=OFF
+    sparse_archives=0
+fi
+# The second sparse solver's two archives, on the same terms: both with the switch ON, neither
+# with it OFF.
+for lib in ssids metis_nd; do
+    ours=$(find "${INSTALL_PREFIX}" \( -name "libhven_${lib}.a" -o -name "hven_${lib}.lib" \) | wc -l)
+    upstream=$(find "${INSTALL_PREFIX}" \( -name "lib${lib}.a" -o -name "${lib}.lib" \) | wc -l)
+    if [ "${ours}" -ne "${sparse_archives}" ] || [ "${upstream}" -ne 0 ]; then
+        echo "FAIL: HVEN_WITH_SPRAL=${WITH_SPRAL}: expected ${sparse_archives} libhven_${lib}.a and" \
+            "no lib${lib}.a under ${INSTALL_PREFIX}" >&2
+        exit 1
+    fi
+done
+echo "-- HVEN_WITH_SPRAL=${WITH_SPRAL}: the sparse solver's archives are as expected"
+
+# The licence folder holds the notices of what is in this install, and no others.
+notices=(LICENSE LICENSE.FindMKL asset-apache2.txt boost-bsl1.txt eigen-mpl2.txt fmt-mit.txt
+    lusol-cpp-mit-bsd3.txt)
+[ "$(uname -s)" = Darwin ] || notices+=(intel-issl.pdf)
+[ "${WITH_SPRAL}" = OFF ] || notices+=(metis-nd-apache2.txt ssids-cpp-bsd3.txt)
+expected_notices=$(printf '%s\n' "${notices[@]}" | LC_ALL=C sort)
+installed_notices=$(cd "${INSTALL_PREFIX}/share/hven/notices" && find . -mindepth 1 |
+    sed 's|^\./||' | LC_ALL=C sort)
+if [ "${installed_notices}" != "${expected_notices}" ]; then
+    echo "FAIL: ${INSTALL_PREFIX}/share/hven/notices holds:" >&2
+    echo "${installed_notices}" >&2
+    echo "expected:" >&2
+    echo "${expected_notices}" >&2
+    exit 1
+fi
+echo "-- the licence folder holds the notices of what is installed"
+
+# No C name of the two libraries may clash with the system's or a caller's: metis-nd defines only
+# metis_nd_* names; ssids-cpp only C++ names, beside the compiler's own. The BLAS names it
+# declares are imports. (Not on Windows, where the names are mangled otherwise.)
+case "$(uname -s)" in
+    Linux | Darwin)
+        if [ "${WITH_SPRAL}" = ON ]; then
+            NM=$(sed -n 's/^CMAKE_NM:[A-Z]*=//p' "${BUILD_DIR}/CMakeCache.txt")
+            for lib in ssids metis_nd; do
+                archive=$(find "${INSTALL_PREFIX}" -name "libhven_${lib}.a")
+                names=$("${NM:-nm}" -g "${archive}" | awk 'NF==3 && $2 != "U" {print $3}' |
+                    LC_ALL=C sort -u)
+                if [ "$(uname -s)" = Darwin ]; then
+                    names=$(sed 's/^_//' <<<"${names}")
+                fi
+                [ -n "${names}" ] || {
+                    echo "FAIL: no names read from ${archive}" >&2
+                    exit 1
+                }
+                if [ "${lib}" = ssids ]; then
+                    allowed='^(_Z|DW\.ref\.|\.gomp_critical|__clang_call_terminate$)'
+                else
+                    allowed='^metis_nd_'
+                fi
+                clashing=$(grep -Ev "${allowed}" <<<"${names}" || true)
+                if [ -n "${clashing}" ]; then
+                    echo "FAIL: ${archive} defines names outside its own:" >&2
+                    echo "${clashing}" >&2
+                    exit 1
+                fi
+                echo "-- libhven_${lib}.a: $(wc -l <<<"${names}") global names, none a C name of" \
+                    "the system's; those that are not C++ mangled:"
+                grep -v '^_Z' <<<"${names}" || echo "(none)"
+            done
+        fi
+        ;;
+esac
+
 echo "== configuring the smoke consumer against the installed package"
 cmake -S "${HVEN_ROOT}/tests/install_smoke" -B "${SMOKE_BUILD_DIR}" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="${INSTALL_PREFIX}" \
+    -DHVEN_SMOKE_WITH_SPRAL="${WITH_SPRAL}" \
+    -DHVEN_SMOKE_DEP_DIR="${HVEN_ROOT}/dep" \
     "${EXTRA_CMAKE_ARGS[@]+"${EXTRA_CMAKE_ARGS[@]}"}"
 
 echo "== building the smoke consumer"
@@ -180,6 +257,17 @@ cmake --build "${SMOKE_BUILD_DIR}" --parallel "${HVEN_INSTALL_SMOKE_JOBS:-6}"
 
 echo "== running the smoke consumer"
 "${SMOKE_BUILD_DIR}/hven_install_smoke"
+# One OpenMP runtime, or none: never MKL's beside the compiler's.
+if [ "$(uname -s)" = Linux ]; then
+    runtimes=$(ldd "${SMOKE_BUILD_DIR}/hven_install_smoke" |
+        grep -E '^[[:space:]]*lib(gomp|iomp5|omp)\.so' || true)
+    if [ "$(grep -c . <<<"${runtimes}")" -gt 1 ]; then
+        echo "FAIL: the consumer loads more than one OpenMP runtime:" >&2
+        echo "${runtimes}" >&2
+        exit 1
+    fi
+    echo "-- at most one OpenMP runtime"
+fi
 
 echo "== hven install smoke: PASSED"
 echo "HVEN_INSTALL_SMOKE_INSTALL_PREFIX=${INSTALL_PREFIX}"

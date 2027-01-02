@@ -34,6 +34,10 @@ both.
 - Eigen, fmt and lusol-cpp (a sparse LU factorization, built as a static
   library) are vendored as git submodules under `dep/`; nothing else is
   downloaded to build the library.
+- Optional, OFF by default: `-DHVEN_WITH_SPRAL=ON` builds a second sparse solver
+  into the library, from the submodules `dep/ssids-cpp` and `dep/metis-nd`; it
+  needs a C compiler too. No solve uses it yet
+  ([what it adds](build.md#a-second-sparse-solver-hven_with_spral)).
 
 ### Build and install
 
@@ -49,7 +53,12 @@ The configure step prints which backend it found. The install puts
 `libhven.a` and `libhven_lusol.a` (the vendored sparse LU, which `libhven.a`
 links), the headers (hven's own, plus the vendored Eigen and fmt it needs) and
 the CMake package files under `<prefix>/lib64/cmake/hven` (or
-`lib/cmake/hven`, depending on your platform's `GNUInstallDirs`).
+`lib/cmake/hven`, depending on your platform's `GNUInstallDirs`), and the license
+notices under `<prefix>/share/hven/notices`. With `HVEN_WITH_SPRAL=ON` it also
+puts `libhven_ssids.a` and `libhven_metis_nd.a` there. CMake users name none of
+the archives; a hand-written link line puts `-lhven_lusol -lhven_ssids
+-lhven_metis_nd` (without the switch, `-lhven_lusol` alone) after `-lhven` and
+before the BLAS.
 
 A build in tree also builds `examples/` and the test suite; pass
 `-DHVEN_BUILD_TESTS=OFF` to skip the latter (the tests fetch Google Test over

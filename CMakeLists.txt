@@ -123,6 +123,11 @@ if(MKL_USE_SEQUENTIAL OR (WIN32 AND MKL_USE_TBB))
     add_compile_definitions(HVEN_MKL_NO_OPENMP)
 endif()
 
+# A second sparse solver beside the platform's: ssids-cpp and metis-nd, vendored under dep/ and
+# built into hven (cmake/hven_sparse_solver.cmake). ON needs a C compiler too. OFF is the build
+# without them. No solve uses them yet.
+option(HVEN_WITH_SPRAL "Build the vendored sparse solver ssids-cpp and metis-nd into hven" OFF)
+
 # Floating-point optimization policy, for the library, its tests and its bench alike.
 # STRICT: no fast-math relaxations (the default; the expected values in tests/ belong to it)
 # SAFER_FAST: all fast-math optimizations except finite-math-only
@@ -222,7 +227,11 @@ endif()
 ###################### Find and set our dependencies ###########################
 ################################################################################
 
-foreach(_hven_dep eigen fmt lusol-cpp)
+set(_hven_deps eigen fmt lusol-cpp)
+if(HVEN_WITH_SPRAL)
+    list(APPEND _hven_deps metis-nd ssids-cpp)
+endif()
+foreach(_hven_dep IN LISTS _hven_deps)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/dep/${_hven_dep}/CMakeLists.txt")
         message(FATAL_ERROR
             "Bundled ${_hven_dep} not found at dep/${_hven_dep}/. "
@@ -275,6 +284,10 @@ set_property(TARGET lusol PROPERTY INTERFACE_INCLUDE_DIRECTORIES
 # is still `lusol` and is exported as hven::lusol.
 set_target_properties(lusol PROPERTIES OUTPUT_NAME hven_lusol)
 
+# The vendored libraries that are compiled, not header-only. The hven target links this list, and
+# so does every target under tests/ that compiles hven's sources a second time.
+set(HVEN_VENDORED_LIBRARIES lusol::lusol)
+
 # Set up external dependencies
 find_package(Threads REQUIRED)
 
@@ -287,6 +300,11 @@ hven_resolve_sparse_backend()
 
 if(UNIX)
     list(APPEND LINK_LIBS m)
+endif()
+
+# ssids-cpp and metis-nd. After the backend: they take its BLAS and its OpenMP runtime.
+if(HVEN_WITH_SPRAL)
+    include(cmake/hven_sparse_solver.cmake)
 endif()
 
 ################################################################################
@@ -394,7 +412,8 @@ target_link_libraries(hven PUBLIC
 # still on its consumers' link line ($<LINK_ONLY:hven::lusol> in hvenTargets.cmake), so the
 # target is exported with hven (the install block below) instead of re-attached by
 # hvenConfig.cmake.in.
-target_link_libraries(hven PRIVATE lusol::lusol)
+# ssids-cpp and metis-nd are on the same terms (hven::ssids, hven::metis_nd).
+target_link_libraries(hven PRIVATE ${HVEN_VENDORED_LIBRARIES})
 target_include_directories(hven PUBLIC $<BUILD_INTERFACE:${INCLUDE_DIRS}>)
 target_link_libraries(hven PUBLIC $<BUILD_INTERFACE:${LINK_LIBS}>)
 if(APPLE)
@@ -694,8 +713,9 @@ endif()
 # cmake/git-submodule-*.cmake and the FATAL_ERROR guards above, which run
 # the same regardless of who is the top-level project).
 #
-# Only the `hven` target and the vendored `lusol` library it links are
-# installed/exported. hven_dep_eigen and hven_dep_fmt (the local INTERFACE
+# Only the `hven` target and the vendored compiled libraries it links (`lusol`;
+# with HVEN_WITH_SPRAL also `ssids` and `metis_nd`) are installed/exported.
+# hven_dep_eigen and hven_dep_fmt (the local INTERFACE
 # targets ALIASed to Eigen3::Eigen / fmt::fmt-header-only) are deliberately
 # NOT part of hvenTargets: every link
 # to them on the `hven` target above is BUILD_INTERFACE-wrapped, so they
@@ -728,6 +748,34 @@ install(TARGETS lusol
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+# ssids-cpp's and metis-nd's static libraries (libhven_ssids.a, libhven_metis_nd.a), likewise.
+if(HVEN_WITH_SPRAL)
+    install(TARGETS ssids metis_nd
+        EXPORT hvenTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
+
+# The licence of hven and the notices of what is linked or compiled into it, in one folder, for a
+# program that is distributed with hven inside (docs/build.md).
+set(_hven_notices
+    LICENSE
+    cmake/LICENSE.FindMKL
+    notices/asset-apache2.txt
+    notices/boost-bsl1.txt
+    notices/eigen-mpl2.txt
+    notices/fmt-mit.txt
+    notices/lusol-cpp-mit-bsd3.txt)
+if(NOT APPLE)
+    list(APPEND _hven_notices notices/intel-issl.pdf)
+endif()
+if(HVEN_WITH_SPRAL)
+    list(APPEND _hven_notices notices/metis-nd-apache2.txt notices/ssids-cpp-bsd3.txt)
+endif()
+install(FILES ${_hven_notices} DESTINATION ${CMAKE_INSTALL_DATADIR}/hven/notices)
 
 install(DIRECTORY include/hven
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
@@ -789,6 +837,12 @@ if(APPLE)
     set(HVEN_SPARSE_SOLVER "AccelerateSparse")
 else()
     set(HVEN_SPARSE_SOLVER "MKL")
+endif()
+# hvenConfig.cmake.in records whether the second sparse solver is in the library.
+if(HVEN_WITH_SPRAL)
+    set(HVEN_WITH_SPRAL_INSTALLED ON)
+else()
+    set(HVEN_WITH_SPRAL_INSTALLED OFF)
 endif()
 # hvenConfig.cmake.in replays this before find_dependency(MKL).
 set(HVEN_MKL_THREADING_INSTALLED "${HVEN_MKL_THREADING}")

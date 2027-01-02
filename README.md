@@ -84,6 +84,11 @@ Which engine to try first, and the measurements behind that advice, are in
   through `MKLROOT` or `ONEAPI_ROOT`; **Apple Accelerate** on macOS.
 - Eigen, fmt and lusol-cpp (a sparse LU factorization) are vendored as git
   submodules under `dep/` (their license notices are in [notices/](notices/)).
+- Optional, OFF by default: `-DHVEN_WITH_SPRAL=ON` builds a second sparse solver
+  into the library, from the submodules `dep/ssids-cpp` (a C++ fork of SPRAL's
+  SSIDS) and `dep/metis-nd` (METIS' nested dissection, in C: a C compiler is
+  needed too). No solve uses it yet. See
+  [docs/build.md](docs/build.md#a-second-sparse-solver-hven_with_spral).
   The test suite fetches GoogleTest at configure time; the library itself
   downloads nothing.
 
@@ -99,7 +104,8 @@ cmake --install build --prefix <prefix>   # build-macos/, build-windows/ for the
 
 The install writes `libhven.a` and `libhven_lusol.a` (the vendored sparse LU it
 links), the headers (hven's own plus the vendored Eigen and fmt) and the CMake
-package files under `<prefix>/lib/cmake/hven` (or `lib64/`, per your platform's `GNUInstallDirs`). Built at top level, hven also
+package files under `<prefix>/lib/cmake/hven` (or `lib64/`, per your platform's `GNUInstallDirs`),
+and the license notices under `<prefix>/share/hven/notices`. Built at top level, hven also
 builds `examples/` and the test suite; `-DHVEN_BUILD_TESTS=OFF` skips the tests.
 The details, including the alignment define a hand-written compile line must
 match, are in [docs/getting-started.md](docs/getting-started.md#1-install).

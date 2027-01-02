@@ -48,6 +48,23 @@ add_executable(hven_install_smoke main.cpp)
 target_link_libraries(hven_install_smoke PRIVATE hven::hven)
 add_dependencies(hven_install_smoke hven_install_smoke_standalone)
 
+# The second sparse solver, where the package says it has it (HVEN_WITH_SPRAL): one more file,
+# which solves a system with the installed archives. The headers of the two libraries are not
+# installed, so they come from hven's source tree (HVEN_SMOKE_DEP_DIR, its dep/ folder).
+if(DEFINED HVEN_SMOKE_WITH_SPRAL)
+    if((HVEN_SMOKE_WITH_SPRAL AND NOT hven_WITH_SPRAL) OR
+       (hven_WITH_SPRAL AND NOT HVEN_SMOKE_WITH_SPRAL))
+        message(FATAL_ERROR "install smoke: the package says hven_WITH_SPRAL="
+            "${hven_WITH_SPRAL}, the build was ${HVEN_SMOKE_WITH_SPRAL}")
+    endif()
+endif()
+if(hven_WITH_SPRAL)
+    target_sources(hven_install_smoke PRIVATE sparse_solver.cpp)
+    target_include_directories(hven_install_smoke PRIVATE
+        "${HVEN_SMOKE_DEP_DIR}/ssids-cpp/include" "${HVEN_SMOKE_DEP_DIR}/metis-nd/include")
+    target_compile_definitions(hven_install_smoke PRIVATE HVEN_SMOKE_SPARSE_SOLVER)
+endif()
+
 # No unity build and no precompiled header, stated rather than inherited: a unity build would
 # concatenate the TUs and the first header to include <vector> would satisfy all the others --
 # precisely the failure this target exists to catch. CMAKE_UNITY_BUILD is a cache variable a caller

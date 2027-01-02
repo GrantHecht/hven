@@ -218,12 +218,44 @@ headers without the PCH — but it does mean a new warning introduced in
 one of those headers will surface from the tests rather than from the
 library build.
 
+## A second sparse solver: `HVEN_WITH_SPRAL`
+
+`-DHVEN_WITH_SPRAL=ON` (default `OFF`) builds two more vendored libraries into hven:
+
+| submodule | what | installed as |
+|---|---|---|
+| `dep/ssids-cpp` | [ssids-cpp](https://github.com/GrantHecht/ssids-cpp), the sparse symmetric indefinite factorization of SPRAL's SSIDS in C++20 (BSD-3-Clause) | `libhven_ssids.a` |
+| `dep/metis-nd` | [metis-nd](https://github.com/GrantHecht/metis-nd), the nested dissection ordering of METIS 5.1.0, in C (Apache-2.0) | `libhven_metis_nd.a` |
+
+No solve uses them yet: the switch changes what is built and installed, not what a solve does.
+With `OFF`, neither folder under `dep/` is read and no C compiler is needed. No Fortran compiler
+is needed either way.
+
+- Both are static, linked privately, and exported with hven (`hven::ssids`, `hven::metis_nd`), as
+  lusol-cpp is. Their headers are not installed. Their own tests, examples and install rules stay
+  off. `hvenConfig.cmake` sets `hven_WITH_SPRAL`.
+- ssids-cpp uses the BLAS, LAPACK and OpenMP runtime that hven links, so a program holds one of
+  each: on Linux and Windows MKL and its `libiomp5` (`libiomp5md`). With
+  `HVEN_MKL_THREADING=sequential` there is no OpenMP runtime, and ssids-cpp is built without
+  OpenMP: it factorizes with one thread. On macOS it needs an OpenMP runtime beside Accelerate
+  (LLVM's `libomp`, as `find_package(OpenMP)` finds it), also in a program that uses the installed
+  package. The macOS and Windows builds with the switch ON are not tested yet.
+- Both libraries are compiled strict floating-point (no fast-math, no contraction) and without
+  LTO, whatever hven's own flags are. ssids-cpp is compiled for hven's SIMD target: its kernels
+  for small blocks use AVX where the target has it.
+- One copy per program. Their C++ and C names are their own (`ssids::`, `metis_nd_*`), so they sit
+  beside an upstream SPRAL or METIS; but a second copy of metis-nd or ssids-cpp, such as one a
+  parent project adds itself, clashes with hven's.
+- The link order by hand is `-lhven -lhven_lusol -lhven_ssids -lhven_metis_nd`, then MKL.
+
 ## Distributing a program that contains hven
 
 If you distribute a program with hven in it, include the third-party notices of what is linked
-into it: hven's are in [notices/](../notices/), which `cmake --install` does not copy (lusol-cpp is
-part of the library, and Eigen's and fmt's code is compiled into it), and Intel MKL comes under
-Intel's own terms ([notices/intel-issl.pdf](../notices/intel-issl.pdf)).
+into it. `cmake --install` puts them in one folder, `<prefix>/share/hven/notices`: hven's own
+`LICENSE` and the notices of the code that is part of the library or compiled into it (lusol-cpp,
+Eigen, fmt and the others in [notices/](../notices/); with `HVEN_WITH_SPRAL=ON` also metis-nd and
+ssids-cpp). Intel MKL comes under Intel's own terms
+([notices/intel-issl.pdf](../notices/intel-issl.pdf), installed with the others except on macOS).
 
 ## MKL threading layer (PF-6)
 
@@ -276,8 +308,8 @@ to an **install**. The evidence is `docs/notes/data/2026-09-m6-w6-lto/`
 (`README.md` sections 5 and 7 (b)-(d); `install-smoke.txt`, whose section (iii)
 tables the options below).
 
-hven always compiles the vendored `lusol` target and the sources under
-`src/strict_fp/` and `tests/qp/strict_fp/` without LTO, even when hven or its
+hven always compiles the vendored `lusol` target (with `HVEN_WITH_SPRAL=ON` also `metis_nd` and
+`ssids`) and the sources under `src/strict_fp/` and `tests/qp/strict_fp/` without LTO, even when hven or its
 parent enables LTO. With `HVEN_LINK_TIME_OPT=ON` on Linux with Clang, the installed
 `libhven.a` contains LLVM bitcode for its ordinary sources and native objects
 for its strict sources.

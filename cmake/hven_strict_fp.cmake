@@ -7,7 +7,8 @@
 # argument assumes IEEE binary64 round-to-nearest evaluation, one operation at a time, without
 # contraction or reassociation. That code lives in the strict directories (src/strict_fp/ and
 # tests/qp/strict_fp/): every .cpp under one of them is compiled strict, and nothing outside them
-# is, except the vendored LU library target `lusol`. Adding a file to a strict directory needs
+# is, except the vendored LU library target `lusol` and, with HVEN_WITH_SPRAL, the vendored
+# targets `metis_nd` and `ssids`. Adding a file to a strict directory needs
 # the same approval the exception itself had, except that a further certificate module of the QP
 # kernel and its test file carry a standing approval (CLAUDE.md section 7).
 #
@@ -42,16 +43,22 @@
 #         - hven does not absorb hven_strict_fp's objects;
 #         - hven, or a <target> above, compiles a strict-directory source itself (without the
 #           strict options) or gives one of its own sources the strict options;
-#         - a registered vendored target is not exactly `lusol`, its COMPILE_OPTIONS do not END
-#           with the strict group, a library it links contributes compile options (they would
-#           land after the strict ones), or one of its sources carries a forbidden flag.
+#         - the registered vendored targets are not exactly the ones listed below, the
+#           COMPILE_OPTIONS of one of them do not END with the strict group, a library it links
+#           contributes compile options (they would land after the strict ones), or one of its
+#           sources carries a forbidden flag.
 #       It reads back what will be on the compile line rather than trusting that the helpers
 #       above were called, so a replaced property or a deleted line trips it.
 ################################################################################
 
-# The one strict target that is not built from a strict directory: the vendored sparse LU
-# (dep/lusol-cpp), validated bit-for-bit with contraction off.
+# The strict targets that are not built from a strict directory, all vendored: the sparse LU
+# (dep/lusol-cpp), validated bit-for-bit with contraction off, and with HVEN_WITH_SPRAL the
+# ordering (dep/metis-nd), whose orders must not depend on the compiler, and the factorization
+# (dep/ssids-cpp), which places its fused operations itself and tests for NaN.
 set(_hven_strict_fp_vendored_targets lusol)
+if(HVEN_WITH_SPRAL)
+    list(APPEND _hven_strict_fp_vendored_targets metis_nd ssids)
+endif()
 
 # Flags that must not appear in a registered source's or target's own options. The strict
 # options come last, so a forbidden flag earlier on the line is overridden; one in these
@@ -332,19 +339,17 @@ function(hven_check_strict_fp)
         get_target_property(_opts ${_tgt} COMPILE_OPTIONS)
         _hven_strict_fp_require_tail("target ${_tgt}" "${_opts}" "${_group}")
         _hven_strict_fp_require_no_lto(${_tgt} "${_opts}")
-        get_target_property(_libs ${_tgt} LINK_LIBRARIES)
-        if(_libs)
-            foreach(_l IN LISTS _libs)
-                if(TARGET ${_l})
-                    get_target_property(_iopts ${_l} INTERFACE_COMPILE_OPTIONS)
-                    if(_iopts)
-                        message(FATAL_ERROR "hven: strict floating-point target ${_tgt} links "
-                            "${_l}, which adds compile options after the strict ones: "
-                            "'${_iopts}'.")
-                    endif()
+        _hven_strict_fp_link_libraries(_libs ${_tgt})
+        foreach(_l IN LISTS _libs)
+            if(TARGET ${_l})
+                get_target_property(_iopts ${_l} INTERFACE_COMPILE_OPTIONS)
+                if(_iopts)
+                    message(FATAL_ERROR "hven: strict floating-point target ${_tgt} links "
+                        "${_l}, which adds compile options after the strict ones: "
+                        "'${_iopts}'.")
                 endif()
-            endforeach()
-        endif()
+            endif()
+        endforeach()
         _hven_strict_fp_require_clean_sources(${_tgt})
     endforeach()
 endfunction()

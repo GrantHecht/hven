@@ -4,6 +4,14 @@
 
 #### What changes for you
 
+- A new build option, `HVEN_WITH_SPRAL`, off by default. With it hven builds and installs two
+  more vendored libraries: ssids-cpp (`dep/ssids-cpp`, BSD-3-Clause), a C++ version of SPRAL's
+  sparse symmetric indefinite solver SSIDS, and metis-nd (`dep/metis-nd`, Apache-2.0), METIS'
+  nested dissection ordering. No solve uses them yet. With the option on, update the git
+  submodules, have a C compiler, and if you link by hand put `-lhven_ssids -lhven_metis_nd`
+  after `-lhven_lusol` ([docs/build.md](docs/build.md#a-second-sparse-solver-hven_with_spral)).
+- `cmake --install` now puts the license notices of what is in the library in
+  `<prefix>/share/hven/notices`.
 - A `hven::linear::SymmetricFactor` that was moved from now answers as one without an analysis
   for every member. Before, most members of a moved-from factor that had used dense
   factorization read through a null pointer, and could end the process.

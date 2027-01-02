@@ -459,7 +459,7 @@ function(_hven_testing_library)
     target_include_directories(hven_testing_library PRIVATE
         $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
     target_link_libraries(hven_testing_library PRIVATE
-        Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
+        Eigen3::Eigen fmt::fmt-header-only ${HVEN_VENDORED_LIBRARIES} Threads::Threads ${LINK_LIBS})
     if(APPLE)
         target_link_libraries(hven_testing_library PRIVATE AccelerateSparse::AccelerateSparse)
     endif()
@@ -508,7 +508,7 @@ function(hven_add_seam_executable name)
     _hven_claim_test_sources(${name} ${A_SOURCES})
     set_property(GLOBAL APPEND PROPERTY HVEN_SEAM_TARGETS ${name})
     target_link_libraries(${name} PRIVATE
-        Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads hven_gtest_main
+        Eigen3::Eigen fmt::fmt-header-only ${HVEN_VENDORED_LIBRARIES} Threads::Threads hven_gtest_main
         ${LINK_LIBS})
     if(APPLE)
         target_link_libraries(${name} PRIVATE AccelerateSparse::AccelerateSparse)

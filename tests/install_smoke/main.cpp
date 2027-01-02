@@ -44,6 +44,10 @@
 #include <hven/trace/json_lines_trace_sink.h>
 #include <hven/warmstart/warm_start.h>
 
+#ifdef HVEN_SMOKE_SPARSE_SOLVER
+bool hven_smoke_sparse_solver(); // sparse_solver.cpp
+#endif
+
 namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
@@ -283,6 +287,12 @@ int main() {
     if (!solve_pieces_problem()) {
         return 1;
     }
+
+#ifdef HVEN_SMOKE_SPARSE_SOLVER
+    if (!hven_smoke_sparse_solver()) {
+        return 1;
+    }
+#endif
 
     std::printf("install smoke: both solvers converged through one generic consumer; a pieces "
                 "problem solved\n");

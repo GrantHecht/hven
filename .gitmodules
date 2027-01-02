@@ -7,3 +7,9 @@
 [submodule "dep/lusol-cpp"]
 	path = dep/lusol-cpp
 	url = https://github.com/GrantHecht/lusol-cpp.git
+[submodule "dep/metis-nd"]
+	path = dep/metis-nd
+	url = https://github.com/GrantHecht/metis-nd.git
+[submodule "dep/ssids-cpp"]
+	path = dep/ssids-cpp
+	url = https://github.com/GrantHecht/ssids-cpp.git

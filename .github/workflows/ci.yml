@@ -196,8 +196,10 @@ jobs:
       # (see
       # docs/notes/2026-08-16-m3-u0-design.md §2). A fixed baseline makes any
       # lane-vs-local pin divergence a stable, re-derivable finding.
+      # HVEN_WITH_SPRAL=ON on this job alone: the one lane that builds, tests and installs the
+      # second sparse solver. Every other job keeps the default, OFF.
       - name: Configure
-        run: cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
+        run: cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 -DHVEN_WITH_SPRAL=ON
 
       # WX-R13: the hosted pool mixes CPU models and MKL picks its kernels per
       # CPU, so the exact route pins hold only where tests/CMakeLists.txt's
@@ -324,6 +326,16 @@ jobs:
           HVEN_INSTALL_SMOKE_BUILD_DIR: build
           HVEN_INSTALL_SMOKE_JOBS: "6"
         run: ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++
+
+      # The export contract with HVEN_WITH_SPRAL=ON; linux-gcc-install-smoke asserts it with OFF.
+      - name: Assert installed export contract, HVEN_WITH_SPRAL=ON (Linux)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          targets_file="$(find "${RUNNER_TEMP}/hven-install-smoke-clang/hven-install" -name hvenTargets.cmake -print -quit)"
+          [ -n "${targets_file}" ]
+          align="$(grep -m1 -oE 'EIGEN_MAX_ALIGN_BYTES=[0-9]+' build/compile_commands.json | head -n1 | cut -d= -f2)"
+          ./scripts/check_export_contract.sh "${targets_file}" linux "${align}"
 
       - name: Upload gtest XML (Linux)
         if: always()

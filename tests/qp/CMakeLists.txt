@@ -242,7 +242,7 @@ target_compile_definitions(hven_qp_trace_replay PRIVATE
 target_include_directories(hven_qp_trace_replay PRIVATE
     $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
 target_link_libraries(hven_qp_trace_replay PRIVATE
-    Eigen3::Eigen fmt::fmt-header-only lusol::lusol Threads::Threads ${LINK_LIBS})
+    Eigen3::Eigen fmt::fmt-header-only ${HVEN_VENDORED_LIBRARIES} Threads::Threads ${LINK_LIBS})
 if(APPLE)
     target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
 endif()

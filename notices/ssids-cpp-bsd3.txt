@@ -1,0 +1,65 @@
+THIRD-PARTY NOTICE — ssids-cpp (BSD-3-Clause License)
+=====================================================
+
+ssids-cpp is a C++ version of SSIDS, the sparse symmetric indefinite solver of
+SPRAL: SSIDS' C++ kernels and a translation of its Fortran parts. It is an
+independently maintained fork, not a SPRAL release, and is not affiliated with
+or endorsed by the Science and Technology Facilities Council (STFC) or the
+SPRAL authors. hven uses it as a vendored dependency (dep/ssids-cpp/, git
+submodule at commit 83f8e8da), unmodified, built as a static library that hven
+links privately, and only with the build option HVEN_WITH_SPRAL. Every
+difference from SSIDS is listed in its DEVIATIONS.md.
+
+  Package:   ssids-cpp
+  Source:    https://github.com/GrantHecht/ssids-cpp
+  Original:  SSIDS of SPRAL (https://github.com/ralna/spral), commit e689886
+  Copyright: 2014-2025 The Science and Technology Facilities Council (STFC);
+             2027 Grant Hecht (the translation of the Fortran parts)
+  License:   BSD-3-Clause (its LICENSE file, reproduced in full below)
+
+===========================================================================
+ssids-cpp — LICENSE
+===========================================================================
+
+# ssids-cpp License
+
+ssids-cpp is derived from SSIDS, a part of SPRAL, and is distributed under
+SPRAL's license (SPDX-License-Identifier: BSD-3-Clause).
+
+SSIDS is the work of the authors of SPRAL and is copyright of the Science and
+Technology Facilities Council (STFC). Files that come from SPRAL keep their own
+copyright lines.
+
+The translation of SSIDS' Fortran parts to C++, and nothing else, is
+
+    Copyright (c) 2027 Grant Hecht
+
+and is licensed under the same license, whose text follows as it stands in
+SPRAL.
+
+-------------------------------------------------------------------------------
+
+Copyright (c) 2014-2025, The Science and Technology Facilities Council (STFC)
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the STFC nor the names of its contributors may be
+      used to endorse or promote products derived from this software without
+      specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL STFC BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

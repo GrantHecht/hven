@@ -53,6 +53,15 @@ else
     LUSOL=
 fi
 
+# The archives of the second sparse solver, where the candidate was built with HVEN_WITH_SPRAL.
+SPARSE=
+for a in dep/ssids-cpp/libhven_ssids.a dep/metis-nd/libhven_metis_nd.a; do
+    if grep -q "^build ${a//./\\.}:" "$B/build.ninja" 2> /dev/null; then
+        [ -f "$B/$a" ] || die "no $B/$a (build the hven target first)"
+        SPARSE="$SPARSE${SPARSE:+;}$B/$a"
+    fi
+done
+
 if [ -n "${HVEN_PATCH_COMPAT_WORKDIR:-}" ]; then
     W=$HVEN_PATCH_COMPAT_WORKDIR
     mkdir -p "$W" || die "cannot create $W"
@@ -152,6 +161,20 @@ elseif(TARGET hven::lusol)
         IMPORTED_LOCATION_RELEASE "$LUSOL")
 else()
     set_property(TARGET hven::hven APPEND PROPERTY INTERFACE_LINK_LIBRARIES "$LUSOL")
+endif()
+# The second sparse solver's archives, before the BLAS that the package puts on the line. A base
+# that exports them itself gets the candidate's files instead.
+set(sparse "$SPARSE")
+if(sparse AND TARGET hven::ssids)
+    foreach(file IN LISTS sparse)
+        get_filename_component(name "\${file}" NAME_WE)
+        string(REPLACE "libhven_" "hven::" name "\${name}")
+        set_target_properties("\${name}" PROPERTIES IMPORTED_LOCATION "\${file}"
+            IMPORTED_LOCATION_RELEASE "\${file}")
+    endforeach()
+elseif(sparse)
+    get_target_property(libs hven::hven INTERFACE_LINK_LIBRARIES)
+    set_property(TARGET hven::hven PROPERTY INTERFACE_LINK_LIBRARIES \${sparse} \${libs})
 endif()
 add_executable(consumer consumer.cpp)
 # The Eigen alignment comes from the installed package's interface alone (hven exports its probed

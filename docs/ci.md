@@ -19,7 +19,8 @@ newer commit lands on the same ref.
 
 Runs on `ubuntu-latest`. Steps:
 
-1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`, `dep/lusol-cpp`).
+1. Checkout with `submodules: recursive` (pulls `dep/eigen`, `dep/fmt`, `dep/lusol-cpp`,
+   `dep/ssids-cpp`, `dep/metis-nd`).
 2. Install `clang`, `ninja-build` and `ccache` via apt.
 3. Install Intel MKL, pinned to `intel-oneapi-mkl-devel-2026.2` (the lane is the reference build for the exact route pins, so
    it names its MKL; 2026.1 and 2026.2 are bit-identical on every route-pin cell)
@@ -28,7 +29,9 @@ Runs on `ubuntu-latest`. Steps:
    hardcoded fallback paths for libiomp5's directory (the piece most prone
    to moving between oneAPI package layouts). MKLROOT itself still assumes
    the mkl/latest symlink apt creates.
-4. Configure with the `linux-clang-release` CMake preset. Configure also
+4. Configure with the `linux-clang-release` CMake preset and `-DHVEN_WITH_SPRAL=ON`: this job
+   alone builds, tests and installs the second sparse solver (`docs/build.md`); every other job
+   keeps the default, OFF. Configure also
    decides whether this runner is the **reference build** for the exact route
    pins (`docs/testing.md` "The reference build"): `tests/CMakeLists.txt`
    probes the runner's MKL dispatch (CPU vendor, AVX2 / FMA / AVX-512F,
@@ -55,7 +58,8 @@ Runs on `ubuntu-latest`. Steps:
 
 After those, the job runs the slow suite (weekly and by hand only) and the
 install smoke's clang arm, which installs the tree just built and builds the
-consumer against it (`HVEN_INSTALL_SMOKE_BUILD_DIR`).
+consumer against it (`HVEN_INSTALL_SMOKE_BUILD_DIR`), and the installed export
+contract of that tree.
 
 Three more Linux jobs stand beside it:
 

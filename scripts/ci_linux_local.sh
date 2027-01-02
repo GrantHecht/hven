@@ -20,6 +20,7 @@
 #
 # Steps (names as in ci.yml; one machine, so one after the other):
 #   Configure          cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3
+#                      -DHVEN_WITH_SPRAL=ON
 #                      (the preset's binary dir, <repo>/build, as in CI: the
 #                      Accelerate syntax check reads that tree's googletest)
 #   Runner CPU and MKL dispatch (informational)
@@ -34,7 +35,8 @@
 #   Install smoke: system compiler, clang++ (installs the tree Build made),
 #                      clang++ with sequential MKL (+ the job's configure-log
 #                      grep and readelf check)
-#   Assert installed export contract
+#   Assert installed export contract: of the system compiler's install
+#                      (HVEN_WITH_SPRAL=OFF) and of the clang++ one (ON)
 # As in CI, the steps after Build run whether or not Test passed (they are
 # gated on the build only). The compiler cache CI sets up is not reproduced:
 # CMake uses a local ccache, with its own configuration, if there is one.
@@ -87,7 +89,8 @@ SMOKE_CLANG="${WORK}/hven-install-smoke-clang"
 SMOKE_SEQ="${WORK}/hven-install-smoke-seq"
 rm -rf "${SMOKE}" "${SMOKE_CLANG}" "${SMOKE_SEQ}"
 
-step "Configure" "cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3" &&
+step "Configure" \
+    "cmake --preset linux-clang-release -DHVEN_SIMD_ARCH=x86-64-v3 -DHVEN_WITH_SPRAL=ON" &&
     step "Runner CPU and MKL dispatch" "lscpu; cat build/tests/hven_mkl_dispatch.txt" &&
     step "Build" "cmake --build build --parallel ${JOBS}"
 build_ok=$?
@@ -110,6 +113,11 @@ if [ "${build_ok}" -eq 0 ]; then
     step "Run hven install smoke, clang front end (Linux)" \
         "HVEN_INSTALL_SMOKE_WORKDIR=${SMOKE_CLANG} HVEN_INSTALL_SMOKE_JOBS=${JOBS} \
          HVEN_INSTALL_SMOKE_BUILD_DIR=build ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++"
+    step "Assert installed export contract, HVEN_WITH_SPRAL=ON (Linux)" \
+        "targets_file=\$(find '${SMOKE_CLANG}/hven-install' -name hvenTargets.cmake -print -quit); \
+         test -n \"\${targets_file}\"; \
+         align=\$(grep -m1 -oE 'EIGEN_MAX_ALIGN_BYTES=[0-9]+' build/compile_commands.json | head -n1 | cut -d= -f2); \
+         ./scripts/check_export_contract.sh \"\${targets_file}\" linux \"\${align}\""
     step "Run hven install smoke, sequential MKL threading (Linux)" \
         "HVEN_INSTALL_SMOKE_WORKDIR=${SMOKE_SEQ} HVEN_INSTALL_SMOKE_JOBS=${JOBS} \
          ./scripts/check_install_smoke.sh -DCMAKE_CXX_COMPILER=clang++ -DHVEN_MKL_THREADING=sequential; \

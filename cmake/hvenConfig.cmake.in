@@ -22,6 +22,10 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
 
 find_dependency(Threads)
 
+# Whether the library holds the second sparse solver (HVEN_WITH_SPRAL). Its two archives are on
+# hven::hven's link line already.
+set(hven_WITH_SPRAL @HVEN_WITH_SPRAL_INSTALLED@)
+
 # Re-find the sparse solver hven was built with.
 set(_hven_sparse_solver "@HVEN_SPARSE_SOLVER@")
 if(_hven_sparse_solver STREQUAL "AccelerateSparse")
@@ -173,6 +177,14 @@ elseif(_hven_sparse_solver STREQUAL "AccelerateSparse")
     endif()
     set_property(TARGET hven::hven APPEND PROPERTY
         INTERFACE_LINK_LIBRARIES AccelerateSparse::AccelerateSparse)
+endif()
+
+# On Apple the second sparse solver brings the OpenMP runtime: its libraries only, no compile
+# option for the consumer's own files. (On other platforms it is MKL's, in MKL_LIBRARIES.)
+if(hven_WITH_SPRAL AND _hven_sparse_solver STREQUAL "AccelerateSparse")
+    find_dependency(OpenMP COMPONENTS CXX)
+    set_property(TARGET hven::hven APPEND PROPERTY
+        INTERFACE_LINK_LIBRARIES ${OpenMP_CXX_LIBRARIES})
 endif()
 
 # System libraries (dl, m -- see hven_resolve_sparse_backend()'s LINK_LIBS

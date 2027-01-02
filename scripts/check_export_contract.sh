@@ -239,4 +239,27 @@ TAG_INCLUDERS="$(
 ${TAG_INCLUDERS}"
 echo "-- no library file includes an experimental tag header"
 
+# The second sparse solver (HVEN_WITH_SPRAL). The package says whether it has it; the two archives
+# are exported then and only then, their headers never, and the licence folder follows.
+CONFIG_FILE="${TARGETS_DIR}/hvenConfig.cmake"
+WITH_SPRAL="$(sed -nE 's/^set\(hven_WITH_SPRAL (ON|OFF)\)$/\1/p' "${CONFIG_FILE}")"
+[ -n "${WITH_SPRAL}" ] || fail "hven_WITH_SPRAL is not recorded in ${CONFIG_FILE}"
+for t in ssids metis_nd; do
+    if grep -q "add_library(hven::${t} STATIC IMPORTED)" "${TARGETS_FILE}"; then
+        [ "${WITH_SPRAL}" = ON ] || fail "hven::${t} is exported with hven_WITH_SPRAL=OFF"
+    else
+        [ "${WITH_SPRAL}" = OFF ] || fail "hven::${t} is not exported with hven_WITH_SPRAL=ON"
+    fi
+done
+[ ! -e "${PREFIX_DIR}/include/ssids" ] && [ ! -e "${PREFIX_DIR}/include/metis_nd.h" ] \
+    || fail "a header of ssids-cpp or metis-nd is installed under ${PREFIX_DIR}/include"
+for n in metis-nd-apache2.txt ssids-cpp-bsd3.txt; do
+    if [ -f "${PREFIX_DIR}/share/hven/notices/${n}" ]; then
+        [ "${WITH_SPRAL}" = ON ] || fail "notice ${n} is installed with hven_WITH_SPRAL=OFF"
+    else
+        [ "${WITH_SPRAL}" = OFF ] || fail "notice ${n} is missing with hven_WITH_SPRAL=ON"
+    fi
+done
+echo "-- the second sparse solver's exports match hven_WITH_SPRAL=${WITH_SPRAL}"
+
 echo "== export contract OK for platform=${PLATFORM}, align=${ALIGN_VALUE}"
