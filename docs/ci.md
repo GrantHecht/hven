@@ -140,8 +140,9 @@ because Homebrew's prefix differs between machines, and names LLVM clang 22 as
 the compiler it expects. The job's compiler-selection step exports
 `HVEN_CI_CC` and `HVEN_CI_CXX` through `$GITHUB_ENV`: the LLVM entry sets them
 to `$(brew --prefix llvm@22)/bin/clang` and `clang++`; the Apple entry sets
-them to the Xcode Command Line Tools' `clang` and `clang++` found by
-`xcrun --find`. The version report, compiler cache key, Configure and install
+them to `/usr/bin/clang` and `/usr/bin/clang++`, which hand the SDK to Apple's
+compiler (the compiler behind them, called by its own path, finds no standard
+headers). The version report, compiler cache key, Configure and install
 smoke all use those variables. Accelerate is a system framework, found by
 `cmake/FindAccelerateSparse.cmake` via the SDK's default framework search path
 with no install step at all in either entry.

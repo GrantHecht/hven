@@ -617,8 +617,8 @@ jobs:
             cc="$(brew --prefix llvm@22)/bin/clang"
             cxx="$(brew --prefix llvm@22)/bin/clang++"
           else
-            cc="$(xcrun --find clang)"
-            cxx="$(xcrun --find clang++)"
+            cc=/usr/bin/clang
+            cxx=/usr/bin/clang++
           fi
           echo "HVEN_CI_CC=$cc" >> "$GITHUB_ENV"
           echo "HVEN_CI_CXX=$cxx" >> "$GITHUB_ENV"
