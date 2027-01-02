@@ -17,10 +17,10 @@ inline constexpr double kFunnelInitialUpperBound = 1.0;
 inline constexpr double kFunnelInfeasibilityFactor = 1.5;
 /// Margin beta in (0,1) for the sufficient-reduction test and the update floor
 /// (KLV Eq. (12); option "funnel_beta" = 0.9999).
-inline constexpr double kFunnelBeta = 0.9999;
+inline constexpr double kIpmFunnelBeta = 0.9999;
 /// Convex-combination coefficient kappa in (0,1) in the width update
 /// (KLV Eq. (13) / update strategy 1; option "funnel_kappa" = 0.5).
-inline constexpr double kFunnelKappa = 0.5;
+inline constexpr double kIpmFunnelKappa = 0.5;
 /// (init) tau-bar and kappa-bar under the experimental `ipm.line_search_alpha_min`: KLV 2026
 /// Table 1 (tau-bar = 100, kappa-bar = 1.25), the values of the paper's experiments and of the
 /// SQP engine's funnel (kFunnelTauBar, kFunnelKappaBar). Uno's option defaults (1.0, 1.5, above)

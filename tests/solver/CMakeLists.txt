@@ -19,6 +19,7 @@ set(_hven_solver_sources
     test_exit_door_walk.cpp
     test_experimental_counters.cpp
     test_experimental_options.cpp
+    test_funnel_constants.cpp
     test_infinite_bound.cpp
     test_iteration_history.cpp
     test_limits.cpp

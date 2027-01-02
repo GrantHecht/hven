@@ -2422,7 +2422,7 @@ bool FunnelAcceptance::is_h_type_progress_acceptable(const ProgressMeasures &cur
     // (2b) H-type sufficient reduction (θ_trial ≤ β·τ) — Uno
     // Funnel::sufficient_decrease_condition.
     (void)current;
-    return trial.infeasibility <= kFunnelBeta * width_;
+    return trial.infeasibility <= kIpmFunnelBeta * width_;
 }
 
 void FunnelAcceptance::register_accepted_step(const ProgressMeasures &current,
@@ -2436,14 +2436,14 @@ void FunnelAcceptance::register_accepted_step(const ProgressMeasures &current,
     const double theta_trial = trial.infeasibility;
     if (published_width_update_) [[unlikely]] {
         // KLV 2026 Eq. (13) (experimental `ipm.line_search_alpha_min`).
-        width_ = convex_combination(theta_trial, width_, 1.0 - kFunnelKappa);
+        width_ = convex_combination(theta_trial, width_, 1.0 - kIpmFunnelKappa);
         return;
     }
     if (theta_trial <= theta_current) {
-        width_ = std::max(kFunnelBeta * width_,
-                          convex_combination(theta_current, theta_trial, kFunnelKappa));
+        width_ = std::max(kIpmFunnelBeta * width_,
+                          convex_combination(theta_current, theta_trial, kIpmFunnelKappa));
     } else {
-        width_ = kFunnelBeta * width_;
+        width_ = kIpmFunnelBeta * width_;
     }
 }
 
@@ -2466,7 +2466,7 @@ bool FunnelAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     //   return funnel.acceptable(trial.infeasibility) &&
     //          trial.infeasibility <= parameters.beta * reference.infeasibility;
     // funnel.acceptable(θ) is the membership test θ ≤ width; parameters.beta is
-    // the funnel's own sufficient-decrease β, reused here (kFunnelBeta) exactly
+    // the funnel's own sufficient-decrease β, reused here (kIpmFunnelBeta) exactly
     // as Uno reuses it. While in the feasibility phase the membership half tests
     // against the STASHED (frozen optimality) width — the reference solver's
     // exit test reads its frozen optimality funnel; outside the phase it reads
@@ -2477,9 +2477,9 @@ bool FunnelAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     // too (experimental `ipm.line_search_alpha_min`).
     if (published_width_update_) [[unlikely]]
         return trial.infeasibility <=
-               kFunnelBeta * std::min(effective_width, reference.infeasibility);
+               kIpmFunnelBeta * std::min(effective_width, reference.infeasibility);
     return trial.infeasibility <= effective_width &&
-           trial.infeasibility <= kFunnelBeta * reference.infeasibility;
+           trial.infeasibility <= kIpmFunnelBeta * reference.infeasibility;
 }
 
 void FunnelAcceptance::reset_phase() {
@@ -2536,7 +2536,7 @@ void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // See (5c) in funnel_acceptance.h. The stash is left as a harmless leftover,
     // dropped by the next reset() OUTSIDE the phase.
     width_ = stashed_width_;
-    width_ = convex_combination(width_, current_progress.infeasibility, kFunnelKappa);
+    width_ = convex_combination(width_, current_progress.infeasibility, kIpmFunnelKappa);
     // θ_min/θ_max: the original problem's pair, when set_restore_switching_bounds_on_return.
     restore_switching_bounds();
     in_feasibility_phase_ = false;
