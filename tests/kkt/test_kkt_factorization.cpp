@@ -7,6 +7,7 @@
 // integers the engine consumes -- so each row of it is checked against a
 // system whose inertia is known by hand.
 
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -22,6 +23,7 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "linear/support/grid_control_kkt.h"
 #include "support/mkl_threading.h"
 
 namespace {
@@ -84,6 +86,46 @@ TEST(KktFactorizationTest, ComputeReportsTheInertiaTheEngineReads) {
     EXPECT_GE(kkt.ppivs(), 0);
     // A factor size is always reported, in whichever unit this backend uses.
     EXPECT_GT(kkt.factor_mem(), 0);
+}
+
+// The size and the cost estimate are the linear layer's own evidence: whichever of the two
+// size fields the sparse solver fills, and an estimate only where one was asked for.
+TEST(KktFactorizationTest, FactorSizeAndCostAreWhatTheSolverReports) {
+    // Large enough that the cost is some Mflops: it is reported in whole ones.
+    const SpMatRM K = hven::test::grid_control_kkt(64);
+    for (const bool ask_for_cost : {false, true}) {
+#if defined(__APPLE__)
+        if (ask_for_cost) {
+            std::cout << "note: the cost is not checked, Accelerate has no estimate and refuses\n";
+            continue;
+        }
+#endif
+        SCOPED_TRACE(ask_for_cost);
+        KktFactorization::Options opts = mkl_like_options();
+        opts.collect_factor_mflops = ask_for_cost;
+        hven::linear::SymmetricFactor factor(opts);
+        factor.analyze(K);
+        const hven::linear::FactorizeOutcome outcome = factor.factorize(K);
+        ASSERT_EQ(outcome.status, hven::linear::FactorizeOutcome::Status::kOk);
+        ASSERT_NE(outcome.factor.factor_nonzeros.has_value(),
+                  outcome.factor.factor_size_bytes.has_value());
+
+        KktFactorization kkt(opts);
+        kkt.matrix() = K;
+        kkt.compute();
+
+        EXPECT_EQ(kkt.factor_mem(), outcome.factor.factor_nonzeros.has_value()
+                                        ? *outcome.factor.factor_nonzeros
+                                        : *outcome.factor.factor_size_bytes);
+        EXPECT_GT(kkt.factor_mem(), 0);
+        ASSERT_EQ(outcome.factor.factor_mflops.has_value(), ask_for_cost);
+        if (ask_for_cost) {
+            ASSERT_GE(*outcome.factor.factor_mflops, 3) << "the premise: there is a cost to report";
+            EXPECT_EQ(kkt.factor_flops(), static_cast<int>(*outcome.factor.factor_mflops));
+        } else {
+            EXPECT_EQ(kkt.factor_flops(), 0);
+        }
+    }
 }
 
 TEST(KktFactorizationTest, RefactorizeReusesTheSymbolicAndTracksNewValues) {
@@ -200,6 +242,24 @@ TEST(KktFactorizationTest, ReconfigureRebuildsTheFactorAndDropsTheAnalysis) {
     EXPECT_NO_THROW(kkt.compute());
     EXPECT_EQ(kkt.peigs(), 1);
     EXPECT_EQ(kkt.neigs(), 1);
+}
+
+// A rejected option set leaves the factor that was there, and record() reads that factor by the
+// options it was built with: a cost the rejected set asked for is not expected of it.
+TEST(KktFactorizationTest, ARejectedReconfigureLeavesTheFactorAndItsOptions) {
+    KktFactorization kkt(mkl_like_options());
+    kkt.matrix() = kkt_upper_from_triplets(2, indefinite_2x2());
+    kkt.compute();
+
+    KktFactorization::Options rejected = mkl_like_options();
+    rejected.collect_factor_mflops = true;
+    rejected.threads = -1;
+    EXPECT_THROW(kkt.reconfigure(rejected), std::invalid_argument);
+
+    EXPECT_NE(kkt.num_threads(), -1);
+    EXPECT_NO_THROW(kkt.compute());
+    EXPECT_EQ(kkt.info(), Eigen::Success);
+    EXPECT_EQ(kkt.factor_flops(), 0);
 }
 
 // The solver sets its thread count at every solve entry. The same count again

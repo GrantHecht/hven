@@ -569,7 +569,8 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
 
 const FactorBackend &platform_backend() noexcept {
     static constexpr FactorBackend kPardiso{&validate, &make_session,
-                                            /*may_support_partial_solve=*/true, &failure_class};
+                                            /*may_support_partial_solve=*/true, &failure_class,
+                                            /*failed_factorization_reads_zero=*/false};
     return kPardiso;
 }
 

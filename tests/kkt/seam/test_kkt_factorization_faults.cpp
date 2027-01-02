@@ -310,6 +310,13 @@ TEST(KktFactorizationFaultTest, PardisoFailedFactorizationReportsNoInertia) {
     KktFactorization kkt(fault_probe_options());
     kkt.matrix() = fault_probe_matrix();
 
+    // A success first, so that there is a size to keep. compute() analyzes anew, so the failure
+    // below is a fresh session's first factorization, the injector's faithful scope.
+    kkt.compute();
+    ASSERT_EQ(kkt.peigs(), 1);
+    const hven::Index size_of_the_success = kkt.factor_mem();
+    ASSERT_GT(size_of_the_success, 0);
+
     {
         ArmedFactorizeFault armed(-4);
         kkt.compute();
@@ -322,6 +329,8 @@ TEST(KktFactorizationFaultTest, PardisoFailedFactorizationReportsNoInertia) {
     EXPECT_LT(kkt.peigs(), 0);
     EXPECT_LT(kkt.neigs(), 0);
     EXPECT_EQ(kkt.ppivs(), 0);
+    // The size is the last success's.
+    EXPECT_EQ(kkt.factor_mem(), size_of_the_success);
 
     // The same failure, read through the unprojected accessor.
     // ppivs()'s 0 above is the value_or(0) collapse, not a count; the evidence

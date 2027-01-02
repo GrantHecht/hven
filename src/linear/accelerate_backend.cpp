@@ -420,7 +420,8 @@ const FactorBackend &platform_backend() noexcept {
     // construction, not merely uninvestigated. This is the frozen contract's conservative
     // rung -- never a fabricated true.
     static constexpr FactorBackend kAccelerate{&validate, &make_session,
-                                               /*may_support_partial_solve=*/false, &failure_class};
+                                               /*may_support_partial_solve=*/false, &failure_class,
+                                               /*failed_factorization_reads_zero=*/true};
     return kAccelerate;
 }
 

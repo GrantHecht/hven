@@ -130,6 +130,11 @@ struct FactorBackend {
     // can mean that memory was refused. hven's own sentinels are not asked about here
     // (computation_info_of, kkt_factorization.h).
     FailureClass (*failure_class)(int code) noexcept;
+
+    // Whether the KKT layer reads zero inertia counts, factor size and cost after a failed
+    // factorization of this solver, or the invalid counts as reported and the metrics of
+    // the last success (KktFactorization::record_failed_factorization).
+    bool failed_factorization_reads_zero;
 };
 
 // The sparse solver of this build, defined by its backend file.

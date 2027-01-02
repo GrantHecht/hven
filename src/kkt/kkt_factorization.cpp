@@ -49,8 +49,9 @@ KktFactorization::KktFactorization() : KktFactorization(Options{}) {}
 KktFactorization::KktFactorization(const Options &opts) : opts_(opts), factor_(opts) {}
 
 void KktFactorization::reconfigure(const Options &opts) {
-    opts_ = opts;
+    // The factor validates first: after a rejected set, `opts_` still describes the factor held.
     factor_ = hven::linear::SymmetricFactor(opts);
+    opts_ = opts;
     clear_evidence();
 }
 
@@ -163,28 +164,19 @@ void KktFactorization::record(const hven::linear::FactorizeOutcome &outcome) {
         return;
     }
 
-    // Factor size. The backends report structurally different quantities --
-    // an entry count on one, a byte size on the other -- and the linear layer
-    // keeps them in separate fields rather than folding them under a shared
-    // name. Each branch requires ITS OWN backend's field: a missing value is a
-    // defect in this projection, not a quantity to substitute from elsewhere.
-#ifdef USE_ACCELERATE_SPARSE
-    if (!outcome.factor.factor_size_bytes.has_value()) {
-        throw std::logic_error("KktFactorization: the factorization reported no factor byte size");
+    // Factor size: an entry count or a byte size, whichever the solver reports. The linear
+    // layer keeps them in separate fields, and a successful factorization has one of them.
+    if (outcome.factor.factor_nonzeros.has_value()) {
+        factor_mem_ = *outcome.factor.factor_nonzeros;
+    } else if (outcome.factor.factor_size_bytes.has_value()) {
+        factor_mem_ = *outcome.factor.factor_size_bytes;
+    } else {
+        throw std::logic_error("KktFactorization: the factorization reported no factor size");
     }
-    factor_mem_ = *outcome.factor.factor_size_bytes;
-    // This backend reports no factorization-cost estimate at all; the
-    // engine's own "> 0" print guard suppresses it.
-    factor_flops_ = 0;
-#else
-    if (!outcome.factor.factor_nonzeros.has_value()) {
-        throw std::logic_error(
-            "KktFactorization: the factorization reported no factor entry count");
-    }
-    factor_mem_ = *outcome.factor.factor_nonzeros;
 
-    // The cost estimate is reported only where it was requested; requesting it
-    // and not getting it is a defect.
+    // The cost estimate is read only where it was requested (a solver that has none refuses
+    // the request, and the engine's "> 0" print guard suppresses the 0); requesting it and
+    // not getting it is a defect.
     if (opts_.collect_factor_mflops) {
         if (!outcome.factor.factor_mflops.has_value()) {
             throw std::logic_error(
@@ -196,7 +188,6 @@ void KktFactorization::record(const hven::linear::FactorizeOutcome &outcome) {
     } else {
         factor_flops_ = 0;
     }
-#endif
 }
 
 void KktFactorization::record_failed_factorization(const hven::linear::FactorizeOutcome &outcome) {
@@ -206,31 +197,29 @@ void KktFactorization::record_failed_factorization(const hven::linear::Factorize
     inertia_ = outcome.inertia;
     arm_ = outcome.arm;
 
-#ifdef USE_ACCELERATE_SPARSE
-    // This projection ZEROES the inertia counts and both factor metrics on a
-    // failed factorization: the engine reads them as DEFINED values, so the zeros
-    // are written here rather than passing through the linear layer's honest
-    // invalid counts.
-    n_pos_ = 0;
-    n_neg_ = 0;
-    perturbed_pivots_ = 0;
-    factor_mem_ = 0;
-    factor_flops_ = 0;
-#else
-    // The MKL side has no such defined values to preserve: the linear layer's
-    // invalid counts pass through, and the ladder reads them as a system to
-    // perturb -- the right response to a factorization that did not happen.
-    // The factor metrics stay at their last reported values: there is no
-    // defined previous behavior to match, and the engine only reads them after
-    // a successful entry factorization.
+    if (hven::linear::detail::FactorAccess::backend(factor_).failed_factorization_reads_zero) {
+        // Accelerate: the engine reads the inertia counts and both factor metrics as
+        // DEFINED values after a failed factorization, so the zeros are written here
+        // rather than passing through the linear layer's honest invalid counts.
+        n_pos_ = 0;
+        n_neg_ = 0;
+        perturbed_pivots_ = 0;
+        factor_mem_ = 0;
+        factor_flops_ = 0;
+        return;
+    }
+    // MKL has no such defined values to preserve: the linear layer's invalid counts pass
+    // through, and the ladder reads them as a system to perturb -- the right response to a
+    // factorization that did not happen. The factor metrics stay at their last reported
+    // values: there is no defined previous behavior to match. The interior-point engine copies
+    // them into its result and its KKT analysis event before it acts on a failed entry
+    // factorization, so there they are the ones of the last success, or 0.
     //
-    // Unreachable in practice for a real symmetric indefinite matrix: with
-    // static pivot perturbation on, this backend perturbs its way through
-    // rather than refusing.
+    // Unreachable in practice for a real symmetric indefinite matrix: with static pivot
+    // perturbation on, Pardiso perturbs its way through rather than refusing.
     n_pos_ = static_cast<int>(outcome.inertia.positive);
     n_neg_ = static_cast<int>(outcome.inertia.negative);
     perturbed_pivots_ = static_cast<int>(outcome.inertia.perturbed_pivots.value_or(0));
-#endif
 }
 
 } // namespace hven
