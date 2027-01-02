@@ -1,9 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// nan_sticky_inf_norm and nan_sticky_max (hven/detail/core/inf_norm.h): a NaN at ANY index
-// reads NaN -- including past every vectorization width and in the scalar tail -- and on
-// input without a NaN the result is bit-identical to lpNorm<Infinity> / std::max.
+// The measures of hven/detail/core/inf_norm.h: a NaN at ANY index reads NaN -- including past
+// every vectorization width and in the scalar tail -- and on input without a NaN the result is
+// bit-identical to the plain form (lpNorm<Infinity>, std::max, std::min).
 
 #include <algorithm>
 #include <bit>
@@ -21,6 +21,7 @@ namespace {
 
 using hven::detail::nan_sticky_inf_norm;
 using hven::detail::nan_sticky_max;
+using hven::detail::nan_sticky_min;
 using Vec = Eigen::VectorXd;
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -134,6 +135,26 @@ TEST(NanStickyMax, WithoutANaNItIsStdMax) {
     for (const double a : xs) {
         for (const double b : xs) {
             EXPECT_EQ(bits(nan_sticky_max(a, b)), bits(std::max(a, b))) << a << " " << b;
+            EXPECT_EQ(bits(nan_sticky_min(a, b)), bits(std::min(a, b))) << a << " " << b;
+        }
+    }
+}
+
+TEST(NanStickyMin, ANaNInEitherArgumentIsKept) {
+    for (const double other : {-kInf, 0.0, 1.0, kInf}) {
+        EXPECT_TRUE(std::isnan(nan_sticky_min(kNaN, other))) << other;
+        EXPECT_TRUE(std::isnan(nan_sticky_min(other, kNaN))) << other;
+    }
+}
+
+// The violation of inequality rows is written v.cwiseMax(0.0).sum() in several places. Eigen's
+// documentation leaves cwiseMax open on a NaN; the version in use keeps it, and this pins that.
+TEST(PositivePart, TheSumOfThePositivePartsKeepsANaN) {
+    for (const int n : kSizes) {
+        for (int k = 0; k < n; ++k) {
+            Vec v = ramp(n);
+            v(k) = kNaN;
+            EXPECT_TRUE(std::isnan(v.cwiseMax(0.0).sum())) << n << " " << k;
         }
     }
 }

@@ -399,6 +399,62 @@ TEST(IpqpMathTest, TheTwoReductionsComposeIntoOneUnionAggregate) {
     EXPECT_DOUBLE_EQ(hi, 5.625); // max-of-maxes: likewise
 }
 
+// A pair that is NaN, at any place, makes the least and the largest product NaN, in this tier's
+// folds and in the interior-point solver's; also when the pairs reduced before hold it.
+TEST(IpqpMathTest, AnyPairThatIsNaNMakesTheAggregatesNaN) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto expect_nan = [](double avg, double lo, double hi) {
+        EXPECT_TRUE(std::isnan(avg));
+        EXPECT_TRUE(std::isnan(lo));
+        EXPECT_TRUE(std::isnan(hi));
+    };
+    for (Index n = 1; n <= 9; ++n) {
+        const Eigen::VectorXd ramp = Eigen::VectorXd::LinSpaced(n, 1.0, 2.0);
+        const Eigen::VectorXd one = Eigen::VectorXd::Ones(n);
+        for (Index k = 0; k < n; ++k) {
+            SCOPED_TRACE(testing::Message() << "n " << n << " k " << k);
+            Eigen::VectorXd y = ramp;
+            y(k) = nan;
+            double avg = 0.0, lo = 0.0, hi = 0.0;
+            ip::ipqp_slack_complementarity(one, y, n, avg, lo, hi);
+            expect_nan(avg, lo, hi);
+
+            // The bounds: l = 0 <= x = 1 <= u = 2, the NaN at a lower, then at an upper side.
+            for (const bool lower : {true, false}) {
+                SCOPED_TRACE(lower ? "lower" : "upper");
+                Bounds b;
+                b.n = n;
+                b.x = one;
+                b.l = 0.0 * one;
+                b.u = 2.0 * one;
+                b.zl = lower ? y : ramp;
+                b.zu = lower ? ramp : y;
+                const BoundSet bounds = bound_set_of(b);
+                for (const Index before : {Index{0}, Index{3}}) {
+                    avg = lo = hi = 1.5;
+                    ip::ipqp_augment_bound_complementarity(b.x, b.l, b.u, b.zl, b.zu, n, before,
+                                                           avg, lo, hi);
+                    expect_nan(avg, lo, hi);
+                    avg = lo = hi = 1.5;
+                    hven::detail::augment_bound_complementarity(
+                        b.x, bounds, dual_state_of(b, bounds), static_cast<int>(before), avg, lo,
+                        hi);
+                    expect_nan(avg, lo, hi);
+                }
+                b.zl = b.zu = ramp;
+                avg = lo = hi = nan;
+                ip::ipqp_augment_bound_complementarity(b.x, b.l, b.u, b.zl, b.zu, n, 3, avg, lo,
+                                                       hi);
+                expect_nan(avg, lo, hi);
+                avg = lo = hi = nan;
+                hven::detail::augment_bound_complementarity(b.x, bounds, dual_state_of(b, bounds),
+                                                            3, avg, lo, hi);
+                expect_nan(avg, lo, hi);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The absent side (the tier's cutoff is the subproblem's own
 // QpProblem::infinite_bound, applied once by make_ipqp_box).

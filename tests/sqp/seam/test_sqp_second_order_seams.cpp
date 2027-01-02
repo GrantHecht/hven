@@ -4,7 +4,7 @@
 // test_sqp_second_order_seams.cpp -- the restoration second-order check's fault paths no real
 // backend takes from these fixtures (hven/detail/sqp/globalization/
 // second_order_certificate_testing.h; docs/testing.md, "A ninth seam"): a failed, perturbed or
-// evidence-free sparse factorization, a NaN solve, and a failing or non-finite LAPACK
+// evidence-free sparse factorization, a NaN solve or residual, and a failing or non-finite LAPACK
 // decomposition. Every one must leave the outcome kLimited -- never kPassed, never kRefuted --
 // except the evidence-free factorization, which a residual-verified solve may accept.
 
@@ -216,6 +216,104 @@ TEST(SqpSecondOrderSeam, CoupledRowsAreDecidedWhereAZeroBlockWouldBePerturbed) {
                                                         : SecondOrderOutcome::kLimited;
             EXPECT_EQ(r.outcome, expected) << "exact " << exact << " s " << s << " reason "
                                            << static_cast<int>(r.limited_reason);
+        }
+    }
+}
+
+// A residual with a NaN at any place verifies nothing: the test solve of the large tier's matrices
+// and what its projector solves leave over. Without the fault s = 1 passes and s = -1 is refuted.
+TEST(SqpSecondOrderSeam, ANaNAtAnyPlaceOfAResidualIsLimited) {
+    const SeamReset reset;
+    for (const double s : {1.0, -1.0}) {
+        const CoupledRows m(s);
+        SecondOrderCheckInput in;
+        in.model = &m;
+        in.x = Vec::Zero(CoupledRows::kN);
+        in.lambda_e = Vec::Zero(m.me());
+        in.lambda_i = Vec{{1.0}};
+        in.feas_tol = 1e-6;
+        in.stationarity_tol = 1e-8;
+        in.exact_hessian = true;
+        EXPECT_EQ(check_restoration_second_order(in).outcome,
+                  s > 0.0 ? SecondOrderOutcome::kPassed : SecondOrderOutcome::kRefuted);
+        for (const int which : {1, 2}) {
+            if (which == 2 && s > 0.0) {
+                continue; // passes on the inertia, without a projector
+            }
+            Seam::sparse_fault = which == 1 ? 3 : 0;
+            Seam::nan_residual = which;
+            for (int entry = 0; entry < CoupledRows::kN; entry += 7) {
+                Seam::nan_entry = entry;
+                EXPECT_EQ(check_restoration_second_order(in).outcome, SecondOrderOutcome::kLimited)
+                    << "s " << s << " residual " << which << " entry " << entry;
+            }
+        }
+        Seam::reset();
+    }
+}
+
+// h = |1 - x0^2/2| + sum_k |x_k - x0^2/2| at 0, the prices of the last rows 0: h falls along the
+// arc (t, t^2/2, ..., t^2/2) alone, which holds those rows.
+class ArcRows final : public NlpModel {
+  public:
+    explicit ArcRows(Index held) : n_(held + 1) {}
+    Index n() const override { return n_; }
+    Index me() const override { return n_; }
+    Index mi() const override { return 0; }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Zero(n_); }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(n_); }
+    Vec eval_ce(const Vec &x) const override {
+        Vec c = x.array() - 0.5 * x(0) * x(0);
+        c(0) = 1.0 - 0.5 * x(0) * x(0);
+        return c;
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM S(n_, n_);
+        for (Index r = 0; r < n_; ++r) {
+            S.insert(r, 0) = -x(0);
+            if (r > 0) {
+                S.insert(r, r) = 1.0;
+            }
+        }
+        S.makeCompressed();
+        return S;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, n_); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &le, const Vec &) const override {
+        Mat H = Mat::Zero(n_, n_);
+        H(0, 0) = -le.sum();
+        return sp(H);
+    }
+
+  private:
+    Index n_;
+    Vec lo_ = Vec::Constant(n_, -kInf), up_ = Vec::Constant(n_, kInf);
+};
+
+TEST(SqpSecondOrderSeam, AnArcThatMissesItsRowsByNaNRefutesNothing) {
+    const SeamReset reset;
+    Seam::force_large_tier = true;
+    for (Index held = 1; held <= 3; ++held) { // the search takes no more kinks
+        const ArcRows m(held);
+        SecondOrderCheckInput in;
+        in.model = &m;
+        in.x = Vec::Zero(m.n());
+        in.lambda_e = Vec::Unit(m.n(), 0);
+        in.lambda_i = Vec(0);
+        in.feas_tol = 1e-6;
+        in.stationarity_tol = 1e-6;
+        in.exact_hessian = true;
+        Seam::nan_residual = 0;
+        EXPECT_EQ(check_restoration_second_order(in).outcome, SecondOrderOutcome::kRefuted) << held;
+        Seam::nan_residual = 3;
+        for (int entry = 0; entry < held; ++entry) {
+            Seam::nan_entry = entry;
+            EXPECT_EQ(check_restoration_second_order(in).outcome, SecondOrderOutcome::kLimited)
+                << held << " " << entry;
         }
     }
 }

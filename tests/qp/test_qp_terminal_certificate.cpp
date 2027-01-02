@@ -8,15 +8,18 @@
 // saddle under a suspect inertia verdict; bound multipliers priced at the wrong point), and the
 // walk's own exits: the reading is taken at every kOptimal exit and changes nothing.
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <random>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/low_rank_hessian.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
@@ -517,6 +520,261 @@ TEST(QpTerminalCertificate, NanFailsTheReading) {
     EXPECT_FALSE(read(qp, ws, v({nan, 0.5}), v({0.5}), v({0.0}), v({0.0, 0.0})).holds);
     EXPECT_FALSE(read(qp, ws, v({0.5, 0.5}), v({nan}), v({0.0}), v({0.0, 0.0})).holds);
     EXPECT_FALSE(read(qp, ws, v({0.5, 0.5}), v({0.5}), v({nan}), v({0.0, 0.0})).holds);
+}
+
+// A row or a column whose size overflows is judged by its relative error all the same: an infinite
+// scale would make 0 of an error of any size.
+TEST(QpTerminalCertificate, ARowWhoseSizeOverflowsIsReadByItsRelativeViolation) {
+    const Eigen::MatrixXd H = Eigen::MatrixXd::Identity(2, 2);
+    for (const double a : {1e300, 1e308, std::numeric_limits<double>::max()}) {
+        SCOPED_TRACE(a);
+        Eigen::MatrixXd A(1, 2);
+        A << a, a;
+        // Every product a x_i is finite, the size of the row is not. At (0.9, -0.6) the row misses
+        // by a sixth of its size, at (0.9, -0.9) by nothing.
+        const double size = a == 1e300 ? 1.5e8 : a == 1e308 ? 1.5 : 1.0;
+        const auto reading = [&](double x1, bool equality) {
+            const Vec x = size * v({0.9, x1});
+            const Vec free = v({-kInf, -kInf}), up = v({kInf, kInf});
+            const QpProblem qp = equality ? make_qp(H, -x, A, v({0.0}), none(2), Vec(0), free, up)
+                                          : make_qp(H, -x, none(2), Vec(0), A, v({0.0}), free, up);
+            const Vec le = Vec::Zero(equality ? 1 : 0), li = Vec::Zero(equality ? 0 : 1);
+            const WorkingSet empty(2, equality ? 0 : 1);
+            return read(qp, empty, x, le, li, v({0.0, 0.0}), true, 1e-6);
+        };
+        for (const bool equality : {false, true}) {
+            SCOPED_TRACE(equality);
+            const TerminalCertificate off = reading(-0.6, equality);
+            EXPECT_FALSE(off.holds);
+            EXPECT_TRUE(off.fails(R::kRowGray) || off.fails(R::kRowStructural));
+            EXPECT_TRUE(off.fails(R::kRowAccuracyCap));
+            EXPECT_GE(off.row, 0.1);
+            const TerminalCertificate on = reading(-0.9, equality);
+            EXPECT_TRUE(on.holds) << certificate_refusal_name(on.reason);
+            EXPECT_EQ(on.row, 0.0);
+        }
+    }
+}
+
+TEST(QpTerminalCertificate, AColumnWhoseTermsOverflowFailsTheStationarity) {
+    for (int n = 1; n <= 9; ++n) {
+        for (int k = 0; k < n; ++k) {
+            SCOPED_TRACE(testing::Message() << n << " " << k);
+            Eigen::MatrixXd H = Eigen::MatrixXd::Identity(n, n);
+            H(k, k) = 1e200;
+            Vec x = Vec::Ones(n);
+            x(k) = 1e200; // (H x)_k = 1e400
+            const Vec free = Vec::Constant(n, kInf);
+            const QpProblem qp =
+                make_qp(H, Vec::Constant(n, -1.0), none(n), Vec(0), none(n), Vec(0), -free, free);
+            const TerminalCertificate c =
+                read(qp, WorkingSet(n, 0), x, Vec(0), Vec(0), Vec::Zero(n));
+            EXPECT_TRUE(c.fails(R::kStationarity));
+            EXPECT_FALSE(c.holds);
+        }
+    }
+}
+
+// A partial sum that overflows says nothing of the row: whatever the order of the terms, a row that
+// is met passes and one that is missed by a sixth of its size does not.
+TEST(QpTerminalCertificate, ARowIsReadAlikeInEveryOrderOfItsTerms) {
+    const double h = 1.5e308;
+    std::vector<double> a = {-h, -h, h, h};
+    do {
+        SCOPED_TRACE(testing::Message() << a[0] << " " << a[1] << " " << a[2] << " " << a[3]);
+        const Eigen::MatrixXd A = Eigen::Map<const Eigen::RowVector4d>(a.data());
+        const Vec x = Vec::Ones(4);
+        const Vec free = Vec::Constant(4, kInf);
+        const auto reading = [&](double b, bool equality) {
+            const Eigen::MatrixXd H = Eigen::MatrixXd::Identity(4, 4);
+            const QpProblem qp = equality ? make_qp(H, -x, A, v({b}), none(4), Vec(0), -free, free)
+                                          : make_qp(H, -x, none(4), Vec(0), A, v({b}), -free, free);
+            return read(qp, WorkingSet(4, equality ? 0 : 1), x, Vec::Zero(equality ? 1 : 0),
+                        Vec::Zero(equality ? 0 : 1), Vec::Zero(4), true, 1e-6);
+        };
+        for (const bool equality : {false, true}) {
+            SCOPED_TRACE(equality);
+            const TerminalCertificate met = reading(0.0, equality);
+            EXPECT_TRUE(met.holds) << certificate_refusal_name(met.reason);
+            EXPECT_EQ(met.cap_residual, 0.0);
+            const TerminalCertificate missed = reading(-1e308, equality);
+            EXPECT_TRUE(missed.fails(R::kRowGray) || missed.fails(R::kRowStructural));
+            EXPECT_TRUE(missed.fails(R::kRowAccuracyCap));
+            EXPECT_NEAR(missed.row, 1.0 / 6.0, 1e-12);
+            EXPECT_EQ(missed.cap_residual, 1e308);
+        }
+        // Far from active, and its slack overflows: no price, no gap.
+        const TerminalCertificate slack = reading(h, false);
+        EXPECT_TRUE(slack.holds) << certificate_refusal_name(slack.reason);
+        EXPECT_EQ(slack.complementarity, 0.0);
+    } while (std::next_permutation(a.begin(), a.end()));
+}
+
+// The size of a row overflows while the row itself is small: the cap is in absolute units and reads
+// the small term, whose product with a scaled-down x would vanish.
+TEST(QpTerminalCertificate, ASmallTermBesideAnOverflowingSizeCountsForTheCap) {
+    Eigen::MatrixXd A(1, 2);
+    A << 1e308, 1e-300;
+    const Vec free = v({kInf, kInf});
+    const auto reading = [&](double x1) {
+        const QpProblem qp = make_qp(Eigen::MatrixXd::Zero(2, 2), v({0.0, 0.0}), A, v({0.0}),
+                                     none(2), Vec(0), -free, free);
+        return read(qp, WorkingSet(2, 0), v({0.0, x1}), v({0.0}), Vec(0), v({0.0, 0.0}), true,
+                    1e-6);
+    };
+    const TerminalCertificate off = reading(1e307);
+    EXPECT_DOUBLE_EQ(off.cap_residual, 1e7);
+    EXPECT_EQ(off.reason, R::kRowAccuracyCap);
+    // Denormal: the smallest entry times the largest x.
+    A(0, 1) = std::numeric_limits<double>::denorm_min();
+    const TerminalCertificate on = reading(1e307);
+    EXPECT_DOUBLE_EQ(on.cap_residual, A(0, 1) * 1e307);
+    EXPECT_TRUE(on.holds) << certificate_refusal_name(on.reason);
+    // The violation and its rounding floor both lie past the largest double: no excuse.
+    A << 1e308, -1e308;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Zero(2, 2), v({0.0, 0.0}), A, v({0.0}), none(2),
+                                 Vec(0), -free, free);
+    const TerminalCertificate past = read(qp, WorkingSet(2, 0), 1e300 * v({1.0, 1.0 + 1e-10}),
+                                          v({0.0}), Vec(0), v({0.0, 0.0}), true, 1e-6);
+    EXPECT_NEAR(past.row, 5e-11, 1e-13);
+    EXPECT_EQ(past.reason, R::kRowAccuracyCap);
+}
+
+// The value that the complementarity is divided by can overflow: -0.6 s^2 here. The price s / 10 on
+// a row that is s away from active is a sixth of it, for every s.
+TEST(QpTerminalCertificate, TheComplementarityOfAnOverflowingValueIsRead) {
+    for (const double s : {10.0, 1e100, 1.3e150, 1.3e154, 1e200, 1e300}) {
+        SCOPED_TRACE(s);
+        const Eigen::MatrixXd one = Eigen::MatrixXd::Identity(1, 1);
+        const QpProblem qp =
+            make_qp(one, v({-1.1 * s}), none(1), Vec(0), one, v({2.0 * s}), v({-kInf}), v({kInf}));
+        const WorkingSet ws(1, 1);
+        const TerminalCertificate off = read(qp, ws, v({s}), Vec(0), v({0.1 * s}), v({0.0}));
+        EXPECT_EQ(off.reason, R::kComplementarity) << certificate_refusal_name(off.reason);
+        EXPECT_NEAR(off.complementarity, 1.0 / 6.0, 1e-9);
+        const TerminalCertificate on = read(qp, ws, v({1.1 * s}), Vec(0), v({0.0}), v({0.0}));
+        EXPECT_TRUE(on.holds) << certificate_refusal_name(on.reason);
+        // Inside one tolerance of active: the gap is small beside the value and passes.
+        const double near = 1.1 * s * (1.0 - 1e-9);
+        QpProblem tight = qp;
+        tight.g(0) = -1.2 * s;
+        tight.bi(0) = 1.1 * s;
+        const TerminalCertificate almost =
+            read(tight, ws, v({near}), Vec(0), v({1.2 * s - near}), v({0.0}));
+        EXPECT_TRUE(almost.holds) << certificate_refusal_name(almost.reason);
+        EXPECT_GT(almost.complementarity, 0.0);
+    }
+}
+
+// The distance to a bound can overflow: a price on a bound that is 2e308 away is a gap, on the side
+// of that bound and not of an absent one.
+TEST(QpTerminalCertificate, APriceOnABoundFartherThanTheLargestDoubleIsAGap) {
+    for (const bool lower : {true, false}) {
+        SCOPED_TRACE(lower);
+        const double x = lower ? 1e308 : -1e308;
+        const double z = lower ? 1.0 : -1.0;
+        QpProblem qp = make_qp(Eigen::MatrixXd::Zero(1, 1), v({z}), none(1), Vec(0), none(1),
+                               Vec(0), v({lower ? -x : -kInf}), v({lower ? kInf : -x}));
+        qp.infinite_bound = kInf;
+        WorkingSet ws(1, 0);
+        ws.bound_state()[0] = lower ? BoundState::kAtLower : BoundState::kAtUpper;
+        const TerminalCertificate c = read(qp, ws, v({x}), Vec(0), Vec(0), v({z}));
+        EXPECT_EQ(c.sign, 0.0);
+        EXPECT_EQ(c.dual_sign, 0.0);
+        EXPECT_NEAR(c.complementarity, 2.0, 1e-12);
+        EXPECT_EQ(c.reason, R::kComplementarity);
+    }
+}
+
+// H x and the curvature are sums too: the value counts, not a partial sum.
+TEST(QpTerminalCertificate, AProductWithHWhosePartialSumsOverflowIsRead) {
+    const double h = 1.5e308;
+    std::vector<double> a = {-h, -h, h, h};
+    const Vec free = Vec::Constant(5, kInf);
+    const Vec x = Vec::Ones(5);
+    do {
+        SCOPED_TRACE(testing::Message() << a[0] << " " << a[1] << " " << a[2] << " " << a[3]);
+        // (H x)_0 = 0 and (H x)_i = a_i.
+        Eigen::MatrixXd H = Eigen::MatrixXd::Zero(5, 5);
+        Vec g = Vec::Zero(5);
+        for (int i = 0; i < 4; ++i) {
+            H(0, i + 1) = H(i + 1, 0) = a[static_cast<std::size_t>(i)];
+            g(i + 1) = -a[static_cast<std::size_t>(i)];
+        }
+        QpProblem qp = make_qp(H, g, none(5), Vec(0), none(5), Vec(0), -free, free);
+        const WorkingSet ws(5, 0);
+        const TerminalCertificate on = read(qp, ws, x, Vec(0), Vec(0), Vec::Zero(5));
+        EXPECT_TRUE(on.holds) << certificate_refusal_name(on.reason);
+        EXPECT_EQ(on.curvature, 0.0);
+        EXPECT_EQ(on.data_scale, h);
+        qp.g(0) = 1e305;
+        const TerminalCertificate off = read(qp, ws, x, Vec(0), Vec(0), Vec::Zero(5));
+        EXPECT_TRUE(off.fails(R::kStationarity));
+        EXPECT_NEAR(off.stationarity, 1e305 / h, 1e-7);
+
+        // x'Hx = h + h - h - h - h: negative, though some partial sums are +inf.
+        Eigen::MatrixXd D = Eigen::MatrixXd::Zero(5, 5);
+        D(4, 4) = -h;
+        for (int i = 0; i < 4; ++i) {
+            D(i, i) = a[static_cast<std::size_t>(i)];
+        }
+        const QpProblem saddle =
+            make_qp(D, -D.diagonal(), none(5), Vec(0), none(5), Vec(0), -free, free);
+        EXPECT_EQ(read(saddle, ws, x, Vec(0), Vec(0), Vec::Zero(5), false).curvature, -h);
+    } while (std::next_permutation(a.begin(), a.end()));
+}
+
+// The same in the low-rank part of H: u'x = 0 whatever the order of its terms.
+TEST(QpTerminalCertificate, ALowRankProductWhosePartialSumsOverflowIsRead) {
+    std::vector<double> a = {-1.5e308, -1.5e308, 1.5e308, 1.5e308};
+    const Vec free = Vec::Constant(4, kInf);
+    const Vec theta = v({1.0});
+    const Mat no_v(4, 0);
+    do {
+        SCOPED_TRACE(testing::Message() << a[0] << " " << a[1] << " " << a[2] << " " << a[3]);
+        const Mat u = Eigen::Map<const Vec>(a.data(), 4);
+        const LowRankHessian low(4, u, theta, no_v);
+        for (const double g0 : {0.0, 1.0}) {
+            const QpProblem qp = make_qp(Eigen::MatrixXd::Zero(4, 4), v({g0, 0.0, 0.0, 0.0}),
+                                         none(4), Vec(0), none(4), Vec(0), -free, free);
+            const TerminalCertificate c =
+                terminal_certificate(qp, WorkingSet(4, 0), Vec::Ones(4), Vec(0), Vec(0),
+                                     Vec::Zero(4), QpOptions{}, kInf, -1, true, nullptr, &low);
+            EXPECT_EQ(c.holds, g0 == 0.0) << certificate_refusal_name(c.reason);
+            EXPECT_NEAR(c.stationarity, g0, 1e-7);
+            EXPECT_EQ(c.curvature, 0.0);
+        }
+    } while (std::next_permutation(a.begin(), a.end()));
+}
+
+// A point with an infinite entry is no answer, also where no row and no derivative reads the entry:
+// its size would hide the other bounds.
+TEST(QpTerminalCertificate, AnInfinitePointFails) {
+    for (const double far : {kInf, -kInf}) {
+        const QpProblem qp = make_qp(Eigen::MatrixXd::Zero(2, 2), v({0.0, 0.0}), none(2), Vec(0),
+                                     none(2), Vec(0), v({-kInf, -kInf}), v({kInf, 1.0}));
+        const TerminalCertificate c =
+            read(qp, WorkingSet(2, 0), v({far, 5.0}), Vec(0), Vec(0), v({0.0, 0.0}));
+        EXPECT_FALSE(c.holds);
+        EXPECT_EQ(c.reason, R::kBound);
+    }
+}
+
+// The walk's word and its certificate fit the point: here it stops at one that misses such a row by
+// a sixth of its size.
+TEST(QpTerminalCertificate, TheWalkDoesNotEndOptimalOffARowWhoseSizeOverflows) {
+    Eigen::MatrixXd A(1, 2);
+    A << 1e308, 1e308;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), v({-1.5, 1.0}), none(2), Vec(0),
+                                 A, v({1.0}), v({-kInf, -kInf}), v({kInf, kInf}));
+    const QpSolution s =
+        QpEngine(QpOptions{}, 1, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    ASSERT_EQ(s.x.size(), 2);
+    ASSERT_TRUE(s.certificate.read);
+    const double missed = std::max(s.x(0) + s.x(1), 0.0) / (2.0 * s.x.lpNorm<Eigen::Infinity>());
+    EXPECT_NEAR(s.certificate.row, missed, 1e-12);
+    EXPECT_EQ(s.status == QpStatus::kOptimal, missed <= 1e-8);
 }
 
 TEST(QpTerminalCertificate, CountersFoldOneReading) {

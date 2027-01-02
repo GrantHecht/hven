@@ -371,6 +371,47 @@ TEST(ExactAccumulator, ValueOverflowsToInfinityOnlyPastTheRoundingBoundary) {
     EXPECT_EQ(sum_value({{mx, 1.0}, {mx, 1.0}, {-mx, 1.0}}), mx);
 }
 
+// value(shift) is the sum times 2^shift, rounded once: what the same terms with a factor 2^shift
+// add up to, also where the sum itself is past the largest double or the result is subnormal.
+TEST(ExactAccumulator, AShiftedValueIsTheSumTimesThatPowerOfTwo) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator big;
+    for (int k = 0; k < 8; ++k) {
+        big.add_product({0x1p1023, 0x1p1023, 0x1p1023}, /*negate=*/true);
+    }
+    EXPECT_EQ(big.value(), -kInf);
+    EXPECT_EQ(big.value(-2048), -kInf);
+    EXPECT_EQ(big.value(-2049), -0x1p1023);
+    EXPECT_EQ(big.value(-3072), -1.0);
+    EXPECT_EQ(big.value(-3072 - 1074), -0x1p-1074);
+    EXPECT_EQ(big.value(-3072 - 1075), 0.0); // a tie, to even
+    for (const int far : {-4402, -4403, -5000, -1000000}) {
+        EXPECT_EQ(bits_of(big.value(far)), bits_of(-0.0)) << far;
+    }
+    ExactAccumulator none;
+    EXPECT_EQ(none.value(-1000), 0.0);
+    none.add_product({kInf});
+    EXPECT_TRUE(std::isnan(none.value(-1000)));
+
+    std::mt19937_64 rng(20270102);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    std::uniform_int_distribution<int> exponent(-900, 1000);
+    for (int trial = 0; trial < 2000; ++trial) {
+        const int shift = -(trial % 1075);
+        const int ea = exponent(rng);
+        const int eb = exponent(rng);
+        ExactAccumulator s;
+        ExactAccumulator scaled;
+        for (int j = 0; j < 12; ++j) {
+            const double a = std::ldexp(u(rng), ea - 3 * j);
+            const double b = std::ldexp(u(rng), eb);
+            s.add_product({a, b});
+            scaled.add_product({a, b, std::ldexp(1.0, shift)});
+        }
+        ASSERT_EQ(bits_of(s.value(shift)), bits_of(scaled.value())) << trial;
+    }
+}
+
 // A randomised comparison with an independent reference (the unsigned __int128 rounding above):
 // integer terms m_i * 2^s_i times one power of two 2^k, k chosen across the normal range, the
 // subnormal boundary and the subnormal range, mixed signs with heavy cancellation; the result must
