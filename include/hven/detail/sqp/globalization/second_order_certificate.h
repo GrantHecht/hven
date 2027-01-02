@@ -197,8 +197,8 @@ struct SecondOrderCheckInput {
     int threads = 0;           ///< Applied to every decomposition and factorization.
     /// Decompositions + factorizations the check may still perform; empty: unlimited.
     std::optional<Index> factorizations_left;
-    /// Polled once at entry (a limit then in force: kStopped, no work) and before every
-    /// decomposition, product, evaluation and probe; empty: never stops.
+    /// Polled at entry (a limit then in force: kStopped, no work) and at work boundaries; empty:
+    /// never stops.
     std::function<SecondOrderLimit()> poll;
     /// The model's rows and Jacobians at x when the caller already holds them (ce, ci, Je, Ji
     /// are read); null: the check evaluates them (one full evaluation, counted).
@@ -231,12 +231,12 @@ struct SecondOrderCheckResult {
     Index jacobian_evals = 0;         ///< Jacobian-only evaluations, attempted (differences).
 };
 
-/// @brief The second-order check of a restoration certificate (file note). Never throws on a
-/// model failure: an evaluation that throws EvaluationError or is not finite refutes nothing,
-/// and where no lower point was established without it the outcome is kLimited
-/// (kEvaluationFailed). An exception of any other type out of the model
-/// propagates unchanged. A limit in force at entry (poll() not kNone, or
-/// factorizations_left == 0) makes it kStopped with no callback or decomposition.
+/// @brief The second-order check of a restoration certificate (file note). It handles an
+/// EvaluationError and a non-finite evaluation of the model: neither refutes anything, and where
+/// no lower point is established without it the outcome is kLimited (kEvaluationFailed), unless a
+/// limit stops the check first (kStopped). Other exceptions of the model pass through. A limit in
+/// force at entry (poll(), which is called there, or factorizations_left == 0) makes it kStopped
+/// with no evaluation or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in);
 /// @brief The same, into @p res, whose work counts are what the check had spent when an exception

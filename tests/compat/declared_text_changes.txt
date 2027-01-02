@@ -4,5 +4,5 @@
 # The script prints the line to add for a description that changes without one: read the text in the
 # header's diff first (scripts/declared_text.py has the format). Replace the lines at each release;
 # an empty list declares no change.
-include/hven/core/solver_counters.h | HVEN_SQP_COUNTERS_FIELDS | evals_full | eb4d66409b3745f5e3a6f54b1eb178d434a99728f3070fcc6dd98fe807cc8ba5 | 7ebf7fc96d1a646aa210ca92e274ea5ff1356c9eb55ae98b7c6d74f730619307
-include/hven/core/solver_counters.h | HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS | evals_values | fdd3803a7040151e48fc285461fff4cbc84d352b7f71578d462c9637df09a44a | 16c56f2e22db11c09cebeea6cd00f08b0bdc43c386306b7a8819163564041521
+include/hven/core/solver_counters.h | HVEN_SQP_COUNTERS_FIELDS | evals_full | eb4d66409b3745f5e3a6f54b1eb178d434a99728f3070fcc6dd98fe807cc8ba5 | fedd3bbcd3ce129791b3418bcee7c9b94509be0ff3c2b53dfeb2510425acad0b
+include/hven/core/solver_counters.h | HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS | evals_values | fdd3803a7040151e48fc285461fff4cbc84d352b7f71578d462c9637df09a44a | 7924f63dc92e7524e30bf89dbec847f3a5d9fd4522e5d5d9813f543fde19d090

@@ -17,16 +17,20 @@
   a point and no longer moves to one. All this can happen where a variable comes near the largest
   number a double can hold and the model stays finite at infinity, and for the multiplier where
   constraint derivatives are that large.
-- SQP: the first `kStop` or `kStopReturnBest` your iteration callback returns now decides. A
-  different answer on a later row could change the returned point.
+- SQP: once a `kStop` or `kStopReturnBest` from your iteration callback has taken effect, what the
+  callback returns on later rows changes nothing. Previously, a different answer on a later row could
+  change the returned point.
 - SQP: `evals_full + evals_values` missed a model evaluation when the callback or a trace sink
   ended the solve at the row of an accepted step, and when a zero step put equality rows that had
   been left out back into the subproblem. An exception out of your model could also leave out the
-  trial evaluation it came out of, one that ended the solve could leave out the evaluations spent on
-  the column factors, and a failed evaluation at a start moved onto its bounds was counted as one
-  with derivatives.
-- SQP with `project_start_point = false`: where a start outside a bound by rounding was moved onto
-  it, the message about a non-finite value now says so.
+  trial evaluation it came out of, and one that ended the solve could leave out the evaluations
+  spent on the column factors. Where data of the subproblem was not finite at a point outside a
+  bound by rounding, a failed evaluation of the values at the point moved onto the bound was counted
+  as one with derivatives.
+- SQP with `project_start_point = false`: data of the subproblem that is not finite, for example
+  the Hessian, at a start outside a bound by rounding makes the solve move the start onto the bound.
+  Where the solve then ends on a value that is not finite there, the result's message says that the
+  start was moved.
 - SQP with column scaling: `acceptable` now reads the misses of the variable bounds in your units.
   A point inside the acceptable tolerances in your units could end `numerical_error` or `stalled`
   because a column factor below 1 made its miss look larger.
