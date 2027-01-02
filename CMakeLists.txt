@@ -759,6 +759,10 @@ install(DIRECTORY dep/eigen/Eigen
 install(DIRECTORY dep/eigen/unsupported
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
+# The headers under unsupported/ only forward to "../../contrib/...".
+install(DIRECTORY dep/eigen/contrib/Eigen
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/contrib
+)
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/dep/fmt/include/fmt/format.h")
     message(FATAL_ERROR

@@ -41,6 +41,13 @@ foreach(_h IN LISTS _hven_public_headers)
 endforeach()
 message(STATUS "install smoke: ${_n_public} public headers, one standalone TU each")
 
+# The vendored Eigen's module headers outside Eigen/. Both spellings, since the unsupported/ one
+# only forwards into contrib/ and both trees have to be in the prefix.
+set(_tu "${CMAKE_CURRENT_BINARY_DIR}/standalone/include_eigen_modules.cpp")
+file(CONFIGURE OUTPUT "${_tu}" CONTENT
+    "#include <unsupported/Eigen/CXX11/Tensor>\n#include <contrib/Eigen/AutoDiff>\n" @ONLY)
+list(APPEND HVEN_INSTALL_SMOKE_STANDALONE_INCLUDES "${_tu}")
+
 add_library(hven_install_smoke_standalone OBJECT ${HVEN_INSTALL_SMOKE_STANDALONE_INCLUDES})
 target_link_libraries(hven_install_smoke_standalone PRIVATE hven::hven)
 
