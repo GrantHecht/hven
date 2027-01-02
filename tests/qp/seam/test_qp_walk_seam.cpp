@@ -976,7 +976,7 @@ TEST(QpWalkSeam, EveryPassRecordsTheMainVerdictAndThePathThatProducedIt) {
 // `inertia()` is not the same kind of call on both backends: on MKL it rereads
 // fields the session already cached, while on Accelerate it makes a genuine,
 // independently fallible `SparseGetInertia` call
-// (`src/linear/symmetric_factor_accelerate.cpp`). A RECORD-ONLY seam may not
+// (`src/linear/accelerate_backend.cpp`). A RECORD-ONLY seam may not
 // add a backend query, and evidence read a second time is not provably the
 // evidence that decided the verdict.
 //

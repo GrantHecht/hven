@@ -231,7 +231,7 @@ about MKL Pardiso semantics, which no macOS job can exercise.
 
 **This is the milestone's first real Apple-hardware run.** The Accelerate
 session, shim, and Apple-gated test halves
-(`src/linear/accelerate_session.cpp`, `symmetric_factor_accelerate.cpp`,
+(`src/linear/accelerate_session.cpp`, `accelerate_backend.cpp`,
 the three `#if defined(__APPLE__)` test blocks under `tests/linear/`) have,
 up to this job's first green run, only ever been syntax-checked against a
 hand-written stub of `<Accelerate/Accelerate.h>` on Linux

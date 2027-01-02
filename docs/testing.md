@@ -93,10 +93,10 @@ Both backend session implementations
 (`hven/detail/linear/pardiso_session.h`/`.cpp`,
 `hven/detail/linear/accelerate_session.h`/`.cpp`) are MPL-2.0-derived files
 (from Eigen's PardisoSupport and AccelerateSupport modules respectively —
-see the notice at the top of each). The two backend ADAPTER files that own the
-contract logic AROUND each session (`src/linear/symmetric_factor_mkl.cpp`,
-`src/linear/symmetric_factor_accelerate.cpp`) are ordinary Apache-2.0 hven
-files.
+see the notice at the top of each). The files that own the contract logic
+AROUND each session -- the ADAPTER boundary: `src/linear/symmetric_factor.cpp`,
+the contract once, and each solver's own part in `pardiso_backend.cpp` or
+`accelerate_backend.cpp` -- are ordinary Apache-2.0 hven files.
 
 **Prefer boundary instrumentation. Deviate when the work needs it, and say
 why.** The default is the adapter boundary, for two reasons that are about
@@ -115,7 +115,7 @@ production build nothing, and write down why the boundary could not carry it.
 ### The sanctioned deviations, in full
 
 **One, today.** `PardisoIparmObserver`'s did-the-write-execute fields, recorded
-at the guarded parameter-array writes inside `FactorSession::analyze`
+at the guarded parameter-array writes inside `PardisoSession::analyze`
 (`src/linear/pardiso_session.cpp`) — originally the two `ordering` /
 `weighted_matching` sites, later extended knob-by-knob to every guarded write
 in that function, most recently the two writes the don't-write-state
@@ -158,7 +158,7 @@ in one line.
 The `notices/eigen-mpl2.txt` entry for that file records the modification.
 
 **Two, today.** `PardisoIparmObserver`'s `post_pardisoinit_*` fields, recorded
-at one capture site inside `FactorSession::analyze`
+at one capture site inside `PardisoSession::analyze`
 (`src/linear/pardiso_session.cpp`), immediately after the `pardisoinit()` call
 and before anything else in that function — including that same function's
 own phase-11 (symbolic analysis) backend call — touches the array. Originally
@@ -187,7 +187,7 @@ itself and would pass whatever `pardisoinit` had done. There is no safe
 unconditional `FactorSession` accessor that could answer this from outside
 the function either: by the time `analyze()` returns and any caller could
 ask, the fact the caller would be asking about is already gone (see
-`FactorSession`'s own doc comment, `include/hven/detail/linear/pardiso_session.h`,
+`PardisoSession`'s own doc comment, `include/hven/detail/linear/pardiso_session.h`,
 on why `ordering_iparm()`/`weighted_matching_iparm()` are not a model for
 these three).
 
@@ -211,7 +211,8 @@ with and without every newly added `#ifdef HVEN_TESTING` block stripped,
 yields a byte-identical object, and `nm --defined-only` on `libhven.a`
 still lists no observer symbol of any kind. The `iparm[17]` extension re-ran
 that same proof once more against its own baseline, with the same result:
-`pardiso_session.cpp.o` and `symmetric_factor_mkl.cpp.o` byte-identical
+`pardiso_session.cpp.o` and `symmetric_factor_mkl.cpp.o` (the adapter of that
+day) byte-identical
 (matching SHA-256) with and without the added line under production flags,
 and `libhven.a`'s `nm --defined-only` listing unchanged byte for byte.
 
@@ -238,7 +239,7 @@ forgotten.
 from **inside** `MklThreadScope`'s lifetime, so that the scope's restore-on-
 unwind could be observed through a real backend call. The notes' name for the
 site, "`FactorSession::call`", matches no member; the site is
-`FactorSession::run_phase`, `src/linear/pardiso_session.cpp:132-134`, where the
+`PardisoSession::run_phase`, `src/linear/pardiso_session.cpp:132-134`, where the
 scope is constructed on the line before `::pardiso` — which is to say, **inside
 the MPL-derived session file**.
 
@@ -272,7 +273,7 @@ exactly that one test while the other three `ThreadScope` tests keep passing —
 which is the gap, in one line.
 
 *What is NOT claimed by it.* It does not prove that a throw ORIGINATING inside
-`FactorSession::run_phase` unwinds correctly, because no such throw exists:
+`PardisoSession::run_phase` unwinds correctly, because no such throw exists:
 `::pardiso` is a C entry point and no statement sits between the scope's
 construction and the call. That half remains true by construction, as the block
 comment above those tests says in as many words.
@@ -385,7 +386,7 @@ guarded by `#ifdef HVEN_TESTING`:
 - `DenseSolveFaultInjector` (both backends; M8 dense gate) — `active`,
   `skip`, `scale`, `max_numerics`; read-outs `numerics_wounded`,
   `solves_wounded`. A WOUNDED DENSE FACTOR. Hooked in `SymmetricFactor::solve()`
-  and `solve_single()` of both adapters, after the dense session's solve (the
+  and `solve_single()` (`symmetric_factor.cpp`), after the dense session's solve (the
   platform session's solves are never touched): once `skip` dense solves have
   passed untouched, the next one wounds the numerics it ran on -- the dense
   session's `(session_id, epoch)`, which names one set of numerics -- and every
@@ -415,7 +416,7 @@ guarded by `#ifdef HVEN_TESTING`:
   solve check by site (`IpqpDenseSolveSeamTest.*` in `hven_qp_seam_tests`),
   which carried a private wound of its own in `ipqp_engine.cpp` from M8 DN-3a
   until this one replaced it. Both hooks are `#ifdef HVEN_TESTING` in the
-  Apache-2.0 adapters (helper and call sites alike); no session file is
+  Apache-2.0 contract file (helper and call sites alike); no session file is
   touched, so no `notices/` entry.
 - `InertiaQueryFaultInjector` (Accelerate) — `active`, `injected_rc`.
 - `PardisoIparmObserver` (MKL) — `last_ordering_iparm`,
@@ -440,7 +441,7 @@ guarded by `#ifdef HVEN_TESTING`:
 
 The header compiles to **nothing** unless `HVEN_TESTING` is defined, so
 `#include`-ing it from a normal build is provably inert — there is nothing
-left for the preprocessor to keep. Each adapter's one call site checks its
+left for the preprocessor to keep. The one call site checks its
 injector with an `#ifdef HVEN_TESTING` guard:
 
 ```cpp
@@ -462,13 +463,13 @@ executable that:
 - recompiles the platform's own session TU (`pardiso_session.cpp` /
   `accelerate_session.cpp`) completely UNTOUCHED — no macro, no branch, the
   identical source the production `hven` library compiles;
-- recompiles the platform's own adapter TU (`symmetric_factor_mkl.cpp` /
-  `symmetric_factor_accelerate.cpp`) a **second time**, as its own object,
-  with `HVEN_TESTING` defined;
+- recompiles the contract TU (`symmetric_factor.cpp`) and the platform's own
+  backend TU (`pardiso_backend.cpp` / `accelerate_backend.cpp`) a **second
+  time**, as their own objects, with `HVEN_TESTING` defined;
 - does **not** link `hven::hven`.
 
 Not linking `hven::hven` is not just tidiness — it is required. Both this
-target's freshly-compiled adapter object and `libhven.a`'s own object
+target's freshly-compiled contract object and `libhven.a`'s own object
 define `hven::linear::SymmetricFactor`'s and `Factorization`'s methods;
 linking both into one binary would be a duplicate-symbol error. The consequence is
 also the point: the production `hven` library target, and every ordinary test executable
@@ -488,8 +489,8 @@ where it does:
   ALREADY-successful factorization. Overriding its return code changes
   nothing about the session's own state — only what the query is reported
   to have found. This is why `evidence_of()` in
-  `symmetric_factor_accelerate.cpp` calls `SparseGetInertia` directly
-  against `session.native_factorization()` (a getter `FactorSession`
+  `accelerate_backend.cpp` calls `SparseGetInertia` directly
+  against `session.native_factorization()` (a getter `AccelerateSession`
   exposes for exactly this reason) rather than caching the result inside the
   MPL-derived session at `factorize()` time: keeping the call site in the
   adapter is what makes it interceptable at all without touching that file.
@@ -508,7 +509,7 @@ where it does:
   escaped exception): `QpPlatformRetake.AFailedRetakeLeavesThePlatformNumericsDisarmed` (in place and by request, both
   tiers). Faithful for the same reason: the retake session is left as it was.
 
-  It is read at a second site in each adapter (M8 review finding):
+  It is read at a second site (M8 review finding):
   the dense arm's fallback FORK, in place of the fork's symbolic phase and before
   the fork replaces anything. Faithful there for the same reason; it is the only
   way to reach that branch, which `factorize()` reports as `kBackendError` with
@@ -523,7 +524,7 @@ where it does:
   a session that has never previously factorized successfully.** The injector
   SKIPS the real `session_->factorize(A)` call entirely rather than
   overriding its result, so the session's own `has_numerics_`/`epoch_` (both
-  owned by the MPL-derived `FactorSession`, never touched by this hook) are
+  owned by the MPL-derived session, never touched by this hook) are
   left exactly as they were. On a session that has never succeeded, that
   means "still never succeeded" — indistinguishable from a real first-time
   failure for every observable the coverage test asserts (no epoch bump,
@@ -541,7 +542,7 @@ where it does:
   states this scope limit explicitly so a future editor does not assume more
   coverage than exists.
 
-  The same injector is read at a second site in each adapter (M8): the
+  The same injector is read at a second site (M8): the
   dense arm's fallback, where an exactly singular dense attempt hands the
   factorization to the platform session. It is read there and not on the dense
   attempt, which stays real. It is faithful there in the same one scenario: the
@@ -574,7 +575,7 @@ Not every gap this seam closes is a fault path. `PardisoIparmObserver`
 (added for the ordering/weighted_matching write-nothing-by-default review
 finding) covers a different kind of untestable claim: a
 guarded write inside the MPL-derived session file
-(`FactorSession::analyze`'s `if (cfg_.ordering.has_value()) iparm_[1] = …`
+(`PardisoSession::analyze`'s `if (cfg_.ordering.has_value()) iparm_[1] = …`
 and its `weighted_matching` twin) that behaves identically whether the
 guard is present or entirely deleted, for every observable a normal
 plumbing test can reach — a solve is correct and counters read 1/1/1 either
@@ -582,11 +583,12 @@ way. The guard's own correctness was previously guaranteed by inspection
 only, exactly like `FactorizeFaultInjector`'s deeper scenario above.
 
 The fix is structurally the same seam, used for observation rather than
-injection, in two layers. At the BOUNDARY: `SymmetricFactor::analyze()` (MKL
-adapter), under `#ifdef HVEN_TESTING`, records what
-`FactorSession::ordering_iparm()` / `weighted_matching_iparm()` actually
+injection, in two layers. At the BOUNDARY: the MKL backend
+(`pardiso_backend.cpp`, called from `SymmetricFactor::analyze()`), under
+`#ifdef HVEN_TESTING`, records what
+`PardisoSession::ordering_iparm()` / `weighted_matching_iparm()` actually
 returned right after a REAL, unmodified `analyze()` call — those two accessors are themselves ordinary,
-unconditional, non-test-gated `FactorSession` API (like `num_pos_eigs()`
+unconditional, non-test-gated `PardisoSession` API (like `num_pos_eigs()`
 and friends), so adding them is production surface, not a test hook; only
 the act of recording their result into `PardisoIparmObserver` is
 `HVEN_TESTING`-gated. `tests/linear/seam/test_fault_injection.cpp`'s
@@ -625,9 +627,9 @@ field exists.
 
 `ThreadCountObserver` (MKL) is the seam's simplest use and the one that
 takes no deviation whatsoever: all its records are made in the adapter
-(`symmetric_factor_mkl.cpp`), immediately before the session's own
+(`pardiso_backend.cpp`), immediately before the session's own
 `analyze()`, `factorize()` or `solve()` is called, and all read the count
-through `FactorSession::config()` — ordinary, unconditional, non-test-gated
+through `PardisoSession::config()` — ordinary, unconditional, non-test-gated
 session API. Only the recording is `HVEN_TESTING`-gated.
 
 It exists for the rule that one analysis has one count: the analysis, the
@@ -676,7 +678,7 @@ outside after it, with the number of analyses each reports.
 What it deliberately does NOT cover, and why that is acceptable: the final
 link, from the session's stored count to `mkl_set_num_threads_local`, is one
 unconditional line inside the MPL-derived session file (a `MklThreadScope`
-constructed in `FactorSession::run_phase`; since M6 the CLASS itself
+constructed in `PardisoSession::run_phase`; since M6 the CLASS itself
 lives in the Apache-2.0 header `include/hven/detail/linear/thread_scope.h`, and
 only its use site is in that file). Reaching in there would be a deviation bought
 for a line that is already covered from the outside by
@@ -1684,8 +1686,8 @@ only, the one matrix with a zero block that the check still factors
 ## A tenth seam, on a throwing solve (stat-guard re-review fixes)
 
 `hven::linear::detail::testing::SolveThrowInjector` (`hven/detail/linear/fault_injection.h`),
-`#ifdef HVEN_TESTING` only, read in `symmetric_factor_mkl.cpp` and
-`symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the boundary, no MPL-derived
+`#ifdef HVEN_TESTING` only, read in `symmetric_factor.cpp`
+(the Apache-2.0 contract file: the boundary, no MPL-derived
 session file touched, no `notices/` entry). Once `pass` solves have run untouched, every later solve
 throws INSTEAD of running, where a real one would and with the type it has there:
 
@@ -1781,9 +1783,9 @@ ctest runs the same consumer against its own build (`PatchCompat.*`).
 ## A twelfth seam, on the inertia evidence (0.2.1, `ipm.perturbed_pivot_curvature_test`)
 
 `hven::linear::detail::testing::InertiaEvidenceOverride` (`hven/detail/linear/fault_injection.h`),
-`#ifdef HVEN_TESTING` only, read at the end of each adapter's evidence builder
-(`evidence_of` in `symmetric_factor_mkl.cpp`, `inertia_evidence` in
-`symmetric_factor_accelerate.cpp`: the Apache-2.0 adapter files, the boundary; no MPL-derived
+`#ifdef HVEN_TESTING` only, read at the end of each backend's evidence builder
+(`evidence_of` in `pardiso_backend.cpp` and in
+`accelerate_backend.cpp`: the Apache-2.0 adapter files, the boundary; no MPL-derived
 session file touched, no `notices/` entry). After the real report it rewrites what the backend is
 said to have reported: the negative count (the positive one is then `dim` minus it, the zero
 class empty) and the perturbed-pivot count (a value, or none -- Accelerate's shape). The
@@ -1800,9 +1802,9 @@ production: none; the struct and both reads compile only under `HVEN_TESTING`.
 ## A thirteenth seam, on the sparse solve (0.2.1, `ipm.step_residual_test`)
 
 `hven::linear::detail::testing::SparseSolveFaultInjector` (`hven/detail/linear/fault_injection.h`),
-`#ifdef HVEN_TESTING` only, read in `SymmetricFactor::solve()` and `solve_single()` of both
-adapters (`symmetric_factor_mkl.cpp`, `symmetric_factor_accelerate.cpp`: the Apache-2.0 adapter
-files, the boundary; no MPL-derived session file touched, no `notices/` entry), after the
+`#ifdef HVEN_TESTING` only, read in `SymmetricFactor::solve()` and `solve_single()`
+(`symmetric_factor.cpp`: the Apache-2.0 contract
+file, the boundary; no MPL-derived session file touched, no `notices/` entry), after the
 platform session's solve; dense-arm solves are never touched. Once a numeric factorization with
 ordinal `Counters::factorize_count >= from_factorization` has been solved on, the symbolic
 analysis it lives in (`Counters::analyze_count`) is wounded: every later sparse solve under that
@@ -2076,20 +2078,15 @@ injector is faithful for (above):
   did-the-write-execute observable a genuine exception rather than a
   precedent-by-erosion, since there the boundary demonstrably cannot see the
   fact at all.
-- **A fully virtual `FactorSession` interface**, letting tests substitute an
-  entirely fake session implementing the same interface. This WOULD let the
-  MKL "succeeded, then fails" scenario be tested faithfully (the fake
-  controls 100% of the session's observable state, including
-  `has_numerics()`/`epoch()`). Rejected because it adds permanent
-  virtual-dispatch overhead to a call path that is otherwise a direct,
-  non-polymorphic call in every build (production and test alike), for a
-  gap that is already disclosed and bounded rather than silently wrong,
-  and because it would make the two backend adapter files share
-  significantly more structure than `src/CMakeLists.txt`'s "the sparse
-  engines share no code at all" design currently commits to. If a future
-  task needs the deeper scenario tested (or needs the virtual boundary for
-  an unrelated reason — e.g. actual runtime backend selection), revisit
-  this decision then rather than paying the cost speculatively now.
+- **A fake session behind `detail::FactorSession`**, letting tests substitute
+  an entirely fake solver. This WOULD let the MKL "succeeded, then fails"
+  scenario be tested faithfully (the fake controls 100% of the session's
+  observable state, including `has_numerics()`/`epoch()`). The interface
+  exists (it is how the contract reaches each solver), but a build holds one
+  backend, reached through `platform_backend()`, and nothing lets a test put
+  another in its place: a way to do so would be production surface bought for
+  a gap that is already disclosed and bounded rather than silently wrong. If a
+  future task needs the deeper scenario tested, revisit this decision then.
 - **Overriding just the adapter's `backend_code` local after a real,
   successful backend call**, without skipping the call. Rejected: creates an
   inconsistent state (the outcome reports failure while the session's own
@@ -2139,7 +2136,7 @@ now diverges between them per the backend-neutral ordering mapping
   `SparseOrderMetis` on a host that lacks it), so the Apple half now asserts
   ALL FOUR values are ACCEPTED (never throw) at construction — the mapping
   itself is resolved later, inside `accelerate_ordering_code()`
-  (`src/linear/symmetric_factor_accelerate.cpp`) at `analyze()` time, not at
+  (`src/linear/accelerate_backend.cpp`) at `analyze()` time, not at
   construction. The MKL-side `#else` half already accepted every non-default
   value (real Pardiso options), and now additionally covers
   `kMinimumDegree`.
@@ -2167,7 +2164,7 @@ each option answers):
   `#else` (MKL has no zeroTolerance concept for it to override).
 
 The MKL `#else` half also covers the documented MULTI-OPTION interactions
-`symmetric_factor_mkl.cpp`'s constructor validates (see that file's own
+`pardiso_backend.cpp`'s `validate()` refuses at construction (see that file's own
 Intel-documentation citations): matrix scaling requires weighted matching
 on this backend's matrix type (`matrix_scaling == true` without
 `weighted_matching == true` throws); CNR mode (`cnr_threads > 0`) requires
@@ -2191,12 +2188,12 @@ and also compiles and executes against the real framework in macOS CI.
 `cnr_threads`) extend `PardisoIparmObserver`
 (`hven/detail/linear/fault_injection.h`) with the identical
 did-the-write-execute pair the `ordering`/`weighted_matching` amendment
-established, at the same write sites inside `FactorSession::analyze`
+established, at the same write sites inside `PardisoSession::analyze`
 (`pardiso_session.cpp`). `collect_factor_mflops` itself gets the same
 pair, gating iparm[18] alone -- its sibling iparm[17] (the nonzero-count
 request) is written UNCONDITIONALLY, every `analyze()` call, with no
 Options field and therefore no flag to observe: see
-`FactorSession::factor_nonzeros()`'s own doc comment
+`PardisoSession::factor_nonzeros()`'s own doc comment
 (`pardiso_session.h`) for why that entry needs no gate at all.
 `tests/linear/seam/test_fault_injection.cpp`'s `PardisoIparmObservation` suite
 asserts, for each guarded knob: the default-Options case leaves its
@@ -2229,9 +2226,9 @@ successful numeric factorization), and a solve does not refresh it.
 ### A canary for a design decision's backend-default premise
 
 `PardisoIparmObserver` also carries the `post_pardisoinit_*` trio — the
-second sanctioned deviation above, not a general-purpose `FactorSession`
+second sanctioned deviation above, not a general-purpose `PardisoSession`
 accessor: `iparm[10]`/`iparm[33]`/`iparm[18]` are captured directly inside
-`FactorSession::analyze`, `#ifdef HVEN_TESTING`, right after `pardisoinit()`
+`PardisoSession::analyze`, `#ifdef HVEN_TESTING`, right after `pardisoinit()`
 runs and before that same function's own phase-11 call gets a chance to
 overwrite two of the three. There is no boundary-side equivalent the way
 `ordering_iparm()`/`weighted_matching_iparm()` are for the first deviation —
@@ -3234,8 +3231,8 @@ became one rule per directory.
 # The dense arm's allocation-free hot path (M8, T9): its own executable, because the test replaces the global operator new for the binary it links into.
 # On Linux it also wraps the C allocator at link time (--wrap: every object in this static link, hven and MKL included), counting in the test's wrappers; see the test's header for what that does not reach.
 # Fault-injection tests (docs/testing.md: the test-seam convention this repository uses for backend fault paths no real fixture can provoke, and for internal state no boundary observation can reach).
-# A SEPARATE, standalone executable that recompiles the platform's own backend session TU (pardiso_session.cpp / accelerate_session.cpp) plus the platform's own adapter TU
-# (symmetric_factor_mkl.cpp / symmetric_factor_accelerate.cpp) a SECOND time, with HVEN_TESTING defined ONLY on that second copy's compile.
+# A SEPARATE, standalone executable that recompiles the platform's own backend session TU (pardiso_session.cpp / accelerate_session.cpp) plus the contract TU and the platform's own backend TU
+# (symmetric_factor.cpp, pardiso_backend.cpp / accelerate_backend.cpp) a SECOND time, with HVEN_TESTING defined ONLY on that second copy's compile.
 # The MKL session TU carries TWO HVEN_TESTING-gated records -- the guarded parameter-array writes in analyze() (recording whether each write executed, which nothing outside that function can observe),
 # and a separate post-pardisoinit snapshot of iparm[10]/iparm[33]/iparm[18] taken before those same entries can be touched by that function's own phase-11 call. Both are sanctioned deviations from this repo's
 # boundary-first instrumentation preference and are argued in docs/testing.md; they compile to nothing in a build without HVEN_TESTING, which the not-linking-hven::hven arrangement makes checkable.

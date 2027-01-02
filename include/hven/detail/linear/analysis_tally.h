@@ -51,7 +51,7 @@ class AnalysisTally {
     // Of those, the ones whose key an earlier one in this tally carried.
     Index repeats() const noexcept { return repeats_; }
 
-    // Called by the backend adapters after each completed platform analysis.
+    // Called by the contract after each completed platform analysis.
     static void record(std::uint64_t key) noexcept;
 
   private:
@@ -112,7 +112,7 @@ class SolveTally {
         return refinement_steps_[static_cast<std::size_t>(c)];
     }
 
-    // Called by the backend adapters after each completed solve.
+    // Called by the contract after each completed solve.
     static void record(Index rhs_columns, Index refinement_steps) noexcept;
 
   private:

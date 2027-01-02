@@ -1,6 +1,6 @@
 // Minimal STUB of <Accelerate/Accelerate.h>'s Sparse Solvers surface,
 // declaring ONLY the names hven/detail/linear/accelerate_session.h and
-// src/linear/symmetric_factor_accelerate.cpp actually reference. Built for
+// src/linear/accelerate_backend.cpp actually reference. Built for
 // scripts/check_accelerate_syntax_linux.sh -- see that script and
 // docs/testing.md for exactly what compiling against this stub does and
 // does not prove.
@@ -48,7 +48,7 @@ enum : SparseControl_t { SparseDefaultControl = 0 };
 // MTMetis (macOS 26+) is declared conditionally, mirroring how the real SDK
 // header only exposes it once the deployment target is new enough --
 // gated on the exact same predicate
-// src/linear/symmetric_factor_accelerate.cpp's HVEN_HAS_MTMETIS guard uses
+// src/linear/accelerate_backend.cpp's HVEN_HAS_MTMETIS guard uses
 // (`defined(__APPLE__) && defined(__MAC_OS_X_VERSION_MAX_ALLOWED) &&
 // __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000`).
 //
@@ -139,7 +139,7 @@ struct SparseOpaqueSymbolicFactorization {
     SparseStatus_t status = SparseStatusReleased;
 
     // Real Accelerate fields (confirmed by the two Mac-hardware-verified
-    // downstream ports symmetric_factor_accelerate.cpp's own header comment
+    // downstream ports accelerate_backend.cpp's own header comment
     // names -- one port's accelerate interface reads
     // m_symbolicFactorization->factorSize_Double/factorSize_Float on real
     // hardware). Reported by Apple in BYTES. Only *_Double is read by this

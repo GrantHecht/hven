@@ -99,16 +99,16 @@ const char *pardiso_error_text(MKL_INT code) {
 
 } // namespace
 
-FactorSession::FactorSession(const PardisoConfig &cfg, std::uint64_t initial_epoch)
+PardisoSession::PardisoSession(const PardisoConfig &cfg, std::uint64_t initial_epoch)
     : cfg_(cfg), epoch_(initial_epoch) {
     pt_.fill(nullptr);
     iparm_.fill(0);
 }
 
-FactorSession::~FactorSession() { release(); }
+PardisoSession::~PardisoSession() { release(); }
 
-MKL_INT FactorSession::run_phase(MKL_INT phase, bool use_matrix, MKL_INT nrhs, const double *b,
-                                 double *x) const {
+MKL_INT PardisoSession::run_phase(MKL_INT phase, bool use_matrix, MKL_INT nrhs, const double *b,
+                                  double *x) const {
     MKL_INT maxfct = 1;
     MKL_INT mnum = 1;
     MKL_INT mtype = static_cast<MKL_INT>(cfg_.mtype);
@@ -133,7 +133,7 @@ MKL_INT FactorSession::run_phase(MKL_INT phase, bool use_matrix, MKL_INT nrhs, c
     return error;
 }
 
-void FactorSession::release() noexcept {
+void PardisoSession::release() noexcept {
     if (!active_) {
         return;
     }
@@ -145,7 +145,7 @@ void FactorSession::release() noexcept {
     has_numerics_ = false;
 }
 
-void FactorSession::analyze(const SpMatRM &A) {
+void PardisoSession::analyze(const SpMatRM &A) {
     release();
 
     n_ = static_cast<MKL_INT>(A.rows());
@@ -311,7 +311,7 @@ void FactorSession::analyze(const SpMatRM &A) {
     // iparm[33]: thread count for conditional numerical reproducibility
     // (CNR) mode. 0 means "leave iparm[33] alone" -- CNR off -- see
     // SymmetricFactor::Options::cnr_threads. The `ordering` compatibility
-    // CNR requires is validated at construction (symmetric_factor_mkl.cpp),
+    // CNR requires is validated at construction (pardiso_backend.cpp),
     // before this method ever runs.
     if (cfg_.cnr_threads > 0) {
         iparm_[33] = static_cast<MKL_INT>(cfg_.cnr_threads);
@@ -360,7 +360,7 @@ void FactorSession::analyze(const SpMatRM &A) {
     has_numerics_ = false;
 }
 
-int FactorSession::factorize(const SpMatRM &A) {
+int PardisoSession::factorize(const SpMatRM &A) {
     if (!active_) {
         throw std::runtime_error(
             "SymmetricFactor::factorize: no symbolic analysis is available in this session");
@@ -426,7 +426,7 @@ int FactorSession::factorize(const SpMatRM &A) {
     return 0;
 }
 
-void FactorSession::solve(const double *b, double *x, Index nrhs) const {
+void PardisoSession::solve(const double *b, double *x, Index nrhs) const {
     const MKL_INT error =
         run_phase(/*phase=*/33, /*use_matrix=*/true, static_cast<MKL_INT>(nrhs), b, x);
     if (error != 0) {
@@ -438,7 +438,7 @@ void FactorSession::solve(const double *b, double *x, Index nrhs) const {
     refinement_iters_ = iparm_[6];
 }
 
-void FactorSession::solve_partial(int phase, const double *b, double *x) const {
+void PardisoSession::solve_partial(int phase, const double *b, double *x) const {
     // Pardiso documents that a step-by-step (phase 33x) solve requires the
     // refinement cap at zero, "otherwise PARDISO produces wrong result" --
     // silently, with no error code. Saved and restored around the call so a

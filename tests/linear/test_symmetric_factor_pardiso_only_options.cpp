@@ -23,7 +23,7 @@
 // factorization_algorithm + ordering, factorization_algorithm +
 // matrix_scaling/weighted_matching) that only exist to validate on the
 // backend where the individual fields are accepted at all -- see
-// symmetric_factor_mkl.cpp's constructor for the Intel documentation
+// pardiso_backend.cpp's validate() for the Intel documentation
 // citations backing each one.
 //
 // accelerate_zero_tol's validity checks (finite, > 0) run on
@@ -198,7 +198,7 @@ TEST(SymmetricFactorPardisoOnlyOptions, WeightedMatchingTrueDoesNotThrowOnMkl) {
 }
 
 // matrix_scaling requires weighted_matching on this backend's matrix type
-// (mtype = -2) -- see symmetric_factor_mkl.cpp's constructor for the
+// (mtype = -2) -- see pardiso_backend.cpp's validate() for the
 // Intel citation. Scaling alone THROWS; scaling with matching does not.
 TEST(SymmetricFactorPardisoOnlyOptions, MatrixScalingTrueAloneThrowsOnMkl) {
     SymmetricFactor::Options opts;
@@ -282,7 +282,7 @@ TEST(SymmetricFactorPardisoOnlyOptions, AccelerateZeroToleranceThrowsOnMkl) {
 }
 
 // =============================================================================
-// Documented MKL option interactions (symmetric_factor_mkl.cpp's
+// Documented MKL option interactions (pardiso_backend.cpp's
 // constructor) -- Intel citations live there, not repeated per-test here.
 // =============================================================================
 

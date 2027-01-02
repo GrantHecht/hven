@@ -415,7 +415,7 @@ class CallersThreads {
 // indefinite factorization (static pivot perturbation gets through
 // everything tried), so this is the first executable coverage of
 // SymmetricFactor::factorize()'s error branch. Pins exactly the invariants
-// FactorSession::factorize's own inspection-only comment names: no epoch
+// PardisoSession::factorize's own inspection-only comment names: no epoch
 // bump, the engine reports kUnavailable inertia, and solves/share are
 // refused until a real factorization succeeds.
 TEST(MklFactorizeFaultInjection, FirstFactorizeFailureLeavesNoUsableNumericsAndDoesNotBumpEpoch) {
@@ -470,7 +470,7 @@ TEST(MklFactorizeFaultInjection, TheSameSessionFactorizesNormallyOnceTheInjector
 
 // Independent ground truth: calls MKL's OWN pardisoinit for mtype = -2 (the
 // only mtype hven's SymmetricFactor ever builds -- config_from,
-// symmetric_factor_mkl.cpp), completely bypassing hven's analyze() and its
+// pardiso_backend.cpp), completely bypassing hven's analyze() and its
 // guarded writes. hven's own iparm[1]/iparm[12] at DEFAULT Options must
 // equal these exactly; comparing against a FRESH call like this one, rather
 // than a literal constant, is what keeps that assertion correct across MKL
@@ -542,7 +542,7 @@ TEST(PardisoIparmObservation, DefaultOptionsLeaveOrderingAndMatchingAtThePardiso
     // originally motivated it for ordering does not independently arise
     // for each one. iparm[17] (factor_nonzeros) carries NO flag here: it is
     // written unconditionally, not guarded -- see
-    // FactorSession::factor_nonzeros()'s own doc comment.
+    // PardisoSession::factor_nonzeros()'s own doc comment.
     EXPECT_FALSE(PardisoIparmObserver::matrix_scaling_was_written)
         << "default Options must not execute the iparm[10] write at all";
     EXPECT_FALSE(PardisoIparmObserver::pivot_strategy_was_written)
@@ -560,7 +560,7 @@ TEST(PardisoIparmObservation, DefaultOptionsLeaveOrderingAndMatchingAtThePardiso
 // matrix_scaling = true's contract value (iparm[10] = 1) is a fixed part of
 // the frozen surface, same shape as weighted_matching's own test above.
 // weighted_matching must also be set -- matrix_scaling alone now throws at
-// construction (see symmetric_factor_mkl.cpp's constructor and
+// construction (see pardiso_backend.cpp's constructor and
 // test_symmetric_factor_pardiso_only_options.cpp's
 // MatrixScalingTrueAloneThrowsOnMkl).
 TEST(PardisoIparmObservation, MatrixScalingTrueWritesExactly1) {
@@ -604,7 +604,7 @@ TEST(PardisoIparmObservation, PivotStrategyWritesItsOwnContractCode) {
 
 // Every named FactorizationAlgorithm value writes its own fixed contract
 // code to iparm[23]. Ordering is pinned to kNestedDissection for both
-// cases -- kTwoLevel requires it (see symmetric_factor_mkl.cpp's
+// cases -- kTwoLevel requires it (see pardiso_backend.cpp's
 // constructor); kClassic is indifferent to it, so pinning it for both
 // keeps this loop uniform without changing what it tests.
 TEST(PardisoIparmObservation, FactorizationAlgorithmWritesItsOwnContractCode) {
@@ -941,7 +941,7 @@ TEST(PardisoIparmObservation, PresentRefinementCapAndPivotPerturbWriteTheRequest
 // analyze() returns, so a boundary-timed read would report phase 11's
 // output, not pardisoinit's default, and this test would either assert the
 // wrong thing or pass for the wrong reason. See
-// FactorSession::analyze's own comment (pardiso_session.cpp) at the capture
+// PardisoSession::analyze's own comment (pardiso_session.cpp) at the capture
 // site for the full argument and how it was found.
 TEST(BackendDefaultPremise, MklPardisoinitLeavesScalingAndCnrAtZero) {
     PardisoIparmObserver::reset();
@@ -985,7 +985,7 @@ TEST(BackendDefaultPremise, MklPardisoinitLeavesScalingAndCnrAtZero) {
 // iparm[10]/iparm[33] precedent above applied to the two entries this seam's
 // parity rests on. Same capture point and same reason as that precedent:
 // only the post-pardisoinit record answers "what did pardisoinit default
-// this to" (see FactorSession::analyze's own comment at the capture site).
+// this to" (see PardisoSession::analyze's own comment at the capture site).
 //
 // THE PINNED iparm[9] VALUE IS 8, NOT THE 13 THE DESIGN NOTE ORIGINALLY
 // PREDICTED -- and this canary's own first run is what caught that. 13 is
@@ -1076,8 +1076,8 @@ TEST(BackendDefaultPremise, MklPardisoinitAlreadyRequestsTheFactorNonzeroCount) 
 
 using hven::linear::detail::testing::ThreadCountObserver;
 
-// ONE COUNT PER ANALYSIS (session_threads, symmetric_factor_mkl.cpp), read at the boundary: the
-// count in the session's configuration -- the field FactorSession::run_phase's thread scope reads
+// ONE COUNT PER ANALYSIS (session_threads, pardiso_backend.cpp), read at the boundary: the
+// count in the session's configuration -- the field PardisoSession::run_phase's thread scope reads
 // -- as each phase is issued. It is NOT what MKL ran at, and the tests here would pass unchanged
 // if that scope were deleted; the scope has its own,
 // SymmetricFactor.APerInstanceThreadCountRestoresTheCallersOwnThreadLocalOverride. What the rule
@@ -1650,7 +1650,7 @@ TEST(ThreadCountObservation, AFailedAnalysisForANewCountLeavesNoNumericsBehind) 
 // for later so it could be measured:
 //
 //   * `MklThreadScope` is a stack local constructed IMMEDIATELY before the one
-//     `::pardiso` call in `FactorSession::run_phase`, with no statement
+//     `::pardiso` call in `PardisoSession::run_phase`, with no statement
 //     between its construction and that call that can throw.
 //   * `::pardiso` is a C entry point and cannot throw.
 //   * The scope's destructor restores the override it replaced on ANY exit.
@@ -1660,7 +1660,7 @@ TEST(ThreadCountObservation, AFailedAnalysisForANewCountLeavesNoNumericsBehind) 
 //
 // THE THIRD BULLET IS MEASURED NOW, AND THE SEAM REGISTRATION IS RETIRED WITH
 // THIS AS ITS EVIDENCE. The claim the seam would have
-// bought is a property of `MklThreadScope`, not of `FactorSession`: the
+// bought is a property of `MklThreadScope`, not of `PardisoSession`: the
 // destructor puts back what the constructor took, on an exceptional exit as on
 // a normal one. That class lives in the Apache-2.0 header
 // `include/hven/detail/linear/thread_scope.h` and is directly constructible, so
@@ -1710,9 +1710,9 @@ TEST(ThreadScope, TheConfiguredCountReachesTheCallAndTheCallersOverrideIsBackAft
 
     // THE "DURING": the count the backend call was issued under, read at the
     // one place a boundary observation can reach it. The observation sits at
-    // the SOLVE phases' shared entry (symmetric_factor_mkl.cpp), which is why
+    // the SOLVE phases' shared entry (pardiso_backend.cpp), which is why
     // it is a solve and not the factorize above that is measured -- the thread
-    // scope is the same one either way: FactorSession::run_phase constructs it
+    // scope is the same one either way: PardisoSession::run_phase constructs it
     // from this same config field for every phase.
     const Vec b = Vec::Ones(A.rows());
     Vec x(A.rows());
@@ -1780,7 +1780,7 @@ TEST(ThreadScope, TheCallersOverrideSurvivesAnInjectedFactorizationFailureOutsid
 // reached through a factorize or a solve, so no session is involved and no
 // deviation into the MPL-derived session file is taken. What that costs is
 // stated plainly: this does not prove that a throw ORIGINATING INSIDE
-// `FactorSession::run_phase` unwinds correctly, because no such throw exists --
+// `PardisoSession::run_phase` unwinds correctly, because no such throw exists --
 // `::pardiso` is a C entry point and nothing sits between the scope's
 // construction and the call (the bullets above, still true). What it proves is
 // the only part a seam could have added: the DESTRUCTOR puts the caller's

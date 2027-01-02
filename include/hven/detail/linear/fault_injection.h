@@ -14,7 +14,7 @@
 // provokes it).
 //
 // WHERE INSTRUMENTATION GOES: the ADAPTER BOUNDARY by preference --
-// symmetric_factor_mkl.cpp and symmetric_factor_accelerate.cpp own the
+// symmetric_factor.cpp, pardiso_backend.cpp and accelerate_backend.cpp own the
 // contract logic around each backend session, and an observation taken there
 // is one a consumer could in principle have made too. The two session
 // implementations (pardiso_session.h/.cpp, accelerate_session.h/.cpp) are
@@ -52,8 +52,7 @@
 namespace hven::linear::detail::testing {
 
 // Fault injection for SymmetricFactor::factorize()'s call into the backend
-// session (BOTH backends; use sites in symmetric_factor_mkl.cpp and
-// symmetric_factor_accelerate.cpp). When active, the real
+// session (BOTH backends; use sites in symmetric_factor.cpp). When active, the real
 // detail::FactorSession::factorize() call is SKIPPED entirely and
 // `injected_backend_code` is used in its place -- the session's own internal
 // state is therefore left completely untouched by this injector, which is
@@ -105,7 +104,7 @@ struct DenseFactorizeFaultInjector {
 };
 
 // A WOUNDED DENSE FACTOR (BOTH backends; use sites in SymmetricFactor::solve()
-// and solve_single(), symmetric_factor_mkl.cpp and symmetric_factor_accelerate.cpp).
+// and solve_single(), symmetric_factor.cpp).
 // When active, the dense solve that comes after `skip` untouched dense solves
 // wounds the numerics it ran on -- the dense session's (session_id, epoch),
 // which names one set of numerics -- and EVERY solve through those numerics,
@@ -176,16 +175,15 @@ struct DenseSolveFaultInjector {
 };
 
 // A WOUNDED SPARSE FACTOR THAT A FRESH ANALYSIS HEALS (BOTH backends; use sites in
-// SymmetricFactor::solve() and solve_single(), symmetric_factor_mkl.cpp and
-// symmetric_factor_accelerate.cpp). When active, the first platform-session solve run on numerics
-// from a numeric factorization whose ordinal (Counters::factorize_count) is at least
-// `from_factorization` wounds the symbolic analysis those numerics live in, and EVERY later
-// sparse solve under that analysis (refinement solves and later refactorizations included) has
-// its answer multiplied by `scale`. The next analysis heals it for good. It stands for the
-// measured failure of the experimental ipm.step_residual_test (YORKNET, v0.2.1): MKL Pardiso,
-// refactorizing values far from those its ordering and weighted matching were computed on,
-// perturbed pivots, reported the expected inertia and returned a solve with residual ratio 1,
-// which refinement against K could not repair and a fresh analysis did.
+// SymmetricFactor::solve() and solve_single(), symmetric_factor.cpp). When active, the first
+// platform-session solve run on numerics from a numeric factorization whose ordinal
+// (Counters::factorize_count) is at least `from_factorization` wounds the symbolic analysis those
+// numerics live in, and EVERY later sparse solve under that analysis (refinement solves and later
+// refactorizations included) has its answer multiplied by `scale`. The next analysis heals it for
+// good. It stands for the measured failure of the experimental ipm.step_residual_test (YORKNET,
+// v0.2.1): MKL Pardiso, refactorizing values far from those its ordering and weighted matching were
+// computed on, perturbed pivots, reported the expected inertia and returned a solve with residual
+// ratio 1, which refinement against K could not repair and a fresh analysis did.
 //
 // FAITHFUL FOR a consumer's residual test and its response (it reads only the answers, K and
 // the analysis count). NOT FAITHFUL FOR the factorization's own evidence (inertia, perturbed
@@ -230,10 +228,9 @@ struct SparseSolveFaultInjector {
     }
 };
 
-// A THROWING SOLVE (BOTH backends; use sites in symmetric_factor_mkl.cpp and
-// symmetric_factor_accelerate.cpp). When active, the first `pass` solves run untouched, and every
-// later one throws INSTEAD of running. The throw happens where a real one would, with the type a
-// real one has there:
+// A THROWING SOLVE (BOTH backends; use sites in symmetric_factor.cpp). When active, the first
+// `pass` solves run untouched, and every later one throws INSTEAD of running. The throw happens
+// where a real one would, with the type a real one has there:
 //   * sparse arm (visit_session): in place of the session's solve, the raw std::runtime_error the
 //     session raises. The adapter's backend_call is around it and makes it hven::BackendError, so
 //     a caller sees what a real failure shows, and a test sees whether the adapter does that. A
@@ -290,7 +287,7 @@ struct InertiaQueryFaultInjector {
 };
 
 // Rewrites the inertia evidence of a successful sparse factorization (BOTH backends; read at
-// the end of each adapter's evidence builder, after the real report): the counts the backend is
+// the end of each backend's evidence builder, after the real report): the counts the backend is
 // said to have reported, and its perturbed-pivot count. The factorization, its solves and its
 // numerics are untouched. Built for the experimental `ipm.perturbed_pivot_curvature_test`
 // (tests/ipm/seam/test_ipm_curvature_test_seams.cpp): MKL Pardiso, after static pivot
@@ -338,12 +335,12 @@ struct InertiaEvidenceOverride {
 // target-wide HVEN_TESTING seam. It never changes behavior --
 // SymmetricFactor::analyze() (MKL) records what iparm[1] / iparm[12]
 // actually held right after a real, unmodified analyze() call, via
-// FactorSession's own unconditional, non-test-gated
+// PardisoSession's own unconditional, non-test-gated
 // ordering_iparm()/weighted_matching_iparm() accessors (pardiso_session.h).
 // `int`, not MKL_INT, keeps this header (shared by both backends' adapter
 // TUs) free of any MKL type dependency. Exists solely so a test can assert
 // the ordering/weighted_matching don't-write-by-default rule EXECUTES,
-// rather than trusting the guarded `if` in FactorSession::analyze by
+// rather than trusting the guarded `if` in PardisoSession::analyze by
 // inspection alone.
 //
 // The post_pardisoinit_* fields below serve a related but DISTINCT purpose:
@@ -353,7 +350,7 @@ struct InertiaEvidenceOverride {
 // test_fault_injection.cpp). They cannot be adapter-boundary reads the way
 // last_ordering_iparm/last_weighted_matching_iparm are: this session's own
 // phase-11 backend call was observed to overwrite iparm[33] and iparm[18]
-// with its own output before FactorSession::analyze returns, so a read taken
+// with its own output before PardisoSession::analyze returns, so a read taken
 // after that call answers "what phase 11 left there," not "what pardisoinit
 // defaulted this to." Recorded instead at the one line inside the session
 // file where the fact is still true -- see docs/testing.md and that file's
@@ -402,7 +399,7 @@ struct PardisoIparmObserver {
     // thread count), iparm[18] (Mflop-report request code), iparm[7]
     // (full-solve refinement cap), iparm[9] (pivot perturbation exponent),
     // and iparm[17] (factor-nonzero-count request) EXACTLY as pardisoinit
-    // left them -- captured inside FactorSession::analyze before that
+    // left them -- captured inside PardisoSession::analyze before that
     // function's own phase-11 call runs. iparm[7]/iparm[9] extend the same
     // deviation because they are the entries the max_refinement_iters /
     // pivot_perturb_exp don't-write states inherit; iparm[17] extends it
@@ -431,7 +428,7 @@ struct PardisoIparmObserver {
     // produce identical arrays and no after-the-fact read can tell them
     // apart. These four fields close it outright and version-independently.
     // They are set at the two guarded write sites inside
-    // FactorSession::analyze and nowhere else, so the DEFAULT case can
+    // PardisoSession::analyze and nowhere else, so the DEFAULT case can
     // assert `ordering_was_written == false`: a claim about whether an
     // assignment executed, which no backend default can make vacuous. The
     // non-default cases assert `true` plus the value written.
@@ -492,9 +489,9 @@ struct PardisoIparmObserver {
 };
 
 // NOT a fault injector either -- a second pure OBSERVER (MKL only), taken at
-// the ADAPTER BOUNDARY this project prefers, in symmetric_factor_mkl.cpp,
+// the ADAPTER BOUNDARY this project prefers, in pardiso_backend.cpp,
 // immediately before a solve hands the session's own solve() the buffers; it
-// reads the count through FactorSession's ordinary, non-test-gated config()
+// reads the count through PardisoSession's ordinary, non-test-gated config()
 // accessor (pardiso_session.h).
 //
 // READ THE NAME LITERALLY. What is recorded is the count STORED IN THE
@@ -504,7 +501,7 @@ struct PardisoIparmObserver {
 // cannot be, evidence that the scope engages.
 //
 // It exists for the rule that one analysis has one count (session_threads,
-// symmetric_factor_mkl.cpp): the analysis, factorize() and the solves of a session
+// pardiso_backend.cpp): the analysis, factorize() and the solves of a session
 // are all issued on it, set_threads() reaches it only through a new analysis, and no
 // count is above the cap. None of that has a public observable. The rest of
 // the claim is carried by traced data flow (every phase reaches the backend

@@ -360,23 +360,21 @@ target_sources(hven PRIVATE
     # 2001, Duff & Pralet 2005): backend-independent sparse preprocessing the
     # KKT factor's platform-solve response applies before a retake.
     linear/matching_scaling.cpp
+    linear/symmetric_factor.cpp
     kkt/kkt_factor.cpp
 )
 
-# The sparse symmetric factor's two backends are split at the source level,
-# not inside a shared TU. This is the opposite choice from
-# linear/dense_symmetric_factor.cpp, and for a reason: there both platforms
-# run the same LAPACK calls and differ only in which LAPACKE declarations
-# they include, so one TU with a two-line #if is the whole difference. The
-# sparse engines share no code at all — MKL Pardiso's phase-driven session
-# and Accelerate's factor objects have nothing in common below the public
-# header — so each backend gets its own TU and only the platform's own is
-# ever compiled. A file that would #if itself away to nothing is a TU the
-# build should not be compiling in the first place.
+# The sparse symmetric factor's contract is one TU (symmetric_factor.cpp),
+# built on every platform; what only one solver has is in that solver's
+# backend and session TUs. MKL Pardiso's phase-driven session and
+# Accelerate's factor objects have nothing in common below
+# detail::FactorSession, so each platform compiles only its own pair. A file
+# that would #if itself away to nothing is a TU the build should not be
+# compiling in the first place.
 if(NOT APPLE)
     target_sources(hven PRIVATE
+        linear/pardiso_backend.cpp
         linear/pardiso_session.cpp
-        linear/symmetric_factor_mkl.cpp
     )
 else()
     # This branch is configured, built, and tested against the real Accelerate
@@ -384,8 +382,8 @@ else()
     # stub Accelerate.h (scripts/check_accelerate_syntax_linux.sh) remains a
     # narrower structural cross-check; docs/testing.md states its claim ceiling.
     target_sources(hven PRIVATE
+        linear/accelerate_backend.cpp
         linear/accelerate_session.cpp
-        linear/symmetric_factor_accelerate.cpp
     )
 endif()
 

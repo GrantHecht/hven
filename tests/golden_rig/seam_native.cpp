@@ -133,7 +133,7 @@ class NativeSeam final : public SeamUnderTest {
         // ACTUALLY IN FORCE per backend is not -- MKL writes (or, at
         // kBackendDefault, leaves alone) Pardiso's iparm[1], a genuine
         // don't-write-by-default control; Accelerate has no such sentinel for
-        // ordering -- symmetric_factor_accelerate.cpp's config_from() always
+        // ordering -- accelerate_backend.cpp's config_from() always
         // assigns orderMethod, on every Ordering value including
         // kBackendDefault -- so the two backends report their own real
         // vocabulary here rather than a shared, Pardiso-only one that would

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux syntax-only structural check of hven's Apple Accelerate backend
 # (hven/detail/linear/accelerate_session.h/.cpp,
-# src/linear/symmetric_factor_accelerate.cpp) AND of the Apple-gated halves
+# src/linear/accelerate_backend.cpp) AND of the Apple-gated halves
 # of the three test files that exercise it
 # (tests/linear/seam/test_fault_injection.cpp's `#if defined(__APPLE__)` block,
 # tests/linear/test_symmetric_factor_evidence_invariants.cpp's one
@@ -32,7 +32,7 @@
 #
 # A separate pair of checks ("SDK-26 MT-METIS activated branch" below) adds
 # `-D__APPLE__ -D__MAC_OS_X_VERSION_MAX_ALLOWED=260000` to compile
-# symmetric_factor_accelerate.cpp's HVEN_HAS_MTMETIS-guarded branch itself
+# accelerate_backend.cpp's HVEN_HAS_MTMETIS-guarded branch itself
 # (accelerate_supported_order() and the SparseOrderMTMetis arm of
 # accelerate_ordering_code()), which the two checks above never activate.
 #
@@ -127,17 +127,17 @@ check_one() {
 }
 
 check_one "${REPO_ROOT}/src/linear/accelerate_session.cpp"
-check_one "${REPO_ROOT}/src/linear/symmetric_factor_accelerate.cpp"
+check_one "${REPO_ROOT}/src/linear/accelerate_backend.cpp"
 # Also with HVEN_TESTING defined, the same way hven_linear_seam_tests
 # compiles this file's own copy (tests/linear/CMakeLists.txt) -- covers the
 # fault-injection call site's #ifdef branch, which the check above never
 # instantiates.
-check_one "${REPO_ROOT}/src/linear/symmetric_factor_accelerate.cpp" -DHVEN_TESTING=1
+check_one "${REPO_ROOT}/src/linear/accelerate_backend.cpp" -DHVEN_TESTING=1
 
 # ---- SDK-26 MT-METIS activated branch --------------------------------------
 #
 # The two checks above never define __APPLE__/__MAC_OS_X_VERSION_MAX_ALLOWED,
-# so HVEN_HAS_MTMETIS never gets defined in symmetric_factor_accelerate.cpp
+# so HVEN_HAS_MTMETIS never gets defined in accelerate_backend.cpp
 # and only the pre-macOS-26/non-Apple `#else` fallback of
 # accelerate_ordering_code()'s kParallelNestedDissection arm, and the whole
 # body of accelerate_supported_order() (including its
@@ -153,9 +153,9 @@ check_one "${REPO_ROOT}/src/linear/symmetric_factor_accelerate.cpp" -DHVEN_TESTI
 # rather than just its always-available fallback. This still proves syntax
 # only: __builtin_available's actual runtime OS-version check is not, and
 # cannot be, exercised on Linux; see docs/testing.md for the claim ceiling.
-check_one "${REPO_ROOT}/src/linear/symmetric_factor_accelerate.cpp" \
+check_one "${REPO_ROOT}/src/linear/accelerate_backend.cpp" \
     -D__APPLE__ -D__MAC_OS_X_VERSION_MAX_ALLOWED=260000
-check_one "${REPO_ROOT}/src/linear/symmetric_factor_accelerate.cpp" \
+check_one "${REPO_ROOT}/src/linear/accelerate_backend.cpp" \
     -D__APPLE__ -D__MAC_OS_X_VERSION_MAX_ALLOWED=260000 -DHVEN_TESTING=1
 
 # ---- Apple-gated test-file halves ------------------------------------------

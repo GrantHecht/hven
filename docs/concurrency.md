@@ -248,7 +248,7 @@ source, hven's own CNR knob is per instance, not process-global.**
 its own thread count into its own `iparm[33]` (`src/linear/pardiso_session.cpp:311-320`), and
 `iparm_` is a member of the session; it is off by default (0 means "leave `iparm[33]` alone"), and
 on Accelerate it is refused outright as a Pardiso-only option
-(`src/linear/symmetric_factor_accelerate.cpp:466-473`).
+(`validate()` in `src/linear/accelerate_backend.cpp`).
 
 MKL's *own* process-wide reproducibility control — the `mkl_cbwr_*` /
 `MKL_CBWR` family — is **never called anywhere in this repository** (no hit in
@@ -384,7 +384,7 @@ notice it, and MKL may then run on another count than the analysis did.
 
 `MklThreadScope` (`include/hven/detail/linear/thread_scope.h`) is what
 `common.threads` actually does. It is constructed immediately before a backend
-call — the one `::pardiso` call in `FactorSession::run_phase`
+call — the one `::pardiso` call in `PardisoSession::run_phase`
 (`src/linear/pardiso_session.cpp:130-132`), and the dense border factor's LAPACK
 calls — and its whole body is two lines:
 
