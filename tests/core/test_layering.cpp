@@ -1125,6 +1125,71 @@ TEST(Layering, TheTypeOfARefusedMatrixIsNotInstalled) {
     EXPECT_GE(commands.size(), 5U) << "premise: the install rules were found";
 }
 
+// THE KKT LAYER ASKS NO PLATFORM. What differs between sparse solvers is the solver's to say
+// (detail/linear/factor_session.h), so no file of include/hven/detail/kkt or src/kkt has a
+// preprocessor line that asks for a platform or includes a solver's own header, or names the
+// build's solver (platform_backend) in its code.
+namespace {
+
+bool asks_a_platform(std::string_view line) {
+    if (line.substr(0, line.find("//")).find("platform_backend") != std::string_view::npos) {
+        return true;
+    }
+    const auto first = line.find_first_not_of(" \t");
+    if (first == std::string_view::npos || line[first] != '#') {
+        return false;
+    }
+    for (const std::string_view token : {"USE_ACCELERATE_SPARSE", "__APPLE__", "_WIN32",
+                                         "__linux__", "Accelerate/", "<mkl", "\"mkl"}) {
+        if (line.find(token) != std::string_view::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST(Layering, TheKktLayerAsksNoPlatform) {
+    // The matcher, on lines it has to tell apart.
+    EXPECT_TRUE(asks_a_platform("#ifdef USE_ACCELERATE_SPARSE"));
+    EXPECT_TRUE(asks_a_platform("  #  if defined(__APPLE__)"));
+    EXPECT_TRUE(asks_a_platform("#include <Accelerate/Accelerate.h>"));
+    EXPECT_TRUE(asks_a_platform("#include <mkl.h>"));
+    EXPECT_FALSE(asks_a_platform("// USE_ACCELERATE_SPARSE is not asked for here"));
+    EXPECT_FALSE(asks_a_platform("#include <hven/detail/linear/factor_session.h>"));
+    EXPECT_TRUE(asks_a_platform("    return linear::detail::platform_backend().failure_class(c);"));
+    EXPECT_FALSE(asks_a_platform("    return c; // platform_backend() is not asked"));
+
+    std::vector<std::string> scanned;
+    std::vector<std::string> violations;
+    for (const auto &dir : {std::filesystem::path(HVEN_INCLUDE_ROOT) / "detail" / "kkt",
+                            std::filesystem::path(HVEN_SRC_ROOT) / "kkt"}) {
+        ASSERT_TRUE(std::filesystem::is_directory(dir)) << dir.string();
+        for (const auto &e : std::filesystem::recursive_directory_iterator(dir)) {
+            const auto ext = e.path().extension();
+            if (!e.is_regular_file() || (ext != ".h" && ext != ".cpp")) {
+                continue;
+            }
+            scanned.push_back(e.path().filename().string());
+            std::ifstream in(e.path());
+            ASSERT_TRUE(in.good()) << e.path().string();
+            std::string line;
+            for (int lineno = 1; std::getline(in, line); ++lineno) {
+                if (asks_a_platform(line)) {
+                    violations.push_back(scanned.back() + ":" + std::to_string(lineno) + ": " +
+                                         line);
+                }
+            }
+        }
+    }
+    for (const char *anchor : {"kkt_factorization.cpp", "kkt_factorization.h", "kkt_factor.cpp"}) {
+        EXPECT_NE(std::find(scanned.begin(), scanned.end(), anchor), scanned.end())
+            << anchor << " was not scanned";
+    }
+    EXPECT_EQ(violations, std::vector<std::string>{});
+}
+
 // src/sqp/driver/README.md is the map of the SQP driver. It names every .cpp and .h file of that
 // folder, and every .cpp and .h file it names exists: in the folder, or below src/ or
 // include/hven/.
