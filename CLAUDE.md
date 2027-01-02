@@ -23,7 +23,8 @@ history is what the two exceptions below are about.
 - Public headers: `include/hven/`
 - CMake target: `hven::hven`, consumable either via `add_subdirectory`
   (tycho's mode) or as an installed CMake package: `cmake --install`
-  produces libhven.a and the vendored lusol-cpp's libhven_lusol.a, the flattened
+  produces libhven.a, the vendored lusol-cpp's libhven_lusol.a and, with
+  `HVEN_WITH_SPRAL`, libhven_ssids.a and libhven_metis_nd.a (ssids-cpp, metis-nd), the flattened
   headers (hven's own plus its vendored Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
   `<prefix>/lib/cmake/hven` (or `lib64/` on Linux via GNUInstallDirs), so `find_package(hven)` +
   `target_link_libraries(app hven::hven)` works against an install tree.
@@ -124,7 +125,7 @@ bindings/          reserved for the optional Python module (nothing builds yet)
 scripts/           gates and instruments (install smoke, export contract,
                     P-SYM, PCH neutrality, census and replay runners)
 cmake/             Find* modules, compile options, the package config template
-dep/               vendored submodules (Eigen, fmt, lusol-cpp)
+dep/               vendored submodules (Eigen, fmt, lusol-cpp, ssids-cpp, metis-nd)
 notices/           third-party license notices (protected: §6)
 docs/              engineering documentation; docs/notes/ holds frozen records
 ```
@@ -315,8 +316,9 @@ no exceptions:
   2026-12-19). Strict floating-point code lives in the strict directories,
   `src/strict_fp/` and `tests/qp/strict_fp/`: every `.cpp` under them
   compiles with no fast-math-class flag and no contraction, and nothing
-  outside them does, except the vendored LU library target `lusol`
-  (`dep/lusol-cpp`). Today's members: the QP kernel's certificate
+  outside them does, except the vendored library targets `lusol`
+  (`dep/lusol-cpp`) and, with `HVEN_WITH_SPRAL`, `ssids` (`dep/ssids-cpp`) and
+  `metis_nd` (`dep/metis-nd`). Today's members: the QP kernel's certificate
   translation units `fp_outward.cpp`, `rank_certificate.cpp` and
   `descent_certificate.cpp` (`src/strict_fp/qp/kernel/`); the exact Farkas
   recheck's summation `src/strict_fp/qp/walk/exact_sum.cpp`; and the test
