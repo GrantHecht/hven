@@ -92,14 +92,31 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
      violations is within `100 * common.feasibility_tol`, the phase resumes from it without the
      infeasibility-reduction test against the entry point that its other exit requires. The nested
      mode has no such exit: it returns only from a point that passes its return test. A converged
-     point the test refuses ends the solve `infeasible`, or, if its largest violation is within that
-     bound, tightens the phase's tolerances (once) and, refused again, ends it `stalled` or
-     `infeasible`. In both modes the end is `stalled`, never `infeasible`, at a point that meets
-     your constraints and variable bounds within `common.feasibility_tol`. So a problem that is
-     infeasible by less than that tolerance can end `stalled` too. *Today:* the shared
-     `feasibility` field is NaN at such an end unless a best iterate is returned, so evaluate your
-     constraints at the returned `x`, and if you set a loose `common.optimality_tol`, solve again
-     with a tighter one.
+     point the test refuses is a candidate for local infeasibility: it ends the solve `infeasible`,
+     or, if its largest violation is within that bound, tightens the phase's tolerances (once) and,
+     refused again, ends it `stalled` or `infeasible`. The word is given only after either mode tests
+     the violation itself ([how](statuses.md#kinfeasible-certified-or-not)). In both modes the end
+     is `stalled`, never
+     `infeasible`, at a point that meets your constraints and variable bounds within
+     `common.feasibility_tol`. So a problem that is infeasible by less than that tolerance can end
+     `stalled` too. *Today:* the shared `feasibility` field is NaN at such an end unless a best
+     iterate is returned, so evaluate your constraints at the returned `x`, and if you set a loose
+     `common.optimality_tol`, solve again with a tighter one.
+   - **An infeasible problem can end `stalled`.** Restoration stops at tolerances that do not know
+     how small the slopes of your constraints are, and keeps its points near the one it started
+     from. The point or its multipliers can then be too inaccurate for the test of the violation. It
+     happens mostly where constraints or variables are in very small or very large units, where the
+     slope of the violated constraints vanishes at the least violation, where the start was very far
+     away, and where `common.optimality_tol` is loose. It also happens where large derivatives of
+     opposite sign cancel in a variable, since the rounding error allowed for their sum counts as
+     slope. In the proximal mode, which takes the signs of the violated constraints for multipliers,
+     it also happens where a constraint that holds with equality at the point is what keeps the
+     violation from falling. The message says that the point looks locally infeasible. *Today:*
+     solve again from the returned `x`, or scale the problem.
+   - **A feasible problem can still end `infeasible`**, where its feasible points are at least a
+     hundred lengths of the variables away or can only be reached along a curved constraint. An
+     example of the first kind are two constraints that contradict each other but for a relative
+     difference of 1% or less in their coefficients.
    - The `acceptable` status needs `termination.acceptable_iterations` consecutive iterates inside
      the acceptable tolerances, and the count includes iterates recorded during a restoration phase,
      whose residuals are the restoration subproblem's. The first iterate after a return can

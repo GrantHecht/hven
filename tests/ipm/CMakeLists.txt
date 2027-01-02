@@ -54,6 +54,7 @@ set(_hven_ipm_sources
     test_duplicated_equality_rows.cpp
     test_relax_inequality_rows.cpp
     test_violation_limit_factor.cpp
+    test_violation_test.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp
     test_restoration_verdict.cpp

@@ -37,12 +37,14 @@
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
 #include <hven/detail/ipm/globalization/l1_restoration.h>
+#include <hven/detail/ipm/globalization/proximal_restoration.h>
 #include <hven/detail/ipm/globalization/recovery_chain.h>
 #include <hven/detail/ipm/globalization/restoration.h>
 #include <hven/detail/ipm/globalization/switching_acceptance.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/ipm/kkt_vector.h>
 #include <hven/detail/ipm/solver_context.h>
+#include <hven/detail/model/make_nlp_program.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
@@ -155,6 +157,40 @@ struct InfeasibleCircle final : hven::Nlp {
     std::string name() const override { return "InfeasibleCircle"; }
 };
 
+// One infeasible equality: x0^2 + x1^2 = -1 (bounds -1, -1 on g0 = x0^2 + x1^2), residual
+// x0^2 + x1^2 + 1; and one inequality that holds strictly by 2e-6 at every point:
+// g1 = -2e-6 <= 0.
+struct InfeasibleCircleWithSlackInequality final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 2, 3, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+        gl << -1.0, -std::numeric_limits<double>::infinity();
+        gu << -1.0, 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] + x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] + x[1] * x[1], -2.0e-6;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1;
+        c << 0, 1, 0;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1], 0.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0], 2.0 * lambda[0];
+    }
+    std::string name() const override { return "InfeasibleCircleWithSlackInequality"; }
+};
+
 // Infeasible inequality row against the variable bounds: x0 + x1 >= 3 with x0, x1 in [0, 1]; the
 // l1 violation 3 - x0 - x1 is minimized at the corner (1, 1), violation 1 (both bounds active).
 struct InfeasibleBox final : hven::Nlp {
@@ -193,6 +229,31 @@ const Eigen::Vector3d kStart(-0.5, 0.1, 0.1);
 
 // Test access to the solver's globalization members (befriended by IpmSolverImpl).
 struct NestedRestorationProbe {
+    // A proximal phase on `program` at a point where it read the inequality values `g`: what the
+    // two checks behind kInfeasible read of the solver.
+    static void enter_proximal(IpmSolverImpl &s, NonLinearProgram &program,
+                               const hven::detail::BoundSet &bounds, const Eigen::VectorXd &g) {
+        s.nlp_ = &program;
+        s.primal_vars_ = program.primal_vars_;
+        s.slack_vars_ = program.slack_vars_;
+        s.equal_cons_ = program.equal_cons_;
+        s.inequal_cons_ = program.inequal_cons_;
+        s.bounds_ = &bounds;
+        s.restoration_ = std::make_unique<hven::detail::ProximalSwitchRestoration>();
+        s.resto_ig_scratch_ = g;
+    }
+    static double declared_violation(const IpmSolverImpl &s, const Eigen::VectorXd &xsl,
+                                     const Eigen::VectorXd &rhs) {
+        return s.declared_violation_in_restoration(view(s, xsl), view(s, rhs));
+    }
+    static bool confirms(IpmSolverImpl &s, const Eigen::VectorXd &xsl, const Eigen::VectorXd &rhs,
+                         const hven::SpMatRM &kkt) {
+        s.violation_reference_.record(kkt, view(s, xsl).primals(), true);
+        return s.confirms_local_infeasibility(view(s, xsl), view(s, rhs), kkt);
+    }
+    static hven::detail::ConstKktVector view(const IpmSolverImpl &s, const Eigen::VectorXd &v) {
+        return {v, s.primal_vars_, s.slack_vars_, s.equal_cons_, s.inequal_cons_};
+    }
     static std::unique_ptr<AcceptanceStrategy> &acceptance(IpmSolverImpl &s) {
         return s.acceptance_;
     }
@@ -224,6 +285,12 @@ struct NestedRestorationProbe {
     // The slacks at the phase's last evaluated point: (g + s) - g of its inequality rows.
     static Eigen::VectorXd phase_slacks(const IpmSolverImpl &s) {
         return s.resto_ic_scratch_ - s.resto_ig_scratch_;
+    }
+    static void seed_resto_ig_scratch(IpmSolverImpl &s, double v) {
+        s.resto_ig_scratch_ = Eigen::VectorXd::Constant(1, v);
+    }
+    static double resto_ig_scratch(const IpmSolverImpl &s) {
+        return s.resto_ig_scratch_.size() > 0 ? s.resto_ig_scratch_[0] : 0.0;
     }
     static double ic_delta_last(const IpmSolverImpl &s) { return s.ic_delta_last_; }
     static void set_ic_delta_last(IpmSolverImpl &s, double v) { s.ic_delta_last_ = v; }
@@ -2975,3 +3042,109 @@ TEST(FilterAugmentAboveThetaMin, TheFunnelAndTheMeritTestAreUnchanged) {
 }
 
 } // namespace
+
+namespace {
+
+// 2e-6 - 1e-6 x = 0, x <= 3, and ten rows 0 <= 0.
+struct SmallSlopeWithZeroRows final : hven::Nlp {
+    static constexpr int kZeroRows = 10;
+    hven::NlpDimensions dimensions() const override { return {1, 1 + kZeroRows, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << 3.0;
+        gl.setConstant(-inf);
+        gl[0] = 0.0;
+        gu.setZero();
+    }
+    double eval_f(hven::ConstVecRef) const override { return 0.0; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g.setZero(); }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g.setZero();
+        g[0] = 2e-6 - 1e-6 * x[0];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef a) const override { a << -1e-6; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef h) const override {
+        h << 0.0;
+    }
+    std::string name() const override { return "SmallSlopeWithZeroRows"; }
+};
+
+} // namespace
+
+// Under `ipm.slack_reset_rule` 0 a row 0 <= 0 completes to max(s, negative_slack_reset), which less
+// s is not the row's value. The proximal phase's two checks behind kInfeasible read the rows as
+// evaluated. Read the other way, the ten rows are violated by 5e-5 each: the point counts as that
+// far outside its constraints, and the test passes although x = 2 satisfies them all.
+TEST(RestorationVerdict, TheProximalChecksReadTheRowsAsEvaluatedAfterTheSlackReset) {
+    constexpr int rows = SmallSlopeWithZeroRows::kZeroRows;
+    const auto program = hven::detail::make_nlp_program(std::make_shared<SmallSlopeWithZeroRows>());
+    ASSERT_EQ(program->equal_cons_, 1);
+    ASSERT_EQ(program->inequal_cons_, rows);
+    const int dim = 1 + rows + 1 + rows; // primals, slacks, equalities, inequalities
+
+    const Eigen::VectorXd g = Eigen::VectorXd::Zero(rows);
+    Eigen::VectorXd xsl = Eigen::VectorXd::Zero(dim);
+    xsl.segment(1, rows).setConstant(1e-9);
+    Eigen::VectorXd slacks = xsl.segment(1, rows);
+    Eigen::VectorXd completed = g;
+    hven::detail::apply_reset_slacks(slacks, completed, rows, 5e-5);
+    ASSERT_EQ(completed, Eigen::VectorXd::Constant(rows, 5e-5)) << "PREMISE";
+    Eigen::VectorXd rhs = Eigen::VectorXd::Zero(dim);
+    rhs[1 + rows] = 2e-6;
+    rhs.tail(rows) = completed;
+
+    hven::detail::BoundSet bounds;
+    bounds.upper_idx_ = Eigen::VectorXi::Zero(1);
+    bounds.upper_val_ = Eigen::VectorXd::Constant(1, 3.0);
+    IpmSolverImpl solver;
+    NestedRestorationProbe::enter_proximal(solver, *program, bounds, g);
+
+    EXPECT_EQ(NestedRestorationProbe::declared_violation(solver, xsl, rhs), 2e-6);
+
+    hven::SpMatRM kkt(dim, dim);
+    kkt.insert(0, 1 + rows) = -1e-6; // the equality's derivative
+    kkt.makeCompressed();
+    EXPECT_FALSE(NestedRestorationProbe::confirms(solver, xsl, rhs, kkt));
+    kkt.coeffRef(0, 1 + rows) = 0.0;
+    EXPECT_TRUE(NestedRestorationProbe::confirms(solver, xsl, rhs, kkt)) << "without a slope";
+}
+
+// In an active proximal restoration iteration the evaluation keeps the inequality values for the
+// violation test: seeded with 7 before the solve, the line resto_ig_scratch_ = v_rhs.iq_cons()
+// leaves the constant -2e-6 there at the first active hook.
+TEST(NestedRestorationSolver, TheActiveProximalEvaluationKeepsTheInequalityValues) {
+    hven::IpmOptions o;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    o.advanced.max_restoration_entries = 1;
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    NestedRestorationProbe::seed_resto_ig_scratch(impl, 7.0);
+    int active = 0;
+    double first_value = std::numeric_limits<double>::quiet_NaN();
+    using Vector = Eigen::Ref<const Eigen::VectorXd>;
+    solver.set_kkt_hook(
+        [&](int, double, const Vector &, double, const Vector &, const Vector &, hven::SpMatRM &) {
+            if (NestedRestorationProbe::restoration_active(impl) && active++ == 0)
+                first_value = NestedRestorationProbe::resto_ig_scratch(impl);
+            return 0;
+        });
+    const auto program =
+        hven::detail::make_nlp_program(std::make_shared<InfeasibleCircleWithSlackInequality>());
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(1.0, 0.5));
+    EXPECT_GE(r.counters.restoration_entries, 1) << r.message;
+    EXPECT_GT(active, 0) << "vacuous: no active restoration iteration was hooked";
+    EXPECT_DOUBLE_EQ(first_value, -2.0e-6);
+}
