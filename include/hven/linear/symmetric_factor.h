@@ -49,15 +49,10 @@ namespace hven::linear {
 
 namespace detail {
 
-// The backend factorization session (Pardiso's phase-driven handle on MKL
-// platforms; Accelerate's symbolic/numeric factorization pair on Apple).
-// Deliberately incomplete here: no backend type reaches this header, so
-// consumers never need MKL's or Accelerate's headers on their include path.
-// The name is backend-NEUTRAL on purpose: exactly one concrete definition of
-// this type is ever compiled into a given build (src/linear/ picks the
-// platform's implementation the same way DenseSymmetricFactor's backend split
-// does), so both backends' session headers define a class with this exact
-// name rather than a backend-qualified one that would leak here.
+// A sparse solver's session: one analysis and its numerics, as this class reaches it
+// (detail/linear/factor_session.h). Deliberately incomplete here: no backend type reaches
+// this header, so consumers never need MKL's or Accelerate's headers on their include
+// path. Which solver implements it is the build's platform (src/linear/).
 class FactorSession;
 
 // The dense arm's session (detail/linear/dense_session.h): a column-major
@@ -203,7 +198,7 @@ inline constexpr int kDenseFallbackAnalyzeFailed = std::numeric_limits<int>::min
 // dense arm found the matrix exactly singular: no numerics, arm kDense,
 // InertiaEvidence::numerically_singular set. INT_MIN + 2, a value neither
 // backend returns as a status: NOT INT_MIN + 1, which is Accelerate's
-// SparseStatusReleased (-INT_MAX), a hard error (symmetric_factor_accelerate.cpp
+// SparseStatusReleased (-INT_MAX), a hard error (accelerate_backend.cpp
 // static_asserts the separation).
 inline constexpr int kDenseSingular = std::numeric_limits<int>::min() + 2;
 

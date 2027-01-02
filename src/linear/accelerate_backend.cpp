@@ -316,7 +316,8 @@ FactorEvidence factor_evidence_of(const AccelerateSession &session) {
 // solve_partial expects. Written as an explicit switch (not a bare
 // static_cast) even though the two enums' declared orders already agree, so
 // a future reordering of either one fails to compile here instead of
-// silently swapping which subfactor a phase solves against.
+// silently swapping which subfactor a phase solves against. The contract has refused
+// any value outside the enum.
 SubfactorPhase accelerate_phase_of(SymmetricFactor::SolvePhase phase) {
     switch (phase) {
     case SymmetricFactor::SolvePhase::kForward:
@@ -324,10 +325,9 @@ SubfactorPhase accelerate_phase_of(SymmetricFactor::SolvePhase phase) {
     case SymmetricFactor::SolvePhase::kDiagonal:
         return SubfactorPhase::kDiagonal;
     case SymmetricFactor::SolvePhase::kBackward:
-        return SubfactorPhase::kBackward;
+        break;
     }
-    throw std::invalid_argument(fmt::format(
-        "SymmetricFactor::solve_partial: unknown solve phase ({})", static_cast<int>(phase)));
+    return SubfactorPhase::kBackward;
 }
 
 class AccelerateFactorSession final : public FactorSession {
@@ -351,13 +351,6 @@ class AccelerateFactorSession final : public FactorSession {
         session_.solve_partial(accelerate_phase_of(phase), b, x);
         return SolveInfo{};
     }
-
-    // Unconditionally false on Accelerate: perturbation evidence is entirely
-    // absent on this backend (evidence_of() never populates perturbed_pivots),
-    // so composability of the partial-solve stages is unverifiable by
-    // construction, not merely uninvestigated. This is the frozen contract's
-    // conservative rung -- never a fabricated true.
-    bool supports_partial_solve(const SymmetricFactor::Options &) const override { return false; }
 
     InertiaEvidence inertia() const override { return evidence_of(session_); }
     FactorEvidence factor_evidence() const override { return factor_evidence_of(session_); }
@@ -402,7 +395,13 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
 } // namespace
 
 const FactorBackend &platform_backend() noexcept {
-    static constexpr FactorBackend kAccelerate{&validate, &make_session};
+    // supports_partial_solve() is unconditionally false on Accelerate: perturbation
+    // evidence is entirely absent on this backend (evidence_of() never populates
+    // perturbed_pivots), so composability of the partial-solve stages is unverifiable by
+    // construction, not merely uninvestigated. This is the frozen contract's conservative
+    // rung -- never a fabricated true.
+    static constexpr FactorBackend kAccelerate{&validate, &make_session,
+                                               /*may_support_partial_solve=*/false};
     return kAccelerate;
 }
 

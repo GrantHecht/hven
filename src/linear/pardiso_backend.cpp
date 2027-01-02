@@ -414,6 +414,7 @@ FactorEvidence factor_evidence_of(const PardisoSession &session) {
     return evidence;
 }
 
+// The contract has refused any value outside the enum.
 int pardiso_phase_of(SymmetricFactor::SolvePhase phase) {
     switch (phase) {
     case SymmetricFactor::SolvePhase::kForward:
@@ -421,10 +422,9 @@ int pardiso_phase_of(SymmetricFactor::SolvePhase phase) {
     case SymmetricFactor::SolvePhase::kDiagonal:
         return 332;
     case SymmetricFactor::SolvePhase::kBackward:
-        return 333;
+        break;
     }
-    throw std::invalid_argument(fmt::format(
-        "SymmetricFactor::solve_partial: unknown solve phase ({})", static_cast<int>(phase)));
+    return 333;
 }
 
 class PardisoFactorSession final : public FactorSession {
@@ -560,7 +560,8 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
 } // namespace
 
 const FactorBackend &platform_backend() noexcept {
-    static constexpr FactorBackend kPardiso{&validate, &make_session};
+    static constexpr FactorBackend kPardiso{&validate, &make_session,
+                                            /*may_support_partial_solve=*/true};
     return kPardiso;
 }
 

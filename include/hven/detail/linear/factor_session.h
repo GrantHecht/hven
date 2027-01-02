@@ -10,6 +10,11 @@
 // A FactorSession is one analysis and the numerics computed against it. It is the unit
 // of sharing: an engine and the handles emitted from it co-own one. Not internally
 // synchronized -- see the thread-safety note on the public class.
+//
+// Lifecycle. A new session (make_session, fresh) is not analyzed: dimension() is 0 and
+// it has no numerics. analyze() is called at most once on a session; one whose analyze()
+// threw is discarded, never used again. After a successful analyze(), dimension() is the
+// matrix's row count and stays it. The contract reads dimension() 0 as "not analyzed".
 
 #include <cstdint>
 #include <memory>
@@ -27,7 +32,7 @@ class FactorSession {
     FactorSession(const FactorSession &) = delete;
     FactorSession &operator=(const FactorSession &) = delete;
 
-    /// @brief The symbolic phase.
+    /// @brief The symbolic phase. May set dimension() even when it then throws.
     /// @throws std::runtime_error Carrying the solver's error code on failure.
     virtual void analyze(const SpMatRM &A) = 0;
 
@@ -35,7 +40,10 @@ class FactorSession {
     // success. A failure leaves no usable numerics and does not advance the epoch.
     virtual int factorize(const SpMatRM &A) = 0;
 
-    // Called before each full solve, ahead of the call that may throw.
+    // A full solve is two calls: before_solve(), then solve(). The first does what must be
+    // done even for a solve that then throws (MKL: note a solve the analysis cannot serve
+    // on its thread count). The test builds' throw injector stands between the two, in
+    // place of solve(), which is why solve() does not do this itself.
     virtual void before_solve() const {}
 
     // Full solve. `b` and `x` are contiguous column-major buffers of dimension() * nrhs
@@ -47,8 +55,9 @@ class FactorSession {
                                     double *x) const = 0;
 
     // Whether the three stages of solve_partial() compose to a solve on these numerics,
-    // under the engine's options. Never true where that is not known.
-    virtual bool supports_partial_solve(const SymmetricFactor::Options &opts) const = 0;
+    // under the engine's options. Never true where that is not known. Asked only of a
+    // solver whose FactorBackend::may_support_partial_solve is set.
+    virtual bool supports_partial_solve(const SymmetricFactor::Options &) const { return false; }
 
     // The evidence of the current factorization.
     virtual InertiaEvidence inertia() const = 0;
@@ -67,7 +76,8 @@ class FactorSession {
     virtual void set_threads(int) noexcept {}
     virtual std::optional<int> shared_thread_count() const noexcept { return std::nullopt; }
 
-    // False when a factorization under `opts` needs a new analysis.
+    // False when a factorization under `opts` needs a new analysis. It speaks about the
+    // options only: a session not yet analyzed may answer true.
     virtual bool analysis_serves(const SymmetricFactor::Options &) const { return true; }
 
     // The thread count the AnalysisTally key carries; 0 where no analysis depends on it.
@@ -100,6 +110,11 @@ struct FactorBackend {
     // the engine's epoch sequence.
     std::shared_ptr<FactorSession> (*make_session)(const SymmetricFactor::Options &opts,
                                                    std::uint64_t initial_epoch);
+
+    // False where no session of this solver ever answers supports_partial_solve() true.
+    // The contract then answers without reading the session, which a co-owner may be
+    // refactorizing.
+    bool may_support_partial_solve;
 };
 
 // The sparse solver of this build, defined by its backend file.

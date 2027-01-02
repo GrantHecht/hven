@@ -637,6 +637,10 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
     //
     // A moved count leaves the analysis owed (analysis_serves): an unanalyzed session takes
     // the old one's place first, so a failure leaves no numerics behind here either.
+    //
+    // Kept apart from the platform path of factorize(): a fallback analysis is not tallied
+    // (AnalysisTally), the backend's test observers do not see it, and its failure is
+    // reported rather than thrown.
     FactorizeOutcome outcome;
     if (session_ && !session_->analysis_serves(dense_->options())) {
         session_ = detail::platform_backend().make_session(dense_->options(), epoch());
@@ -774,7 +778,10 @@ SolveInfo SymmetricFactor::solve_partial(SolvePhase phase, ConstVecRef rhs, VecR
 }
 
 bool SymmetricFactor::supports_partial_solve() const {
-    return has_usable_numerics() && !dense_active_ && session_->supports_partial_solve(opts_);
+    // dense_active_ before anything that reads a session: a moved-from engine keeps the
+    // flag and has neither session.
+    return detail::platform_backend().may_support_partial_solve && !dense_active_ &&
+           has_usable_numerics() && session_->supports_partial_solve(opts_);
 }
 
 InertiaEvidence SymmetricFactor::inertia() const {
