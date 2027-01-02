@@ -20,10 +20,10 @@
 // the rules documented in funnel_acceptance.h:
 //   init:  τ = max(τ̄, κ̄·θ₀),        τ̄ = 1.0 (kFunnelInitialUpperBound),
 //                                      κ̄ = 1.5 (kFunnelInfeasibilityFactor)
-//   H-type verdict:  θ_trial ≤ τ  AND  θ_trial ≤ β·τ,  β = 0.9999 (kFunnelBeta)
+//   H-type verdict:  θ_trial ≤ τ  AND  θ_trial ≤ β·τ,  β = 0.9999 (kIpmFunnelBeta)
 //   update (accepted H-type, strategy 1):
 //     θ_trial ≤ θ_current:  τ⁺ = max(β·τ, κ·θ_current + (1−κ)·θ_trial)
-//     else:                 τ⁺ = β·τ,             κ = 0.5 (kFunnelKappa)
+//     else:                 τ⁺ = β·τ,             κ = 0.5 (kIpmFunnelKappa)
 //
 // UNITY RULE: anonymous namespace does not protect names against the unity
 // build — every helper here is prefixed Funnel* to stay globally unique across
@@ -43,9 +43,9 @@
 namespace {
 
 using hven::detail::FunnelAcceptance;
-using hven::detail::kFunnelBeta;
 using hven::detail::kFunnelInitialUpperBound;
-using hven::detail::kFunnelKappa;
+using hven::detail::kIpmFunnelBeta;
+using hven::detail::kIpmFunnelKappa;
 using hven::detail::kThetaMaxFact;
 using hven::detail::kThetaMinFact;
 using HvenTest::pm;
@@ -126,14 +126,14 @@ TEST(FunnelAcceptance, TrialOutsideFunnelRejectsAndLeavesWidth) {
 TEST(FunnelAcceptance, SufficientDecreaseBoundaryPasses) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, 4.0, 10.0);         // τ = 6.0
-    const double threshold = kFunnelBeta * 6.0; // = 5.9994
+    const double threshold = kIpmFunnelBeta * 6.0; // = 5.9994
     EXPECT_TRUE(FunnelHType(a, /*theta_current=*/6.0, /*theta_trial=*/threshold));
 }
 
 TEST(FunnelAcceptance, SufficientDecreaseBoundaryFailsJustAbove) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, 4.0, 10.0);                    // τ = 6.0
-    const double just_above = kFunnelBeta * 6.0 * 1.00001; // ≈ 5.99946, still ≤ 6.0
+    const double just_above = kIpmFunnelBeta * 6.0 * 1.00001; // ≈ 5.99946, still ≤ 6.0
     ASSERT_LE(just_above, 6.0);                            // guard: still inside the funnel
     EXPECT_FALSE(FunnelHType(a, /*theta_current=*/6.0, /*theta_trial=*/just_above));
     EXPECT_DOUBLE_EQ(a.funnel_width(), 6.0); // rejected ⇒ width unchanged
@@ -151,7 +151,7 @@ TEST(FunnelAcceptance, WidthUpdateFloorDominates) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
     ASSERT_TRUE(FunnelHType(a, /*theta_current=*/4.0, /*theta_trial=*/2.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelBeta * 6.0); // 5.9994
+    EXPECT_DOUBLE_EQ(a.funnel_width(), kIpmFunnelBeta * 6.0); // 5.9994
 }
 
 // KLV 2026 Eq. (13) under the experimental `ipm.line_search_alpha_min`
@@ -174,7 +174,7 @@ TEST(FunnelAcceptance, PublishedWidthUpdateIsKlvEquation13) {
     FunnelAcceptance b; // off: strategy 1
     FunnelPrimeRejecting(b, 4.0, 10.0);
     ASSERT_TRUE(FunnelHType(b, 2.0, 2.0));
-    EXPECT_DOUBLE_EQ(b.funnel_width(), kFunnelBeta * 6.0);
+    EXPECT_DOUBLE_EQ(b.funnel_width(), kIpmFunnelBeta * 6.0);
 }
 
 // Convex-combination branch dominates. τ = 150.0, β·τ = 0.9999·150 = 149.985.
@@ -185,8 +185,8 @@ TEST(FunnelAcceptance, WidthUpdateConvexCombinationDominates) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, /*theta0=*/100.0, /*trial_outside=*/200.0); // τ = 150.0
     ASSERT_TRUE(FunnelHType(a, /*theta_current=*/150.0, /*theta_trial=*/149.98));
-    const double expected =
-        std::max(kFunnelBeta * 150.0, kFunnelKappa * 150.0 + (1.0 - kFunnelKappa) * 149.98);
+    const double expected = std::max(kIpmFunnelBeta * 150.0,
+                                     kIpmFunnelKappa * 150.0 + (1.0 - kIpmFunnelKappa) * 149.98);
     EXPECT_DOUBLE_EQ(a.funnel_width(), expected); // 149.99
     EXPECT_LT(a.funnel_width(), 150.0);
 }
@@ -198,7 +198,7 @@ TEST(FunnelAcceptance, WidthUpdateTrialAboveCurrentUsesFloor) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
     ASSERT_TRUE(FunnelHType(a, /*theta_current=*/2.0, /*theta_trial=*/4.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelBeta * 6.0); // 5.9994
+    EXPECT_DOUBLE_EQ(a.funnel_width(), kIpmFunnelBeta * 6.0); // 5.9994
 }
 
 // Pinning test — the ONE residual re-widening edge (funnel_acceptance.h
@@ -319,14 +319,14 @@ TEST(FunnelAcceptance, WidthMonotoneNonIncreasingAcrossSequence) {
         const double now = a.funnel_width();
         EXPECT_LT(now, prev);                      // strictly decreasing
         EXPECT_GT(now, 0.0);                       // never collapses to ≤ 0
-        EXPECT_DOUBLE_EQ(now, kFunnelBeta * prev); // exact factor-β shrink
+        EXPECT_DOUBLE_EQ(now, kIpmFunnelBeta * prev); // exact factor-β shrink
         prev = now;
     }
 }
 
 // ===========================================================================
 // Restoration-exit test (Uno FunnelMethod): funnel-membership(θ_trial) AND
-// θ_trial ≤ β·θ_ref. β = kFunnelBeta = 0.9999. The two halves reject
+// θ_trial ≤ β·θ_ref. β = kIpmFunnelBeta = 0.9999. The two halves reject
 // independently — this section walks both.
 // ===========================================================================
 
@@ -361,7 +361,7 @@ TEST(FunnelAcceptance, ExitTestRelativeHalfRejects) {
 TEST(FunnelAcceptance, ExitTestRelativeBoundaryInclusive) {
     FunnelAcceptance a;
     FunnelPrimeRejecting(a, 100.0, 200.0); // τ = 150.0
-    const double threshold = kFunnelBeta * 10.0;
+    const double threshold = kIpmFunnelBeta * 10.0;
     EXPECT_TRUE(
         a.is_infeasibility_sufficiently_reduced(pm(10.0, 0.0, 0.0), pm(threshold, 0.0, 0.0)));
     EXPECT_FALSE(a.is_infeasibility_sufficiently_reduced(pm(10.0, 0.0, 0.0),
@@ -374,7 +374,7 @@ TEST(FunnelAcceptance, ExitTestRelativeBoundaryInclusive) {
 // its width is structurally frozen; the single-instance design STASHES the
 // optimality width at entry (reinitializing a fresh feasibility-phase width) and
 // RESTORES it at exit before applying the re-base κ·τ + (1−κ)·θ_exit,
-// κ = kFunnelKappa = 0.5. Entry/exit are throw-guarded against mis-ordering.
+// κ = kIpmFunnelKappa = 0.5. Entry/exit are throw-guarded against mis-ordering.
 // ===========================================================================
 
 // Entry stashes the optimality width and reinitializes the working width to the
@@ -399,7 +399,8 @@ TEST(FunnelAcceptance, NotifySwitchToOptimalityReBasesRestoredWidth) {
     a.notify_switch_to_feasibility(pm(5.0, 0.0, 0.0)); // stash 6.0, working → +∞
     a.notify_switch_to_optimality(pm(2.0, 0.0, 0.0));
     EXPECT_FALSE(a.in_feasibility_phase());
-    EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelKappa * 6.0 + (1.0 - kFunnelKappa) * 2.0); // 4.0
+    EXPECT_DOUBLE_EQ(a.funnel_width(),
+                     kIpmFunnelKappa * 6.0 + (1.0 - kIpmFunnelKappa) * 2.0); // 4.0
 }
 
 // Verbatim convex combination with no guard: an exit infeasibility ABOVE the
@@ -410,7 +411,8 @@ TEST(FunnelAcceptance, NotifySwitchToOptimalityAllowsReWidening) {
     FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
     a.notify_switch_to_feasibility(pm(5.0, 0.0, 0.0));
     a.notify_switch_to_optimality(pm(10.0, 0.0, 0.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelKappa * 6.0 + (1.0 - kFunnelKappa) * 10.0); // 8.0
+    EXPECT_DOUBLE_EQ(a.funnel_width(),
+                     kIpmFunnelKappa * 6.0 + (1.0 - kIpmFunnelKappa) * 10.0); // 8.0
     EXPECT_GT(a.funnel_width(), 6.0);
 }
 
@@ -480,7 +482,7 @@ TEST(FunnelAcceptance, ReturnPutsTheOriginalThetaBoundsBack) {
     FunnelPrimeRejecting(a, 0.0, 2.0);
     EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase derives its own pair";
     a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
-    EXPECT_EQ(a.funnel_width(), kFunnelKappa * 7.5e4 + (1.0 - kFunnelKappa) * 2.0e4);
+    EXPECT_EQ(a.funnel_width(), kIpmFunnelKappa * 7.5e4 + (1.0 - kIpmFunnelKappa) * 2.0e4);
     EXPECT_EQ(a.theta_min(), kThetaMinFact * 5.0e4);
     EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
     EXPECT_TRUE(FunnelHType(a, 2.0e4, 1.5e4));

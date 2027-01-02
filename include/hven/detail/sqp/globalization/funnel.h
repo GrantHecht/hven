@@ -101,15 +101,11 @@ inline constexpr double kFunnelDelta = 0.999;
 /// Table 1 = 1e-4).
 inline constexpr double kFunnelSigma = 1.0e-4;
 
-/// beta and kappa live one level down, in detail::, unlike their five KLV
-/// siblings above: the IPM engine's funnel (detail/ipm/globalization/
-/// funnel_acceptance.h) already defines hven::detail::kFunnelBeta and
-/// hven::detail::kFunnelKappa WITH A DIFFERENT BETA (0.9999 vs 0.99 here),
-/// so leaving these at namespace scope would be an ODR violation the linker
-/// resolves silently. detail:: nesting is the sanctioned collision mechanism
-/// for the two engines' internal names (never new top-level namespaces); the
-/// five non-colliding siblings stay put so this deviation from the verbatim
-/// import is exactly as large as the collision that forces it.
+// The interior-point engine's funnel (detail/ipm/globalization/funnel_acceptance.h) has its own
+// beta and kappa, kIpmFunnelBeta and kIpmFunnelKappa, with another beta (0.9999; 0.99 here). The
+// two sets share a namespace, so they must not share names: two inline variables of one name and
+// different values break the one-definition rule.
+
 /// beta in (0,1): funnel sufficient-decrease margin (Eq. (12)). KLV Table 1 has 0.99 in the
 /// preprint and 0.999 in the journal; their Theorem 1 asks only that beta lie in (0,1).
 inline constexpr double kFunnelBeta = 0.99;
