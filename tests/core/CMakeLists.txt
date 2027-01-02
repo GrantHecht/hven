@@ -12,6 +12,7 @@ set(_hven_core_sources
     test_inf_norm.cpp
     test_layering.cpp
     test_pattern_hash.cpp
+    test_super_scalar_traits.cpp
     test_type_storage.cpp
     test_build_config.cpp
     test_version.cpp
