@@ -13,13 +13,19 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include <hven/core/types.h>
+#include <hven/detail/linear/dense_session.h>
+#include <hven/detail/linear/factor_session.h>
+#include <hven/detail/linear/non_finite_values.h>
 #include <hven/linear/symmetric_factor.h>
 
 namespace {
@@ -329,20 +335,197 @@ TEST(SymmetricFactorFactorEvidence, CollectFactorMflopsAddsTheCostlyFieldOnMkl) 
 #endif
 }
 
-// A moved-from engine holds no factorization: the answer is false, on the dense arm too,
-// where the engine's dense flag outlives the session that was moved out.
-TEST_F(SymmetricFactorEvidenceInvariants, AMovedFromEngineSupportsNoPartialSolve) {
-    for (const auto policy :
-         {hven::linear::DensePolicy::kNever, hven::linear::DensePolicy::kAlways}) {
-        SymmetricFactor::Options opts;
-        opts.dense_policy = policy;
-        SymmetricFactor source(opts);
-        const SpMatRM A = upper_csr(Mat::Identity(1, 1));
-        source.analyze(A);
-        source.factorize(A);
-        const SymmetricFactor target(std::move(source));
-        EXPECT_FALSE(source.supports_partial_solve()); // NOLINT(bugprone-use-after-move)
+// A moved-from engine is an engine without an analysis, for every public member, on the
+// sparse and on the dense arm, after a move construction and after a move assignment. The
+// options it was built with stay with it.
+void expect_no_analysis(SymmetricFactor &engine, const SpMatRM &A, int own_threads) {
+    const Vec b = Vec::Ones(A.rows());
+    const Mat B = Mat::Ones(A.rows(), 2);
+    Vec x(A.rows());
+    Mat X(A.rows(), 2);
+    const std::vector<double> scale(static_cast<std::size_t>(A.rows()), 1.0);
+
+    EXPECT_EQ(engine.threads(), own_threads);
+    EXPECT_EQ(engine.epoch(), 0u);
+    EXPECT_EQ(engine.session_id(), 0u);
+    EXPECT_EQ(engine.inertia().state, InertiaEvidence::State::kUnavailable);
+    EXPECT_FALSE(engine.supports_partial_solve());
+    EXPECT_THROW(engine.solve(b, x), std::logic_error);
+    EXPECT_THROW(engine.solve(B, X), std::logic_error);
+    EXPECT_THROW(engine.solve_partial(SymmetricFactor::SolvePhase::kForward, b, x),
+                 std::logic_error);
+    EXPECT_THROW(engine.share(), std::logic_error);
+    EXPECT_THROW(engine.factorize(A), std::logic_error);
+    EXPECT_THROW(engine.factorize_equilibrated(A, A.rows(), scale.data(), 0.0), std::logic_error);
+    EXPECT_THROW(engine.retake_on_platform(A), std::logic_error);
+    engine.set_threads(4);
+    EXPECT_EQ(engine.threads(), 4);
+}
+
+// The engine is usable again after an analysis of its own, and the move's target keeps the
+// factorization it took over.
+void expect_a_new_analysis_works(SymmetricFactor &source, SymmetricFactor &target,
+                                 const SpMatRM &A) {
+    const Vec b = Vec::Ones(A.rows());
+    Vec before(A.rows());
+    target.solve(b, before);
+    source.analyze(A);
+    ASSERT_EQ(source.factorize(A).status, hven::linear::FactorizeOutcome::Status::kOk);
+    Vec x(A.rows());
+    source.solve(b, x);
+    EXPECT_NE(source.session_id(), target.session_id());
+    Vec after(A.rows());
+    target.solve(b, after);
+    EXPECT_TRUE(before.isApprox(after));
+    EXPECT_TRUE(before.isApprox(x));
+}
+
+SymmetricFactor::Options options_of(hven::linear::DensePolicy policy, int threads) {
+    SymmetricFactor::Options opts;
+    opts.dense_policy = policy;
+    opts.threads = threads;
+    return opts;
+}
+
+hven::linear::FactorArm arm_of(hven::linear::DensePolicy policy) {
+    return policy == hven::linear::DensePolicy::kAlways ? hven::linear::FactorArm::kDense
+                                                        : hven::linear::FactorArm::kSparse;
+}
+
+// The session of the arm `policy` names, as the factor holds it now.
+std::shared_ptr<void> session_of(SymmetricFactor &engine, hven::linear::DensePolicy policy) {
+    using hven::linear::detail::FactorAccess;
+    if (policy == hven::linear::DensePolicy::kAlways) {
+        return FactorAccess::dense(engine);
     }
+    return FactorAccess::session(engine);
+}
+
+constexpr hven::linear::DensePolicy kBothPolicies[] = {hven::linear::DensePolicy::kNever,
+                                                       hven::linear::DensePolicy::kAlways};
+
+TEST_F(SymmetricFactorEvidenceInvariants, AMovedFromEngineAnswersAsOneWithoutAnAnalysis) {
+    const SpMatRM A = upper_csr(spd4());
+    for (const auto policy : kBothPolicies) {
+        // The target starts on the other arm and another thread count.
+        const auto other = policy == hven::linear::DensePolicy::kAlways
+                               ? hven::linear::DensePolicy::kNever
+                               : hven::linear::DensePolicy::kAlways;
+        for (const bool assign : {false, true}) {
+            SCOPED_TRACE(assign);
+            SCOPED_TRACE(static_cast<int>(policy));
+            SymmetricFactor source(options_of(policy, 2));
+            source.analyze(A);
+            const auto outcome = source.factorize(A);
+            // The premise: there was a factorization to move, on the arm this pass names.
+            ASSERT_EQ(outcome.status, hven::linear::FactorizeOutcome::Status::kOk);
+            ASSERT_EQ(outcome.arm, arm_of(policy));
+            const std::uint64_t session = source.session_id();
+            ASSERT_NE(session, 0u);
+
+            SymmetricFactor target(options_of(other, 3));
+            if (assign) {
+                // The target holds a factorization of its own, which the assignment releases.
+                target.analyze(A);
+                ASSERT_EQ(target.factorize(A).arm, arm_of(other));
+                const std::weak_ptr<void> held = session_of(target, other);
+                ASSERT_FALSE(held.expired());
+                target = std::move(source);
+                EXPECT_TRUE(held.expired());
+            } else {
+                SymmetricFactor constructed(std::move(source));
+                target = std::move(constructed);
+            }
+            EXPECT_EQ(target.session_id(), session);
+            EXPECT_EQ(target.threads(), 2);
+            expect_no_analysis(source, A, 2); // NOLINT(bugprone-use-after-move)
+            EXPECT_EQ(target.threads(), 2);
+            expect_a_new_analysis_works(source, target, A);
+            // The target has the source's options: its next analysis takes the source's arm.
+            target.analyze(A);
+            EXPECT_EQ(target.factorize(A).arm, arm_of(policy));
+        }
+    }
+}
+
+TEST_F(SymmetricFactorEvidenceInvariants, ASelfMoveKeepsTheFactorization) {
+    const SpMatRM A = upper_csr(spd4());
+    const Vec b = Vec::Ones(A.rows());
+    for (const auto policy : kBothPolicies) {
+        SCOPED_TRACE(static_cast<int>(policy));
+        SymmetricFactor engine(options_of(policy, 2));
+        engine.analyze(A);
+        ASSERT_EQ(engine.factorize(A).status, hven::linear::FactorizeOutcome::Status::kOk);
+        Vec before(A.rows());
+        engine.solve(b, before);
+        const std::uint64_t session = engine.session_id();
+        const std::uint64_t epoch = engine.epoch();
+
+        SymmetricFactor &same = engine; // by a name the compiler does not see through
+        engine = std::move(same);
+
+        EXPECT_EQ(engine.session_id(), session);
+        EXPECT_EQ(engine.epoch(), epoch);
+        EXPECT_EQ(engine.threads(), 2);
+        Vec after(A.rows());
+        ASSERT_NO_THROW(engine.solve(b, after));
+        EXPECT_TRUE(before.isApprox(after));
+        EXPECT_EQ(engine.factorize(A).status, hven::linear::FactorizeOutcome::Status::kOk);
+    }
+}
+
+// A handle co-owns the factorization: it solves the same system after the engine that emitted
+// it has been moved from, analyzed another matrix, and the move's target is gone.
+TEST_F(SymmetricFactorEvidenceInvariants, ASharedHandleOutlivesTheMovedEngine) {
+    const SpMatRM A = upper_csr(spd4());
+    const SpMatRM other = upper_csr(Mat(2.0 * spd4()));
+    const Vec b = Vec::Ones(A.rows());
+    for (const auto policy : kBothPolicies) {
+        SCOPED_TRACE(static_cast<int>(policy));
+        SymmetricFactor source(options_of(policy, 2));
+        source.analyze(A);
+        ASSERT_EQ(source.factorize(A).status, hven::linear::FactorizeOutcome::Status::kOk);
+        const auto handle = source.share();
+        Vec before(A.rows());
+        handle->solve(b, before);
+        {
+            const SymmetricFactor target(std::move(source));
+            source.analyze(other); // NOLINT(bugprone-use-after-move)
+            ASSERT_EQ(source.factorize(other).status, hven::linear::FactorizeOutcome::Status::kOk);
+        }
+        Vec after(A.rows());
+        handle->solve(b, after);
+        EXPECT_TRUE(before.isApprox(after));
+    }
+}
+
+// A refused matrix is a fact about the factorization that moved away, not about what is left.
+TEST_F(SymmetricFactorEvidenceInvariants, AMovedFromEngineForgetsARefusedMatrix) {
+    const SpMatRM A = upper_csr(spd4());
+    SpMatRM bad = A;
+    bad.valuePtr()[0] = std::numeric_limits<double>::quiet_NaN();
+    SymmetricFactor source(SymmetricFactor::Options{});
+    source.analyze(A);
+    const auto outcome = source.factorize(bad);
+    // The premise: the failure is the refusal of the matrix's values, and a solve says so.
+    ASSERT_EQ(outcome.status, hven::linear::FactorizeOutcome::Status::kBackendError);
+    ASSERT_EQ(outcome.backend_code, hven::linear::detail::kNonFiniteValues);
+    Vec x(4);
+    const auto message_of_a_solve = [&x](const SymmetricFactor &engine) {
+        try {
+            engine.solve(Vec::Ones(4), x);
+        } catch (const std::logic_error &e) {
+            return std::string(e.what());
+        }
+        return std::string("solved");
+    };
+    ASSERT_NE(message_of_a_solve(source).find("was refused"), std::string::npos);
+
+    const SymmetricFactor target(std::move(source));
+    // NOLINTNEXTLINE(bugprone-use-after-move)
+    EXPECT_NE(message_of_a_solve(source).find("before a successful factorize()"), std::string::npos)
+        << message_of_a_solve(source);
+    EXPECT_NE(message_of_a_solve(target).find("was refused"), std::string::npos);
 }
 
 } // namespace

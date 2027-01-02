@@ -163,6 +163,11 @@ struct FactorAccess {
     static std::shared_ptr<FactorSession> &session(SymmetricFactor &factor) noexcept {
         return factor.session_;
     }
+
+    // The dense arm's session. A test sees through it that a factor released it.
+    static std::shared_ptr<DenseSession> &dense(SymmetricFactor &factor) noexcept {
+        return factor.dense_;
+    }
 };
 
 } // namespace hven::linear::detail

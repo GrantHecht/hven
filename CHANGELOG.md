@@ -4,6 +4,9 @@
 
 #### What changes for you
 
+- A `hven::linear::SymmetricFactor` that was moved from now answers as one without an analysis
+  for every member. Before, most members of a moved-from factor that had used dense
+  factorization read through a null pointer, and could end the process.
 - SQP: clearing the iteration callback from inside it during a feasibility restoration no longer
   makes `solve()` throw `std::bad_function_call`, and asking for a smaller payload (or the top
   level only) from inside the callback now holds from the next event, restoration included.

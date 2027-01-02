@@ -194,6 +194,8 @@ else
         -D__APPLE__ -isystem "${GTEST_INCLUDE}"
     check_one "${REPO_ROOT}/tests/linear/test_symmetric_factor_pardiso_only_options.cpp" \
         -D__APPLE__ -isystem "${GTEST_INCLUDE}"
+    check_one "${REPO_ROOT}/tests/linear/test_symmetric_factor_handles.cpp" \
+        -D__APPLE__ -isystem "${GTEST_INCLUDE}"
     check_one "${REPO_ROOT}/tests/kkt/test_factor_failure_class.cpp" \
         -D__APPLE__ -isystem "${GTEST_INCLUDE}"
     check_one "${REPO_ROOT}/tests/kkt/test_factor_backend_double.cpp" \
