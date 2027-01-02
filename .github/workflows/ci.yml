@@ -572,22 +572,59 @@ jobs:
     # were expected and were treated as findings about the Accelerate
     # backend, not this workflow; the lane has since run green repeatedly
     # -- see docs/ci.md for how the first run's findings got folded back in.
-    if: github.event_name != 'schedule'
+    name: ${{ matrix.name }}
     runs-on: macos-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(format('[{0}{1}{2}]',
+          (github.event_name != 'schedule') && '{"name":"macos-clang-release","compiler":"llvm","artifact_suffix":""}' || '',
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          github.event.pull_request.draft == false)) && github.event_name != 'schedule' && ',' || '',
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          github.event.pull_request.draft == false)) && '{"name":"macos-appleclang-release","compiler":"appleclang","artifact_suffix":"-appleclang"}' || ''
+          )) }}
     steps:
       - uses: actions/checkout@v4
         with: {submodules: recursive}
 
       - name: Install ninja and ccache
-        # AppleClang (the Xcode Command Line Tools' compiler) is used as-is
-        # via CMAKE_CXX_COMPILER left unset in the macos-clang-release
-        # preset -- no LLVM to install. Accelerate ships with the OS, so
-        # there is no package-install step for the sparse backend either;
-        # cmake/FindAccelerateSparse.cmake finds it via the SDK's default
-        # framework search path.
-        run: brew install ninja ccache
+        # Homebrew's unversioned llvm formula is 23; pin the major version.
+        # llvm@22 is installed only for the LLVM clang matrix entry.
+        # Accelerate ships with the OS, so there is no package-install step
+        # for the sparse backend either; cmake/FindAccelerateSparse.cmake
+        # finds it via the SDK's default framework search path.
+        run: |
+          brew install ninja ccache
+          if [ "${{ matrix.compiler }}" = "llvm" ]; then
+            brew install llvm@22
+          fi
+
+      - name: Select the compiler for this matrix entry
+        # Both entries export the compiler paths here, so the version report,
+        # cache key, Configure and install smoke below all name the compiler
+        # that is really used. The LLVM entry uses Homebrew's llvm@22 by full
+        # path (the preset leaves CMAKE_C(XX)_COMPILER unset because the
+        # Homebrew prefix differs by machine); the Apple entry uses the Xcode
+        # Command Line Tools' clang and clang++.
+        run: |
+          if [ "${{ matrix.compiler }}" = "llvm" ]; then
+            cc="$(brew --prefix llvm@22)/bin/clang"
+            cxx="$(brew --prefix llvm@22)/bin/clang++"
+          else
+            cc="$(xcrun --find clang)"
+            cxx="$(xcrun --find clang++)"
+          fi
+          echo "HVEN_CI_CC=$cc" >> "$GITHUB_ENV"
+          echo "HVEN_CI_CXX=$cxx" >> "$GITHUB_ENV"
+
+      - name: Report compiler version
+        run: '"$HVEN_CI_CXX" --version'
 
       # ONE SOURCE for this job's machine label, exported to every later step.
       # It has two consumers and they must agree: the Test step, where the
@@ -636,7 +673,8 @@ jobs:
             echo "CCACHE_COMPILERCHECK=%compiler% --version"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
           } >> "$GITHUB_ENV"
-          echo "key=ccache-macos-$(clang++ --version | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          compiler="$("$HVEN_CI_CXX" --version | shasum -a 256 | cut -c1-12)"
+          echo "key=ccache-macos-${{ matrix.compiler }}-${compiler}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the compiler cache
         uses: actions/cache/restore@v4
@@ -652,10 +690,16 @@ jobs:
       # CMAKE_OSX_DEPLOYMENT_TARGET is the oldest macOS the README promises: without
       # it the build targets the runner's own system, and a call that older systems
       # do not have compiles here unseen.
+      #
+      # The compiler paths come from HVEN_CI_CC and HVEN_CI_CXX (selected above
+      # for this matrix entry): the preset leaves CMAKE_C(XX)_COMPILER unset
+      # because the Homebrew prefix differs by machine.
       - name: Configure
         run: >-
           cmake --preset macos-clang-release -DHVEN_SIMD_ARCH=apple-m1
           -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          -DCMAKE_C_COMPILER="$HVEN_CI_CC"
+          -DCMAKE_CXX_COMPILER="$HVEN_CI_CXX"
 
       # `id` so the post-Test steps below can condition on THIS step rather
       # than on the default "nothing has failed yet": every one of them needs a
@@ -762,7 +806,10 @@ jobs:
         env:
           HVEN_INSTALL_SMOKE_WORKDIR: ${{ runner.temp }}/hven-install-smoke
           HVEN_INSTALL_SMOKE_JOBS: "3"
-        run: ./scripts/check_install_smoke.sh
+        run: >-
+          ./scripts/check_install_smoke.sh
+          -DCMAKE_C_COMPILER="$HVEN_CI_CC"
+          -DCMAKE_CXX_COMPILER="$HVEN_CI_CXX"
 
       # This one is gated on the smoke step specifically, not on `!cancelled()`
       # alone: it inspects the install tree that step produces, so without a
@@ -848,7 +895,7 @@ jobs:
         if: ${{ !cancelled() && steps.accelerate_report.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: rig-report-accelerate
+          name: rig-report-accelerate${{ matrix.artifact_suffix }}
           path: rig-report-accelerate.txt
           if-no-files-found: error
 
@@ -856,7 +903,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gtest-xml-macos
+          name: gtest-xml-macos${{ matrix.artifact_suffix }}
           path: ${{ runner.temp }}/gtest-xml
           if-no-files-found: warn
 

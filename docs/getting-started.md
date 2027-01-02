@@ -23,8 +23,9 @@ both.
 ### Requirements
 
 - A C++20 compiler. The project is developed with clang.
-- On macOS: 13.3 or newer, with Apple's clang or LLVM clang. GCC cannot read Apple's
-  Accelerate headers. hven is built for 13.3 and tested on macOS 26 and 27.
+- On macOS: 13.3 or newer, with LLVM clang 22 (Homebrew `llvm@22`) or Apple's
+  clang. GCC cannot read Apple's Accelerate headers. hven is built for 13.3
+  and tested on macOS 26 and 27.
 - CMake 3.24 or newer.
 - A sparse linear algebra backend: **Intel MKL** on Linux and Windows, **Apple
   Accelerate** on macOS. hven's CMake finds MKL through `MKLROOT` or
