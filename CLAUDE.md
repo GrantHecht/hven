@@ -355,7 +355,7 @@ no exceptions:
   mechanism is documented in full in `docs/testing.md` — a narrow
   `HVEN_TESTING`-gated point in the Apache-2.0 adapter file that owns the
   contract logic around a backend session (e.g.
-  `src/linear/symmetric_factor_mkl.cpp`), with `HVEN_TESTING` defined
+  `src/linear/symmetric_factor.cpp`), with `HVEN_TESTING` defined
   target-wide on a standalone test executable that recompiles those TUs a
   second time and does not link `hven::hven`, so the production library and
   the ordinary `hven_<component>_tests` executables are never touched by it.
