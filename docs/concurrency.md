@@ -352,6 +352,12 @@ observed to be wrong on some matrices, with no error reported. At 4 to 7 threads
 one exactly singular matrix (a dependent constraint) and on no other. That was with MKL 2026.2; we
 do not know the cause inside MKL, so the limit holds with every MKL version.
 
+**More threads than CPUs.** A count above the number of CPUs the process may use makes solves far
+slower: with 6 threads on 2 CPUs, MKL on Linux, solves took 25 to 35 times as long as on a suitable
+count. The interior-point engine's default counts the process's CPU affinity (`taskset`, a CPU set),
+so it stays within it. It does not see a container's CPU quota. Under a quota, set `common.threads`
+yourself: with a quota of 2 CPUs, 1 or 2 threads were 1.6 to 2 times faster than the default.
+
 **MKL's TBB layer on Windows** (`MKL_USE_TBB`) is not covered by the limit: by Intel's documentation
 MKL ignores the thread counts hven sets there. We have not tested that layer for these faults; use
 the Intel OpenMP layer or the sequential one.
@@ -448,6 +454,11 @@ what the thread settings reach there is in exception 3.
   ([known limitation 36](known-limitations.md)). What exception 3 does not list as
   observed is UNOBSERVED.
 - **Anything on Windows.** UNOBSERVED.
+- **Bit-for-bit repeats where sums change order.** A floating-point sum depends on the order of its
+  terms. If your functions add the pieces of a model in parallel, in an order that changes between
+  runs, the sums differ in their last digits, and so can the solves. Add in a fixed order to cure
+  it. hven's own partitioned evaluation has such a case too: an entry that three or more partitions
+  write ([assembly-protocol.md](assembly-protocol.md), "The scatter and the lock protocol").
 - **Wall-clock under contention.** N solves on N threads contend for memory
   bandwidth and for MKL's own internals; CLAUDE.md §7 makes a co-run's wall-clock
   informational and never quotable against a serial timing. This contract is

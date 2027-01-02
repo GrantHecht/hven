@@ -92,7 +92,8 @@
       "(the sparse factorization and its solves) uses at most 6 of them, whatever the count;\n"    \
       "the limit is Pardiso's alone, and the other parts of hven that take the count are\n"        \
       "given it as set (docs/concurrency.md, \"How many threads a factorization uses\"). On\n"     \
-      "small problems fewer threads can be faster.\n"                                                                                                                                \
+      "small problems fewer threads can be faster. With MKL a count above the CPUs the process\n"  \
+      "may use makes solves far slower. Under a container's CPU quota set the count yourself.\n"  \
       "\n"                                                                                         \
       "On macOS set the environment variable `VECLIB_MAXIMUM_THREADS` before the program\n"        \
       "starts: Accelerate reads the thread count of its sparse factorization from it,\n"           \
