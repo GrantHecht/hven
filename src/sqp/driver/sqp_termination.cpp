@@ -1102,17 +1102,22 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::record_final_attempt(SolveState &st, 
                                                                 MajorOutcome outcome) {
     push_history(st, mj, mj.row);
     const bool interrupted = st.limits.interrupted;
-    const bool stop_return_best = st.limits.stop_return_best;
     push_history(st, mj, mj.row);
     ++st.record.terminal_rows;
     st.limits.interrupted = interrupted;
-    st.limits.stop_return_best = stop_return_best;
     return outcome;
 }
 
-std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index iter) const {
-    const std::string where =
-        at_start_point(st) ? std::string(" at the start point") : fmt::format(" at major {}", iter);
+std::string SqpSolverImpl::point_name(const SolveState &st, Index iter, bool moved) const {
+    if (!at_start_point(st)) {
+        return fmt::format(" at major {}", iter);
+    }
+    return moved ? " at the start point, moved onto its bounds" : " at the start point";
+}
+
+std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index iter,
+                                                    bool moved) const {
+    const std::string where = point_name(st, iter, moved);
     if (!st.iterate.derivative_failure.empty()) {
         return st.iterate.derivative_failure + where;
     }
@@ -1620,15 +1625,25 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
     //   asks stationarity and the products of the bounds once more, with the returned multipliers
     //   and z (after a failed restoration z can be that of its problem), and a scaled solve asks in
     //   the caller's units (acceptable_in_caller_units, one evaluation).
-    // - The two feasibilities are those just written. NaN, where not measured, fails. On a
-    //   column-scaled solve the bounds' part is in the scaled variables, so a point can get the
-    //   label here that misses a bound by more than the tolerance in the caller's units.
-    //   confirm_status_in_caller_units tests the label again after the variables are mapped, so
-    //   that test is no repetition of this one.
+    // - The two feasibilities are in the caller's units (caller_feasibility_i). NaN, where not
+    //   measured, fails. confirm_status_in_caller_units tests the label again after the variables
+    //   are mapped, and catches slopes that cancel in the solver's units.
     // - After a stall in the caller's units the scaled test had passed, which says nothing here:
     //   `caller_guard_acceptable` was read there.
     // - Not in a restoration phase, whose status the solve around it reads.
     const SqpTerminationOptions tier = detail::effective_acceptable_tolerances(opts_);
+    // The result's `feasibility_i`, on a column-scaled solve with the bounds' misses in the
+    // caller's units: x is still the scaled variables here. A NaN is kept.
+    const auto caller_feasibility_i = [&] {
+        const auto &rows = detail::engine_rows(out);
+        if (column_units_ == nullptr || std::isnan(rows.feasibility_i)) {
+            return rows.feasibility_i;
+        }
+        NlpEval at;
+        at.ci = rows.ci;
+        return caller_scale_row_measures(seam.lower(), seam.upper(), at, x, {}, column_units_)
+            .feasibility;
+    };
     // The bounds' price times distance at the returned x and z: evaluate_kkt's rule, z for grad L.
     NlpEval at_z;
     at_z.grad = out.z;
@@ -1638,7 +1653,7 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
         (last_stop_reason_ != StopReason::kCallerStationarityStalled ||
          st.record.caller_guard_acceptable) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
-                                     detail::engine_rows(out).feasibility_i, tier) &&
+                                     caller_feasibility_i(), tier) &&
         (caller_units || (out.stationarity <= tier.acceptable_stationarity_tol &&
                           detail::evaluate_kkt_over(seam.n(), 0, 0, seam.lower(), seam.upper(),
                                                     at_z, x, {}, {}, opts_.common.feasibility_tol)
@@ -1682,7 +1697,7 @@ SqpResult SqpSolverImpl::finish(const SolveState &st, AssemblyEvalSeam &seam, Sq
         if (!stationary || !complementary_within(at_cut.limits.complementarity)) {
             const bool acceptable =
                 detail::sqp_point_acceptable(at_cut, detail::engine_rows(out).feasibility_e,
-                                             detail::engine_rows(out).feasibility_i, tier) &&
+                                             caller_feasibility_i(), tier) &&
                 stationary_within(tier.acceptable_stationarity_tol) &&
                 (!caller_units || complementary_within(tier.acceptable_complementarity_tol));
             publish_stop(StopReason::kNone,
@@ -2039,6 +2054,8 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
                 out.z.array() /= column_units_->array();
             }
         }
+        // solve_impl adds these after a solve that ends in the ordinary way.
+        out.counters.diagnostics.evals_values += column_probe_evals_;
         interrupted_result_ = std::move(out);
         interrupted_ready_ = true;
         last_stop_reason_ = StopReason::kException;

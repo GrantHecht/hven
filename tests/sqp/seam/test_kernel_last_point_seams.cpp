@@ -284,6 +284,54 @@ TEST_F(KernelLastPoint, IsTakenAsAStepWithTheOldMultipliers) {
     EXPECT_NEAR(r.lambda(0), -0.5, 1e-9);
 }
 
+// The model throws something that is no EvaluationError at the trial that the failed subproblem
+// offers: the query was asked, so the partial result counts it.
+TEST_F(KernelLastPoint, AnExceptionOutOfTheModelAtThatTrialCountsTheQuery) {
+    struct Line final : hven::test_support::TwoVariableModel {
+        Line() : TwoVariableModel(0.0, 0.0, 10.0) {}
+        double f(double a, double b) const override { return 0.5 * (a * a + b * b) - a; }
+        Vec g(double a, double b) const override { return pair(a - 1.0, b); }
+        double c(double a, double b) const override { return a + b - 2.0; }
+        Vec row(double, double) const override { return pair(1.0, 1.0); }
+        Vec curvature(double, double, double s, double) const override { return pair(s, s); }
+    } m;
+    SqpOptions o = quiet();
+    o.advanced.warm_full_step = false; // the point is offered only where a trial is judged
+    SqpSolver s(o);
+    SqpSolverAccess::impl(s).use_active_set_kernel(true);
+    const Solved healthy = solve_with(s, hven::detail::problem_ref(m), m.start_point());
+    ASSERT_EQ(healthy.status, SolveStatus::kOptimal) << healthy.message;
+    hven::detail::SqpWarmState warm = hven::detail::SqpWarmAccess::state(healthy.sqp_warm_start);
+    warm.x = m.start_point();
+    warm.lambda_e(0) = 1.0;
+    warm.hot = nullptr;
+    int subproblems = 0;
+    Seam::on_result = [&](int solve, KernelResult &r) {
+        subproblems += solve == 1 ? 1 : 0;
+        if (subproblems == 1) {
+            refuse(r);
+        }
+    };
+    Index points = 0;
+    Index gradients = 0;
+    m.on_evaluation = [&](hven::test_support::Evaluation e) {
+        gradients += e == hven::test_support::Evaluation::kGradient ? 1 : 0;
+        // The first is the start, the second the offered trial.
+        if (e == hven::test_support::Evaluation::kEqualities && ++points == 2) {
+            throw std::runtime_error("model");
+        }
+    };
+    EXPECT_THROW((void)s.solve(hven::detail::problem_ref(m), m.start_point(),
+                               hven::detail::SqpWarmAccess::wrap(std::move(warm))),
+                 std::runtime_error);
+    const SqpCounters c = s.last_result().counters;
+    ASSERT_EQ(points, 2) << "premise";
+    ASSERT_EQ(subproblems, 1) << "premise: no step of an answered subproblem";
+    ASSERT_EQ(c.elastic_activations, 0) << "premise: offered ahead of the ladder";
+    EXPECT_EQ(c.evals_full, gradients);
+    EXPECT_EQ(c.evals_full + c.diagnostics.evals_values, points);
+}
+
 // A step that the radius holds back lets it grow where it is an answer, and not here.
 TEST_F(KernelLastPoint, DoesNotLetTheRadiusGrow) {
     const LineProblem m(0.0, 0.0);

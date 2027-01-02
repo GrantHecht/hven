@@ -4,12 +4,8 @@
 #pragma once
 
 // elastic.h -- the elastic (l1 exact-penalty) tier's subproblem construction.
-// The ELASTIC TIER, WARM SEEDING and REPORTED BOUND MULTIPLIER notes cited
-// below live in sqp/sqp_solver.h, which includes this file at the point
-// the construction stood. Rule of thumb: any "this file"/
-// "this header" reference that does not resolve here resolves in
-// sqp/sqp_solver.h. The bodies of ElasticQp's two member functions and of
-// build_elastic_subproblem / elastic_seed / elastic_project are in
+// The ladder that solves it is src/sqp/driver/sqp_elastic_ladder.cpp. The bodies of ElasticQp's two
+// member functions and of build_elastic_subproblem / elastic_seed / elastic_project are in
 // src/sqp/globalization/soc_elastic_restoration.cpp (with soc.h's and
 // restoration.h's). ONE definition stays inline HERE: set_elastic_penalty --
 // its own note says why.
@@ -102,6 +98,10 @@ inline constexpr double kElasticWeightGainRel = 1e-3;
 /// it.
 inline bool elastic_weight_gain_exhausted(bool has_prev_rung, double prev_rung_bound,
                                           double rung_bound) {
+    // Before both tests: with an infinite bound both sides of the comparison are infinite.
+    if (!std::isfinite(rung_bound)) {
+        return false;
+    }
     if (!has_prev_rung) {
         return true;
     }

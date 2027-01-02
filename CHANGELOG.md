@@ -26,6 +26,24 @@
   a point and no longer moves to one. All this can happen where a variable comes near the largest
   number a double can hold and the model stays finite at infinity, and for the multiplier where
   constraint derivatives are that large.
+- SQP: once a `kStop` or `kStopReturnBest` from your iteration callback has taken effect, what the
+  callback returns on later rows changes nothing. Previously, a different answer on a later row could
+  change the returned point.
+- SQP: `evals_full + evals_values` missed a model evaluation when the callback or a trace sink
+  ended the solve at the row of an accepted step, and when a zero step put equality rows that had
+  been left out back into the subproblem. An exception out of your model could also leave out the
+  trial evaluation it came out of, and one that ended the solve could leave out the evaluations
+  spent on the column factors; the latter are now missing only where the exception comes out of the
+  last measurement and the solve returns an earlier end. Where data of the subproblem was not finite at a point outside a
+  bound by rounding, a failed evaluation of the values at the point moved onto the bound was counted
+  as one with derivatives.
+- SQP with `project_start_point = false`: data of the subproblem that is not finite, for example
+  the Hessian, at a start outside a bound by rounding makes the solve move the start onto the bound.
+  Where the solve ends in that same iteration on a value that is not finite there, the result's
+  message says that the start was moved.
+- SQP with column scaling: `acceptable` now reads the misses of the variable bounds in your units.
+  A point inside the acceptable tolerances in your units could end `numerical_error` or `stalled`
+  because a column factor below 1 made its miss look larger.
 - Interior-point engine, experimental `ipm.relax_inequality_rows`: a solve no longer ends `optimal`
   when an inequality row is violated, as you declared it, by more than `feasibility_tol`. The row
   relaxation is capped by `feasibility_tol`, and a refused point's message says why.

@@ -3966,6 +3966,50 @@ class InfiniteCurvatureModel : public NlpModel {
 };
 } // namespace
 
+namespace {
+// min 0.5 (x0 - 3)^2  s.t.  0 <= x0 <= 10, with a Hessian that is NaN for x0 <= 0.
+class NoHessianOnTheBound : public InfiniteCurvatureModel {
+  public:
+    explicit NoHessianOnTheBound(double x0) : x0_(x0) {}
+    Index n() const override { return 1; }
+    double eval_f(const Vec &x) const override { return 0.5 * (x(0) - 3.0) * (x(0) - 3.0); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0) - 3.0); }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = x(0) <= 0.0 ? std::numeric_limits<double>::quiet_NaN() : s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 1); }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec::Constant(1, x0_); }
+
+  private:
+    double x0_;
+    Vec lo_ = Vec::Zero(1);
+    Vec up_ = Vec::Constant(1, 10.0);
+};
+} // namespace
+
+TEST(SqpSolverQpFailure, TheMessageSaysThatTheStartWasMovedOntoItsBounds) {
+    for (const double x0 : {-1e-17, 0.0}) {
+        SCOPED_TRACE(x0);
+        const NoHessianOnTheBound model(x0);
+        SqpOptions opts;
+        opts.project_start_point = false;
+        SqpSolver driver(opts);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
+        EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart) << sol.message;
+        EXPECT_EQ(sol.x(0), 0.0);
+        EXPECT_EQ(sol.message,
+                  std::string("numerical error: non-finite Lagrangian Hessian entry at the start "
+                              "point") +
+                      (x0 < 0.0 ? ", moved onto its bounds" : ""));
+    }
+}
+
 TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     InfiniteCurvatureModel model;
     SqpOptions opts;
@@ -5683,7 +5727,7 @@ TEST(SqpSolverSoc, SocOutcomeCountersPartitionAttemptsOnHs77) {
 //
 // A QP that returns kInfeasible no longer ends the solve. The SAME
 // subproblem is reformulated with penalized slacks on its violated
-// linearized rows and re-solved (sqp_solver.h's ELASTIC TIER note); the
+// linearized rows and re-solved (sqp_elastic_ladder.cpp); the
 // resulting step goes through the ordinary funnel judgment, and only an
 // EXHAUSTED elastic tier -- rho at its ceiling with the relaxation still
 // materially open and nothing to offer -- ends the solve, now through the
@@ -6014,7 +6058,7 @@ TEST(SqpSolverElastic, ElasticConstructionRelaxesOnlyViolatedRows) {
     // (max(-1, 0 - 0.5) .. min(1, 0 + 0.5)) -- which is the whole reason the
     // radius is folded in by hand instead of passed as
     // QpSolveOverrides::trust_region_radius (which would cap the slacks at Delta too, see
-    // sqp_solver.h's ELASTIC TIER note) -- and [0, violation_l1/sigma_j] on
+    // elastic.h) -- and [0, violation_l1/sigma_j] on
     // the slacks, i.e. an ACTUAL violation of at most violation_l1 each.
     EXPECT_DOUBLE_EQ(e.qp.lower(0), -0.5);
     EXPECT_DOUBLE_EQ(e.qp.upper(0), 0.5);
@@ -6451,7 +6495,7 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
 // SqpOptions::elastic_ladder_early_exit, an OPT-IN lever
 // (default false -- every test above runs unmodified and still spends the
 // full six-rung ladder). See sqp_solver_types.h's own note on the option, and
-// sqp_solver.h's ELASTIC TIER note (THE STALL EARLY-EXIT paragraph), for why
+// the early exit in sqp_elastic_ladder.cpp, for why
 // this defaults off rather than on: it is SAFE (escalation count drops,
 // certified outcome unchanged to noise) on a fixture whose relaxed slacks
 // are pinned at a REAL bound for the whole rho range, and NOT SAFE in
@@ -11021,8 +11065,7 @@ struct W2FallbackRun {
 };
 
 /// `engine_tr` is the ENGINE's own radius: finite, it caps the elastic slacks too and is how a
-/// rung A the engine DECLINES is provoked (sqp_solver.h's ELASTIC TIER note, "one configuration
-/// is not covered"). `window` is the driver's own `min(delta, tr_radius)`.
+/// rung A the engine DECLINES is provoked. `window` is the driver's own `min(delta, tr_radius)`.
 W2FallbackRun w2_run_fallback(const QpProblem &qp, const IpqpInfeasibilityEvidence &evidence,
                               double window = std::numeric_limits<double>::infinity(),
                               double engine_tr = std::numeric_limits<double>::infinity(),

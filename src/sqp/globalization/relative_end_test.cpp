@@ -74,6 +74,8 @@ RelativeEndTest relative_end_test(const SpMatRM &je, const SpMatRM &ji, const Ve
             }
         }
         for (Index j = 0; j < n; ++j) { // a NaN reaches M, and the test fails
+            // Where the compiler may reorder this product (HVEN_FP_MODE=SAFER_FAST), x(j) * x(j)
+            // can overflow beyond about 1e154. That can only withhold `infeasible`, never give it.
             out.miss -= 0x1p-43 * static_cast<double>(entries[static_cast<std::size_t>(j)]) *
                         diagonal(j) * x(j) * x(j);
         }

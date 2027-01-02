@@ -2797,11 +2797,11 @@ TEST(WarmStart, CrossoverWrongSignDualLeavesRowFree) {
 
 // =============================================================================
 // StartLevel::kSeeded -- "trusts values, not provenance".
-// See start_level.h's StartLevel note for the contract and sqp_solver.h's
-// WARM-START INGEST / THE SEEDED DUAL CLAMP notes for the resolution ladder.
+// See start_level.h's StartLevel note for the contract, and sqp_start.cpp for the resolution ladder
+// (the sign band is kSeededDualClampTol, warmstart/seeding.h).
 // =============================================================================
 
-// The P2 probe (sqp_solver.h's THE INGESTED MULTIPLIERS ARE MADE COMPLEMENTARY;
+// The P2 probe (the ingested multipliers are made complementary, sqp_start.cpp;
 // Task-7b review): min x s.t. cI1 = x <= 0, cI2 = -x - 1 <= 0, n = 1, no
 // finite bounds. True solution x = -1, f = -1.
 class P2TwoRowLine : public NlpModel {

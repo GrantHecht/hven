@@ -15,12 +15,14 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "qp/support/qp_as_nlp_model.h"
+#include "support/build_fp_mode.h"
 
 using namespace hven;
 using hven::test_support::QpAsNlpModel;
@@ -437,6 +439,21 @@ SqpResult solve_far(const FlatBeyond &m, SqpColumnScaling columns) {
     return s.solve(detail::problem_ref(m), m.start_point());
 }
 
+// The answer for constraints that no point meets: `infeasible`, with finite multipliers. In a
+// SAFER_FAST build the compiler may form x * x first in the allowance for rounding in the rows'
+// values (relative_end_test.cpp). For |x| above 1.3e154 that overflows, and the solve then makes no
+// claim, so there this asks only that it claims no success.
+void expect_infeasible(const SqpResult &r) {
+    if (hven::test_support::kSaferFast) {
+        EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+    } else {
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    }
+    EXPECT_TRUE(r.lambda.allFinite());
+    EXPECT_TRUE(r.z.allFinite());
+}
+
 // A step whose end is infinite in your variables is rejected, like one where the model cannot be
 // evaluated: the model is not asked there, and the returned point is finite.
 TEST(SqpColumnImage, AStepThatIsInfiniteInYourVariablesIsNotOptimal) {
@@ -461,7 +478,7 @@ TEST(SqpColumnImage, AStepThatIsInfiniteInYourVariablesIsNoInfeasibility) {
         const FlatBeyond m(FlatBeyond::kFlat, 1.0); // its row is missed by 1 or more everywhere
         const SqpResult r = solve_far(m, columns);
         ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
-        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        expect_infeasible(r);
         EXPECT_TRUE(r.x.allFinite());
         EXPECT_GE(r.x(0), FlatBeyond::kFlat);
         EXPECT_EQ(m.asked_at_infinity, 0);
@@ -527,10 +544,9 @@ void expect_no_move_to_infinity(SqpColumnScaling columns) {
     ASSERT_TRUE(std::isinf(BumpAtTheEnd::kStart *
                            (1.0 + 4.0 * std::sqrt(std::numeric_limits<double>::epsilon()))))
         << "premise";
-    for (const auto &[miss, word] :
-         {std::pair{-1.0, SolveStatus::kOptimal}, std::pair{1.0, SolveStatus::kInfeasible}}) {
-        SCOPED_TRACE(miss);
-        const BumpAtTheEnd m(miss);
+    for (const bool feasible : {true, false}) {
+        SCOPED_TRACE(feasible);
+        const BumpAtTheEnd m(feasible ? -1.0 : 1.0);
         SqpOptions o;
         o.common.verbosity = Verbosity::kSilent;
         o.column_scaling = columns;
@@ -539,7 +555,11 @@ void expect_no_move_to_infinity(SqpColumnScaling columns) {
         ASSERT_NO_THROW(r = s.solve(detail::problem_ref(m), m.start_point()));
         ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
         EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 1) << "premise";
-        EXPECT_EQ(r.status, word) << r.message;
+        if (feasible) {
+            EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        } else {
+            expect_infeasible(r);
+        }
         EXPECT_TRUE(r.x.allFinite());
         EXPECT_NE(r.x(0), BumpAtTheEnd::kStart) << "the other side was taken";
         EXPECT_EQ(m.asked_at_infinity, 0);
@@ -687,16 +707,9 @@ TEST(SqpColumnImage, ARefutationStandsBesideABoundMultiplierThatIsInfiniteInYour
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
 }
 
-// One other line can write the word: SqpSolverImpl::map_status, for a QP status kInfeasible at the
-// exit after a failed subproblem. No slope is read there. That it does not get that status is known
-// from reading the driver only, no test shows it: the iteration hands every kInfeasible to the
-// elastic step first, whose answer replaces it or which ends in restoration. Whoever changes that
-// order has to guard this line as well.
-//
-// THE EXIT TEST IS THE ONLY GUARD between restoration's sub-solve and the word. The sub-solve runs
-// in the scaled columns and is not told their factors. Here x has the factor 2^-17 for the sake of
-// a slack row, so the violation of 0.1 x + 1 <= 0 falls with slope 0.1 in the caller's units and
-// 7.6e-7 in the sub-solve's, which calls the point optimal. The slope is a single term, not a
+// A slope that a column factor hides from restoration's sub-solve gives no word. Here x has the
+// factor 2^-17 for the sake of a slack row, so the violation of 0.1 x + 1 <= 0 falls with slope 0.1
+// in the caller's units and 7.6e-7 in the scaled columns. The slope is a single term, not a
 // difference of large ones; x = -10 is feasible.
 TEST_P(SqpScaledVerdicts, ASlopeThatOnlyAColumnFactorHidesIsNoInfeasibility) {
     const QpAsNlpModel m = lp({0.0, 0.0}, {1e4, 0.1}, {}, {{0.1, 0.0}, {1e10, 1.0}}, {-1.0, 1e15});
@@ -706,6 +719,86 @@ TEST_P(SqpScaledVerdicts, ASlopeThatOnlyAColumnFactorHidesIsNoInfeasibility) {
     ASSERT_LE(0.1 * r.scaling.column_min, 1e-6) << "the premise: hidden from the sub-solve";
     EXPECT_NE(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
+}
+
+// min 0.5 |x - x0|^2  s.t.  a' x <= 1e9, x <= 1, from x0, which misses x(0) <= 1. f can be
+// evaluated at x0 only, so the solve ends at x0 through a failure exit.
+class OnlyAtStart : public NlpModel {
+  public:
+    OnlyAtStart(double a0, double a1, double miss)
+        : a_(vec({a0, a1})), x0_(vec({1.0 + miss, 1.0})) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override {
+        if ((x - x0_).lpNorm<Eigen::Infinity>() > 1e-12) {
+            throw EvaluationError("only at the start");
+        }
+        return 0.5 * (x - x0_).squaredNorm();
+    }
+    Vec eval_grad(const Vec &x) const override { return x - x0_; }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, a_.dot(x) - 1e9); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2); // rows() drops zeros, and s can be 0
+        h.insert(0, 0) = s;
+        h.insert(1, 1) = s;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override { return rows({{a_(0), a_(1)}}, 2); }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Vec a_, x0_;
+    Vec lo_ = Vec::Constant(2, -10.0);
+    Vec up_ = Vec::Ones(2);
+};
+
+SqpOptions only_at_start_options(SqpColumnScaling columns) {
+    SqpOptions o;
+    o.column_scaling = columns;
+    o.project_start_point = false;
+    o.trust_region_initial = 0.5;
+    o.advanced.max_restoration_entries = 0;
+    return o;
+}
+
+// x(0) has a factor below 1, so its miss of 5e-5 is larger than the tolerance in scaled variables.
+TEST_P(SqpScaledVerdicts, AMissInsideTheToleranceInYourUnitsIsAcceptable) {
+    const OnlyAtStart m(0x1p14, 0x1p-14, 5e-5);
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAuto, SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        const SqpResult r = solve(m, only_at_start_options(columns));
+        EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.message;
+        EXPECT_NEAR(r.feasibility, 5e-5, 1e-8);
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+    }
+}
+
+// x(0) has a factor above 1: its miss of 1e-2 is about 1e-5 in scaled variables. The status alone
+// is a guard: the confirmation after the solve refuses the label too. The message shows that
+// `finish` has not given it: it does not say that the confirmation took a label back. The threshold
+// makes kAuto take column factors here.
+TEST_P(SqpScaledVerdicts, AMissAboveTheToleranceInYourUnitsIsNotAcceptable) {
+    const OnlyAtStart m(0x1p-10, 1.0, 1e-2);
+    for (const auto columns :
+         {SqpColumnScaling::kOff, SqpColumnScaling::kAuto, SqpColumnScaling::kAlways}) {
+        SCOPED_TRACE(static_cast<int>(columns));
+        SqpOptions options = only_at_start_options(columns);
+        options.column_scaling_threshold = 2.0;
+        const SqpResult r = solve(m, options);
+        EXPECT_NE(r.status, SolveStatus::kAcceptable) << r.message;
+        EXPECT_NE(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_EQ(r.message.find("acceptable tolerances in your units"), std::string::npos)
+            << r.message;
+        EXPECT_NEAR(r.feasibility, 1e-2, 1e-8);
+        ASSERT_EQ(r.scaling.columns_active, columns != SqpColumnScaling::kOff) << "premise";
+    }
 }
 
 } // namespace

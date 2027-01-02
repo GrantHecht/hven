@@ -232,19 +232,19 @@ class SqpSolver {
     /// exit test, before a subproblem is built: the solve takes its ordinary
     /// terminal exit at the current iterate, whose own terminal row is
     /// recorded. Precedence at that exit is converged, then interrupted, then
-    /// probe-exhausted, then the iteration cap: a stop on a converged row still
-    /// reports `kOptimal`. A stop returned inside a restoration sub-solve
-    /// (under `kIncludeRestoration`) latches on this solver too; when it cuts the
-    /// sub-solve short the solve ends `kInterrupted` at the point restoration was
-    /// entered from (SolveResult::returned_pre_restoration_point). A stop on the
-    /// sub-solve's converged row does not cut it short; if the restoration would
-    /// then report infeasibility, the second-order check is due and the solve ends
-    /// `kInterrupted` without that verdict. A stop on a row the token already
-    /// stopped it at changes nothing (the token's label stands). `kStopReturnBest` stops the
-    /// same way and returns SolveResult::best_iterate instead (also from a
-    /// restoration row); see docs/migration-0.2.md. A stop on the public call's
-    /// own terminal row is a no-op. `SolveBudget::stop` is honoured at the same
-    /// two points of the main loop and inside the sub-solve.
+    /// probe-exhausted, then the iteration cap: convergence takes precedence
+    /// over a stop on that row, and the final checks can still revise a converged verdict. A stop
+    /// returned inside a restoration sub-solve (under `kIncludeRestoration`) latches on this solver
+    /// too; when it cuts the sub-solve short the solve ends `kInterrupted` at the point restoration
+    /// was entered from (SolveResult::returned_pre_restoration_point). A stop on the sub-solve's
+    /// converged row does not cut it short; if the restoration would then report infeasibility, the
+    /// second-order check is due and the solve ends `kInterrupted` without that verdict. A stop on
+    /// a row the token already stopped it at changes nothing (the token's label stands).
+    /// `kStopReturnBest` stops the same way and returns SolveResult::best_iterate instead (also
+    /// from a restoration row); see docs/migration-0.2.md. A stop on the public call's own terminal
+    /// row is a no-op. Once a stop has taken effect, what the callback returns on later rows of the
+    /// solve changes nothing. `SolveBudget::stop` is honoured at the same two points of the main
+    /// loop and inside the sub-solve.
     ///
     /// The callback may throw. The exception propagates out of `solve()`, no
     /// `sqp.solve.end` event and no ledger record are emitted for the abandoned

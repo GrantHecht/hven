@@ -416,18 +416,20 @@ wrapper's variables.
 <a id="sqp-evals_full"></a>
 Tier: core | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or
-not it also read values first); evals_values is a query that fetched f/cE/cI
-only and never got upgraded. The two partition every model query this solve
-made, folded in from a restoration sub-solve like the work counters.
+EVAL ECONOMICS. evals_full and evals_values are charges that the driver makes
+for its queries of the model. evals_full holds the charges for a full derivative
+evaluation (whether or not the values were read first). evals_values holds the
+charges without one: values alone, or a read of the values with the Jacobian or
+of the Jacobian alone (the warm start probe, the column rule). A restoration
+sub-solve's counts are folded in like the work counters.
 
 evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 (direct or via a promoted SOC correction, exactly one per acceptance), a
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, that of a subproblem without a step at whose point
-the solve ends, the warm-resolution probe's f/cE/cI fetch,
+trial's evaluation that is not upgraded to a full one, counted before the
+model is asked; the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
 derivatives without values, charged here as the warm probe's Jacobians are),
@@ -436,18 +438,12 @@ probes, in its search for a lower point, and over every row at a lower point
 that it found over the kept rows), and the row values that the regularized
 restoration curvature reads where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
-moves to evals_full and out of evals_values, so the partition stays exact.
-
-evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-decision) and read no rows in a restoration for the second-order check or for
-the regularized curvature.
+moves to evals_full and out of evals_values.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
-method executed. Today the two agree, because every increment sits next to
-the call it describes -- but an edit that changes which function a site
-invokes without updating the increment would desynchronize them silently.
+method executed, so an edit that changes which function a site invokes
+without updating the increment can make the charge wrong.
 These fields are not a self-verifying trace: a claim built on them should be
 corroborated against an independent model-call count on at least one fixture.
 
@@ -741,18 +737,20 @@ accept (only a non-finite trial point does that) is counted here too.
 <a id="sqp-diagnostics.evals_values"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
-EVAL ECONOMICS. evals_full is a query that fetched derivatives (whether or
-not it also read values first); evals_values is a query that fetched f/cE/cI
-only and never got upgraded. The two partition every model query this solve
-made, folded in from a restoration sub-solve like the work counters.
+EVAL ECONOMICS. evals_full and evals_values are charges that the driver makes
+for its queries of the model. evals_full holds the charges for a full derivative
+evaluation (whether or not the values were read first). evals_values holds the
+charges without one: values alone, or a read of the values with the Jacobian or
+of the Jacobian alone (the warm start probe, the column rule). A restoration
+sub-solve's counts are folded in like the work counters.
 
 evals_full COUNTS: the first iterate's evaluation, every ACCEPTED trial
 (direct or via a promoted SOC correction, exactly one per acceptance), a
 restoration exit's re-evaluation of the main model at a finite restored
 point, and the restoration seed's guard query at the exhausted-ladder site,
 charged whether the guard passes or fails. evals_values COUNTS: every
-REJECTED trial's evaluation, that of a subproblem without a step at whose point
-the solve ends, the warm-resolution probe's f/cE/cI fetch,
+trial's evaluation that is not upgraded to a full one, counted before the
+model is asked; the warm-resolution probe's f/cE/cI fetch,
 the column-scaling rule's Jacobian probe (SqpOptions::column_scaling != kOff,
 the default kAuto included, unless the warm start carries the decision;
 derivatives without values, charged here as the warm probe's Jacobians are),
@@ -761,18 +759,12 @@ probes, in its search for a lower point, and over every row at a lower point
 that it found over the kept rows), and the row values that the regularized
 restoration curvature reads where they are not in hand.
 One exception: a rejected trial that restoration UPGRADED at the request site
-moves to evals_full and out of evals_values, so the partition stays exact.
-
-evals_values is identically zero on a solve that never rejected a trial,
-never ran the warm-resolution probe, ran no column rule (kOff, or a carried
-decision) and read no rows in a restoration for the second-order check or for
-the regularized curvature.
+moves to evals_full and out of evals_values.
 
 What they do not count: both are incremented from the driver's own
 control-flow DECISION at each call site, never from observing which NlpModel
-method executed. Today the two agree, because every increment sits next to
-the call it describes -- but an edit that changes which function a site
-invokes without updating the increment would desynchronize them silently.
+method executed, so an edit that changes which function a site invokes
+without updating the increment can make the charge wrong.
 These fields are not a self-verifying trace: a claim built on them should be
 corroborated against an independent model-call count on at least one fixture.
 

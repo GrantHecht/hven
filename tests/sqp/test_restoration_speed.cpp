@@ -705,8 +705,8 @@ TEST(ElasticLadderWeightEvidence, TheStallEarlyExitBeforeTheCapIsNotExhausted) {
 
 // THE CAP RUNG'S TEST (elastic_weight_gain_exhausted): the gain must satisfy |gain| <= rel *
 // max(1, bound) -- flat within tolerance, SYMMETRIC, so the sign of rounding noise cannot decide.
-// Four edges: +tol and -tol each exhaust and just past either does not; NaN never does; no
-// predecessor always does.
+// +tol and -tol each exhaust and just past either does not; a bound that is not finite never does;
+// with a finite bound, no predecessor always does.
 TEST(ElasticLadderWeightEvidence, TheGainTestHasBothEdges) {
     using hven::detail::elastic_weight_gain_exhausted;
     using hven::detail::kElasticWeightGainRel;
@@ -737,6 +737,17 @@ TEST(ElasticLadderWeightEvidence, TheGainTestHasBothEdges) {
         elastic_weight_gain_exhausted(true, 4.0, std::numeric_limits<double>::quiet_NaN()));
     // Relative to max(1, bound): a tiny bound uses an absolute scale of 1.
     EXPECT_TRUE(elastic_weight_gain_exhausted(true, 0.5 * kElasticWeightGainRel, 0.0));
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    for (const double bound : {kInf, std::numeric_limits<double>::quiet_NaN()}) {
+        for (const bool has_prev : {false, true}) {
+            EXPECT_FALSE(elastic_weight_gain_exhausted(has_prev, 4.0, bound))
+                << bound << " " << has_prev;
+        }
+    }
+    // The edge itself: a gain of exactly 1 on a bound of 1000, of either sign.
+    static_assert(kElasticWeightGainRel * 1000.0 == 1.0);
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 1001.0, 1000.0));
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 999.0, 1000.0));
 }
 
 TEST(ElasticLadderWeightEvidence, ALadderThatClosesIsNotExhausted) {

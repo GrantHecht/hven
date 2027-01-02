@@ -371,8 +371,8 @@ ColumnScaledModel::ColumnScaledModel(const NlpModel &model, Vec d, double infini
         }
     }
     // inf / d is inf, so an absent bound stays absent. A finite bound whose quotient
-    // overflows becomes infinite; the driver installs no such factor set (the banner's
-    // OVERFLOW note).
+    // overflows becomes infinite; the driver installs a factor set only where that drops a
+    // bound (the banner's OVERFLOW note).
     lower_ = model_.lower();
     upper_ = model_.upper();
     normalize_bounds(lower_, infinite_bound);

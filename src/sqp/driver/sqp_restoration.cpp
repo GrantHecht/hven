@@ -458,14 +458,14 @@ const Vec *SqpSolverImpl::pick_phase_start(SolveState &st, MajorState &mj, Assem
             if (constraint_violation_l1(probe) < h_entry) {
                 // The evaluation that was counted as one of values becomes a full one. A failure of
                 // the derivatives is counted here, unless it was already, at the same trial point.
+                ++st.record.out.counters.evals_full;
+                --st.record.out.counters.diagnostics.evals_values;
                 std::string cand_failure;
                 refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
                 if (!mj.trial_derivatives_counted) {
                     note_derivative_failure(st.record.out.evaluation_errors, *cand.values_ev,
                                             cand_failure, "at a restoration start candidate");
                 }
-                ++st.record.out.counters.evals_full;
-                --st.record.out.counters.diagnostics.evals_values;
                 // Also where the test below refuses the point: the model was asked.
                 if (cand.values_ev->all_finite && jacobian_values_finite(*cand.values_ev)) {
                     ev_cand = std::move(*cand.values_ev);
@@ -638,7 +638,8 @@ SqpResult SqpSolverImpl::run_phase(SolveState &st, NlpModelAssembly &nlp_assembl
             .sqp = info,
         };
         const CallbackAction action = callback_->call(nested);
-        if (action != CallbackAction::kContinue) {
+        // The first stop stands.
+        if (action != CallbackAction::kContinue && !st.limits.interrupted) {
             st.limits.interrupted = true;
             st.limits.stop_return_best = action == CallbackAction::kStopReturnBest;
         }

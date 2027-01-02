@@ -2425,8 +2425,12 @@ class SqpSolverImpl {
     }
     // Whether the iterate is still the start point.
     bool at_start_point(const SolveState &st) const;
-    // What is not finite at the iterate, or what the model said when it threw, and where.
-    std::string describe_nonfinite_point(const SolveState &st, Index iter) const;
+    // What is not finite at the iterate, or what the model said when it threw, and where. `moved`:
+    // the iterate was just moved onto its bounds.
+    std::string describe_nonfinite_point(const SolveState &st, Index iter,
+                                         bool moved = false) const;
+    // " at the start point" or " at major k".
+    std::string point_name(const SolveState &st, Index iter, bool moved) const;
     /// @brief For an iterate where only the Hessian is not finite: whether it passes the test of
     ///        convergence with multipliers estimated without second derivatives. If so, they and
     ///        their residuals are written.
