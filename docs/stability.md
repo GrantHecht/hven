@@ -5,7 +5,7 @@ reaches you. Each rule names the header, script or test that states or enforces 
 
 ## Releases
 
-hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.3; `project()` in `CMakeLists.txt`
+hven's version is `MAJOR.MINOR.PATCH` (this is 0.2.4; `project()` in `CMakeLists.txt`
 carries the version, with CHANGELOG.md's heading).
 
 hven follows semantic versioning:
@@ -45,8 +45,8 @@ hven is 0.x, a major release from 1.0.0.
   alignment of the stable types, the offset of every `IpmOptions` and `SqpOptions` field, and the
   offset of every counter field, core and diagnostics. A patch must reproduce the pinned build
   conditions and base layout lines and keep every base symbol. Saved manifests for `v0.2.0`,
-  `v0.2.2` and `v0.2.3` are in `tests/compat/manifest/`. The checker looks for the file in the
-  base tag first, then in the current checkout. `v0.2.1` has no saved manifest, so the checker
+  `v0.2.2`, `v0.2.3` and `v0.2.4` are in `tests/compat/manifest/`. The checker looks for the file in
+  the base tag first, then in the current checkout. `v0.2.1` has no saved manifest, so the checker
   generates it from the base build with that tag's script.
 
 Exempt from both rules:

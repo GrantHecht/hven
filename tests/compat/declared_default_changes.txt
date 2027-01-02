@@ -4,4 +4,3 @@
 #   header | member | old | new | dump key | dump old | dump new
 # Replace the lines at each release; an empty list declares no change.
 include/hven/ipm/ipm_options.h | threads | HVEN_DEFAULT_IPM_THREADS | 0 | common.threads | 8 | 0
-include/hven/ipm/ipm_options.h | solve_parallelism | IpmSolveParallelism::kAdaptivePartitioning | IpmSolveParallelism::kSequential | linear.solve_parallelism | kAdaptivePartitioning | kSequential
