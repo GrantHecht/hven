@@ -984,6 +984,42 @@ TEST_P(SecondOrderCheck, APassNeedsASlopeWithinTheTolerance) {
     }
 }
 
+// cE = 1 - (x - 1)^2, x in [1, 10], at x = 1: the only way down is to the right. With the caller's
+// variable d x and d just below the largest double, x is finite there and every step to the right
+// is not. Exact mode meets such a step at a probe, differences at a Jacobian. The model is finite
+// at all of them and must not be asked.
+TEST_P(SecondOrderCheck, APointThatIsInfiniteInTheCallersColumnsIsNotRead) {
+    FnModel m(1, 1, 0);
+    m.lo_(0) = 1.0;
+    m.up_(0) = 10.0;
+    std::vector<double> asked;
+    m.ce = [&asked](const Vec &x) {
+        asked.push_back(x(0));
+        return Vec{{1 - (x(0) - 1) * (x(0) - 1)}};
+    };
+    m.je = [&asked](const Vec &x) {
+        asked.push_back(x(0));
+        return Mat{{-2 * (x(0) - 1)}};
+    };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &) { return Mat{{-2 * le(0)}}; };
+    SecondOrderCheckInput in = input_at(m, Vec{{1.0}}, Vec{{1.0}}, Vec(0), GetParam());
+    EXPECT_EQ(check_restoration_second_order(in).outcome, SecondOrderOutcome::kRefuted)
+        << "premise";
+    const Vec d{{std::numeric_limits<double>::max() * (1.0 - 1e-9)}};
+    ASSERT_TRUE(std::isinf(d(0) * (1.0 + std::sqrt(std::numeric_limits<double>::epsilon()))))
+        << "premise";
+    in.column_units = &d;
+    asked.clear();
+    const SecondOrderCheckResult r = check_restoration_second_order(in);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kEvaluationFailed);
+    EXPECT_EQ(r.x_escape.size(), 0);
+    EXPECT_GT(GetParam() ? r.value_evals : r.jacobian_evals, 0) << "the step was tried";
+    for (const double x : asked) {
+        EXPECT_EQ(x, 1.0);
+    }
+}
+
 TEST_P(SecondOrderCheck, ARidgeOnAnUnpricedBoundIsRefutedIntoTheBox) {
     const FnModel m = ridge();
     const SecondOrderCheckResult r = check_restoration_second_order(

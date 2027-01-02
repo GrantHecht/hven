@@ -74,12 +74,11 @@ static bool column_factors_representable(const NlpModelAssembly &nlp_assembly, c
         const double lo = detail::normalize_bound(lower(j), threshold);
         const double up = detail::normalize_bound(upper(j), threshold);
         if ((std::isfinite(lo) && lo > 0.0 && !std::isfinite(lo / d(j))) ||
-            (std::isfinite(up) && up < 0.0 && !std::isfinite(up / d(j))) ||
-            !std::isfinite(x0(j) / d(j))) {
+            (std::isfinite(up) && up < 0.0 && !std::isfinite(up / d(j)))) {
             return false;
         }
     }
-    return true;
+    return detail::image_is_finite(x0, &d, detail::ColumnMap::kOver);
 }
 
 // Chooses the column factors, runs solve_impl in the scaled variables and lets finish_columns map
@@ -120,8 +119,10 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
                        carried_column_factors_usable(warm.column_factors, n, column_factor_limit());
     if (use_carried) {
         const Vec &f = warm.column_factors;
-        use_carried = x0.cwiseQuotient(f).allFinite() && warm.x.cwiseQuotient(f).allFinite() &&
-                      (warm.z.size() != n || warm.z.cwiseProduct(f).allFinite());
+        use_carried =
+            detail::image_is_finite(x0, &f, detail::ColumnMap::kOver) &&
+            detail::image_is_finite(warm.x, &f, detail::ColumnMap::kOver) &&
+            (warm.z.size() != n || detail::image_is_finite(warm.z, &f, detail::ColumnMap::kTimes));
     }
     if (use_carried) {
         cs = carried_column_scaling(warm.column_factors);
@@ -277,13 +278,10 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
     const Vec &d = *column_units_;
     const Index n = seam.n();
     const bool feasibility_price = finish_record_.exported_feasibility_price;
-    if (out.x.size() == n) {
-        out.x.array() *= d.array();
-    }
+    const bool x_is_finite =
+        out.x.size() == n && detail::map_columns(out.x, d, detail::ColumnMap::kTimes);
     // Mapped; measured again further down where that is possible.
-    if (out.z.size() == n) {
-        out.z.array() /= d.array();
-    }
+    bool z_is_finite = out.z.size() != n || detail::map_columns(out.z, d, detail::ColumnMap::kOver);
     const bool ask = missing_at_return_.measurable(rests_on_rows(out.status));
     if (!ask) {
         // A point where the model has just failed is not evaluated again. The measures in the
@@ -294,7 +292,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         report_measured_parts(out, seam, Vec(detail::engine_rows(out).ce),
                               Vec(detail::engine_rows(out).ci), opts_.common.feasibility_tol);
     }
-    const bool measurable = ask && out.x.size() == n && out.x.allFinite() &&
+    const bool measurable = ask && x_is_finite &&
                             detail::engine_rows(out).lambda_e.size() == seam.me() &&
                             detail::engine_rows(out).lambda_i.size() == seam.mi();
     if (measurable) {
@@ -316,6 +314,7 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         if (!feasibility_price && !finish_record_.cleared_prices && k.finite &&
             measured.gradient_measured) {
             out.z = k.z;
+            z_is_finite = true; // as the sum grad L is, of which it is the bounds' part
         }
         if (k.finite) {
             record_terminal_kkt(out, k);
@@ -341,9 +340,22 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
             report_measured_parts(out, seam, measured.ev.ce, measured.ev.ci,
                                   opts_.common.feasibility_tol);
         }
-        if (!measured.failure.empty()) {
-            settle_verdict(out, measured.verdict_measured, measured.failure);
+        // Mapped multipliers that stayed are not in the measurement, and a word needs them too.
+        // Another end keeps its reason: what it has found does not rest on them.
+        const bool word_without_z = !z_is_finite && (out.status == SolveStatus::kOptimal ||
+                                                     out.status == SolveStatus::kAcceptable ||
+                                                     out.status == SolveStatus::kInfeasible);
+        if (!measured.failure.empty() || !z_is_finite) {
+            settle_verdict(out, measured.verdict_measured && !word_without_z,
+                           word_without_z || measured.failure.empty()
+                               ? "a bound multiplier is not finite in your variables"
+                               : measured.failure);
         }
+    } else if (ask) {
+        // It was to be measured and could not be, so no word that needs the measurement stays, and
+        // the measures in hand are those of the scaled variables.
+        clear_diagnostics(out);
+        settle_verdict(out, false, "the returned point could not be measured in your variables");
     }
     // The warm start in the caller's variables, without what belongs to the scaled problem.
     detail::SqpWarmState &w = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
