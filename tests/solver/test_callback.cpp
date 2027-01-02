@@ -962,8 +962,6 @@ TEST(Callback, SqpStopReturnBestOnARowThatIsNotAnAcceptedStepReturnsTheBest) {
     EXPECT_TRUE(bit_equal(sol.lambda, sol.best_iterate->lambda));
 }
 
-// KStopReturnBest on a depth-1 event of the certifying fixture: the parent's best,
-// no certificate, no restoration-entry flag.
 // min Rosenbrock  s.t.  x0^2 + x1^2 = 2, from (0.1, 0).
 class RosenbrockOnCircle : public NlpModel {
   public:
@@ -1102,6 +1100,8 @@ TEST(Callback, SqpTheFirstStopStands) {
     EXPECT_EQ(shown, 1) << "premise";
 }
 
+// KStopReturnBest on a depth-1 event of the certifying fixture: the parent's best,
+// no certificate, no restoration-entry flag.
 TEST(Callback, SqpStopReturnBestOnTheCertifyingRestorationReturnsTheBestAndNoCertificate) {
     InfeasibleCircleLineModel model;
     const SqpOptions opts = quiet_sqp();
