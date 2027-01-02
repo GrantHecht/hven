@@ -20,6 +20,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -89,12 +90,14 @@ struct ShiftedSquare final : hven::Nlp {
 };
 
 // The row x^2 + v <= 0 (or = 0) `copies` times, x >= -1, f = x^2/2. Every violation is v at x = 0.
+// As an equality it may be stated with `sign` -1.
 struct RepeatedSquare final : hven::Nlp {
     int copies;
     double v;
     bool equality;
-    RepeatedSquare(int copies_, double v_, bool equality_ = false)
-        : copies(copies_), v(v_), equality(equality_) {}
+    double sign;
+    RepeatedSquare(int copies_, double v_, bool equality_ = false, double sign_ = 1.0)
+        : copies(copies_), v(v_), equality(equality_), sign(sign_) {}
     hven::NlpDimensions dimensions() const override { return {1, copies, copies, 1}; }
     void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
         const double inf = std::numeric_limits<double>::infinity();
@@ -106,7 +109,7 @@ struct RepeatedSquare final : hven::Nlp {
     double eval_f(hven::ConstVecRef x) const override { return 0.5 * x[0] * x[0]; }
     void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0]; }
     void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
-        g.setConstant(x[0] * x[0] + v);
+        g.setConstant(sign * (x[0] * x[0] + v));
     }
     void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
         for (int i = 0; i < copies; ++i)
@@ -114,7 +117,7 @@ struct RepeatedSquare final : hven::Nlp {
         c.setZero();
     }
     void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
-        a.setConstant(2.0 * x[0]);
+        a.setConstant(sign * 2.0 * x[0]);
     }
     void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
         r << 0;
@@ -122,7 +125,7 @@ struct RepeatedSquare final : hven::Nlp {
     }
     void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
                       hven::VecRef h) const override {
-        h << sigma + 2.0 * lambda.sum();
+        h << sigma + sign * 2.0 * lambda.sum();
     }
     std::string name() const override { return "RepeatedSquare"; }
 };
@@ -202,6 +205,48 @@ struct WaechterBiegler final : hven::Nlp {
     }
 };
 
+// The same with the rows times `row` and the variables in units of 1/`unit`. Its violation (l1) has
+// two first-order points off the solution: (-1, 0, 0) and (-1/2, 0, 0), times `unit`.
+struct ScaledWaechterBiegler final : hven::Nlp {
+    double row, unit;
+    mutable int objective_calls = 0;
+    ScaledWaechterBiegler(double row_, double unit_) : row(row_), unit(unit_) {}
+    hven::NlpDimensions dimensions() const override { return {3, 2, 4, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, 0.0, 0.0;
+        xu.setConstant(inf);
+        gl << row, 0.5 * row;
+        gu = gl;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        ++objective_calls;
+        return x[0] / unit;
+    }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override {
+        g << 1.0 / unit, 0.0, 0.0;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << row * (x[0] * x[0] / unit / unit - x[1] / unit), row * (x[0] - x[2]) / unit;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1;
+        c << 0, 1, 0, 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        a << 2.0 * row * x[0] / unit / unit, -row / unit, row / unit, -row / unit;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        h << 2.0 * row * lambda[0] / unit / unit;
+    }
+    std::string name() const override { return "ScaledWaechterBiegler"; }
+};
+
 hven::IpmOptions quiet(double optimality_tol, double feasibility_tol) {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
@@ -216,6 +261,27 @@ hven::IpmResult solve(const hven::IpmOptions &o, const std::shared_ptr<hven::Nlp
     hven::IpmSolver solver(o);
     if (cb)
         solver.set_iteration_callback(cb);
+    hven::Problem problem(nlp);
+    return solver.solve(problem, start);
+}
+
+// solve() with a KKT hook that multiplies the rows' part of the matrix by `factor` at its call
+// number `at`, counted from 0. `calls` returns the number of its calls.
+hven::IpmResult solve_with_hook(const hven::IpmOptions &o, const std::shared_ptr<hven::Nlp> &nlp,
+                                const Eigen::VectorXd &start, int &calls, int at, double factor) {
+    using Vector = Eigen::Ref<const Eigen::VectorXd>;
+    calls = 0;
+    hven::IpmSolver solver(o);
+    solver.set_kkt_hook([&calls, at, factor, n = nlp->dimensions().n, m = nlp->dimensions().m](
+                            int, double, const Vector &, double, const Vector &, const Vector &,
+                            hven::SpMatRM &kkt) {
+        if (calls++ == at)
+            for (hven::Index j = 0; j < n; ++j)
+                for (hven::SpMatRM::InnerIterator it(kkt, j); it; ++it)
+                    if (it.col() >= kkt.cols() - m)
+                        it.valueRef() *= factor;
+        return 0;
+    });
     hven::Problem problem(nlp);
     return solver.solve(problem, start);
 }
@@ -242,6 +308,20 @@ hven::IterationCallback refuse_first_search(const std::shared_ptr<RefusesRows> &
             nlp->refusals = kRefusedTrials;
         return hven::CallbackAction::kContinue;
     };
+}
+
+// Options under which a phase on 300 rows x^2 + v, v below `tol`, converges near x = 0. Proximal:
+// the v0.2.0 search, since the default one does not end this problem in such a phase.
+hven::IpmOptions converging_within(double tol, bool proximal) {
+    hven::IpmOptions o = quiet(proximal ? 1e-6 : 1.0, tol);
+    if (proximal) {
+        o = hven::test_support::ipm_v020_search(o);
+        o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+        o.advanced.max_restoration_entries = 1;
+    }
+    o.termination.acceptable_equality_tol = tol;
+    o.termination.acceptable_inequality_tol = tol;
+    return o;
 }
 
 // The solve's teardown turns a converged verdict that arrives while a phase is active into kStalled
@@ -358,6 +438,51 @@ struct FeasibleBeyondBound final : hven::Nlp {
 
     double edge, factor;
     mutable double smallest_row = std::numeric_limits<double>::infinity();
+};
+
+// `inner` (one variable, one row) and `others` constant rows -margin <= 0. Every point satisfies
+// them, so they change neither the feasible points nor the least violation. With a loose optimality
+// tolerance they still carry multipliers when a phase converges, and the violation is then not
+// confirmed as least.
+struct WithSatisfiedRows final : hven::Nlp {
+    std::shared_ptr<const hven::Nlp> inner;
+    int others;
+    double margin;
+    mutable int refusals = 0; // calls of eval_g that still fail
+    WithSatisfiedRows(std::shared_ptr<const hven::Nlp> inner_, int others_, double margin_)
+        : inner(std::move(inner_)), others(others_), margin(margin_) {}
+    hven::NlpDimensions dimensions() const override { return {1, 1 + others, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        inner->bounds(xl, xu, gl.head(1), gu.head(1));
+        gl.tail(others).setConstant(-std::numeric_limits<double>::infinity());
+        gu.tail(others).setZero();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return inner->eval_f(x); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        inner->eval_grad_f(x, g);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        if (refusals > 0) {
+            --refusals;
+            throw hven::EvaluationError("the rows cannot be evaluated here");
+        }
+        inner->eval_g(x, g.head(1));
+        g.tail(others).setConstant(-margin);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner->jacobian_structure(r, c);
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef a) const override {
+        inner->eval_jacobian(x, a);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner->hessian_structure(r, c);
+    }
+    void eval_hessian(hven::ConstVecRef x, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef h) const override {
+        inner->eval_hessian(x, sigma, lambda.head(1), h);
+    }
+    std::string name() const override { return "WithSatisfiedRows"; }
 };
 
 const hven::Vec kAtTheEdge = hven::Vec::Constant(1, -1000.0);
@@ -745,24 +870,16 @@ TEST(RestorationVerdict, AReturnedBestAfterARestorationReturnReportsItsOwnRow) {
 // A phase that ends at a point within the feasibility tolerance has no evidence of infeasibility.
 // Every row's smallest violation is under the tolerance, but the phase reads g + s with s > 0
 // (nested) or the sum over the rows (proximal) and refuses the point. The problem has no feasible
-// point; within the tolerance the solver cannot tell, and kStalled says so. Twice the tolerance is
-// kInfeasible.
+// point; within the tolerance the solver cannot tell, and kStalled says so. At twice the tolerance
+// the nested phase reaches the violation test and stalls without confirmation. At a thousand
+// times it confirms kInfeasible.
 TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeasibility) {
     const double tol = 1e-6;
     const int copies = 300;
-    std::vector<std::pair<std::string, hven::IpmOptions>> configurations;
-    configurations.emplace_back("nested", quiet(1.0, tol));
-    // The v0.2.0 search: the default one does not end this problem in a proximal phase.
-    configurations.emplace_back("proximal", hven::test_support::ipm_v020_search(quiet(1e-6, tol)));
-    configurations.back().second.advanced.restoration_mode =
-        hven::IpmRestorationMode::kProximalSwitch;
-    configurations.back().second.advanced.max_restoration_entries = 1;
-    for (auto &[name, o] : configurations) {
-        SCOPED_TRACE(name);
-        o.termination.acceptable_equality_tol = tol;
-        o.termination.acceptable_inequality_tol = tol;
+    for (const bool proximal : {false, true}) {
+        SCOPED_TRACE(proximal ? "proximal" : "nested");
+        const hven::IpmOptions o = converging_within(tol, proximal);
         const Eigen::VectorXd start = Eigen::VectorXd::Zero(1);
-        const bool proximal = name == "proximal";
         std::shared_ptr<hven::Nlp> within;
         hven::IpmResult r;
         if (proximal) {
@@ -781,27 +898,327 @@ TEST(RestorationVerdict, APointWithinTheFeasibilityToleranceIsNoEvidenceOfInfeas
                   std::string::npos)
             << r.message;
         if (!proximal) {
-            const auto infeasible = std::make_shared<RefusesRows>(copies, 2.0 * tol);
-            const hven::IpmResult above = solve(entering_restoration(o, tol), infeasible, start,
-                                                refuse_first_search(infeasible));
-            ASSERT_EQ(infeasible->refused, kRefusedTrials) << "PREMISE: one whole line search";
-            EXPECT_EQ(above.status, SolveStatus::kInfeasible) << above.message;
-            EXPECT_EQ(above.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+            for (const double violation : {2.0 * tol, 1000.0 * tol}) {
+                SCOPED_TRACE(violation);
+                const auto infeasible = std::make_shared<RefusesRows>(copies, violation);
+                const hven::IpmResult above = solve(entering_restoration(o, tol), infeasible, start,
+                                                    refuse_first_search(infeasible));
+                ASSERT_EQ(infeasible->refused, kRefusedTrials) << "PREMISE: one whole line search";
+                ASSERT_GE(above.counters.restoration_entries, 1) << "PREMISE";
+                EXPECT_EQ(above.message.find("meets the constraints"), std::string::npos)
+                    << above.message;
+                if (violation > 100.0 * tol) {
+                    EXPECT_EQ(above.status, SolveStatus::kInfeasible) << above.message;
+                    EXPECT_EQ(above.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+                } else {
+                    EXPECT_EQ(above.status, SolveStatus::kStalled) << above.message;
+                    EXPECT_EQ(above.stop_reason, hven::StopReason::kStageStalled);
+                    EXPECT_NE(above.message.find(
+                                  "looks locally infeasible, but this could not be confirmed"),
+                              std::string::npos)
+                        << above.message;
+                }
+            }
         }
+    }
+}
 
-        // Move the declared bound after the solver records its box and before it reads any rows.
-        const auto program = hven::detail::make_nlp_program(within);
-        struct ShiftBound : hven::TraceSink {
-            explicit ShiftBound(double &lower) : lower_(lower) {}
-            void on_solve_begin(const hven::SolveBeginTraceEvent &) override { lower_ = 0.25; }
-            double &lower_;
-        } shift(program->x_lower_[0]);
+// Whether a point meets the constraints is read from the bounds as declared, not as the solver
+// holds them. Here they differ: the lower bound moves to 0.25 after the solver has recorded -1 and
+// before it reads any rows, and the phase ends near 0.
+TEST(RestorationVerdict, APointOutsideADeclaredBoundDoesNotMeetTheConstraints) {
+    struct ShiftBound : hven::TraceSink {
+        explicit ShiftBound(double &lower) : lower_(lower) {}
+        void on_solve_begin(const hven::SolveBeginTraceEvent &) override { lower_ = 0.25; }
+        double &lower_;
+    };
+    const double tol = 1e-6;
+    for (const bool proximal : {false, true}) {
+        SCOPED_TRACE(proximal ? "proximal" : "nested");
+        hven::IpmOptions o = converging_within(tol, proximal);
         o.experimental.set("ipm.gradient_scaling", "false");
+        const auto program = hven::detail::make_nlp_program(
+            std::make_shared<RepeatedSquare>(300, (proximal ? 0.5 : 0.9999) * tol, proximal));
+        ShiftBound shift(program->x_lower_[0]);
         hven::IpmSolver solver(o);
         solver.attach_trace(&shift);
-        const hven::IpmResult outside = solver.solve(hven::detail::problem_ref(*program), start);
-        EXPECT_EQ(outside.status, SolveStatus::kInfeasible) << outside.message;
+        const hven::IpmResult r =
+            solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+        ASSERT_GE(r.counters.restoration_entries, 1) << "PREMISE";
+        ASSERT_LT(std::abs(r.x[0]), 1e-9) << "PREMISE: the rows hold to within the tolerance";
+        // Proximal confirmation can depend on which side of the flat point the solver reaches.
+        // Both outcomes below require the declared-bound guard to let the violation test run.
+        if (proximal && r.status == SolveStatus::kStalled) {
+            EXPECT_EQ(r.stop_reason, hven::StopReason::kStageStalled);
+            EXPECT_NE(r.message.find("looks locally infeasible, but this could not be confirmed"),
+                      std::string::npos)
+                << r.message;
+        } else {
+            EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+            EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+            EXPECT_NE(r.message.find("restoration reached a locally infeasible point"),
+                      std::string::npos)
+                << r.message;
+        }
     }
+}
+
+// kInfeasible only where the violation has a first-order point. A phase's tolerances are absolute:
+// with rows in a small unit it converges at points from which a step lowers the violation, and from
+// some starts the solves below ended kInfeasible there before 0.2.4.
+TEST(RestorationVerdict, NoScaledExampleEndsInfeasibleAwayFromAFirstOrderPoint) {
+    int confirmed = 0, unconfirmed = 0;
+    for (const double unit : {1e3, 1e6}) {
+        const auto nlp = std::make_shared<ScaledWaechterBiegler>(1e-3, unit);
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 2.0}) {
+            for (const double side : {0.01, 0.1, 1.0, 3.0, 10.0}) {
+                SCOPED_TRACE(testing::Message() << unit << ", " << x0 << ", " << side);
+                hven::IpmOptions o = quiet(1e-6, 1e-6);
+                o.common.max_iterations = 1000;
+                hven::Vec start(3);
+                start << x0 * unit, side * unit, side * unit;
+                const hven::IpmResult r = solve(o, nlp, start);
+                if (r.status == SolveStatus::kInfeasible) {
+                    ++confirmed;
+                    const hven::Vec z = r.x / unit;
+                    const double off = std::min(std::abs(z[0] + 1.0), std::abs(z[0] + 0.5));
+                    EXPECT_LT(std::max({off, std::abs(z[1]), std::abs(z[2])}), 1e-2)
+                        << z.transpose();
+                } else if (r.message.find("could not be confirmed") != std::string::npos) {
+                    ++unconfirmed;
+                    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+                    EXPECT_EQ(r.stop_reason, hven::StopReason::kStageStalled);
+                    EXPECT_FALSE(r.infeasibility_certified);
+                }
+            }
+        }
+    }
+    EXPECT_GT(confirmed, 20) << "vacuous: a test that refuses everything passes the rest";
+    EXPECT_GT(unconfirmed, 0) << "vacuous: no phase converged away from a first-order point";
+}
+
+// The word alone changes: a phase after an unconfirmed end starts where it started after
+// kInfeasible, at the point of restoration, also where the best iterate is asked for.
+TEST(RestorationVerdict, AnUnconfirmedEndLeavesTheNextPhasesStartAlone) {
+    const auto nlp = std::make_shared<ScaledWaechterBiegler>(1e-3, 1e3);
+    int unconfirmed = 0, best_differs = 0;
+    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 2.0}) {
+        for (const double side : {0.01, 0.1, 1.0, 3.0, 10.0}) {
+            SCOPED_TRACE(testing::Message() << x0 << ", " << side);
+            hven::IpmOptions o = quiet(1e-6, 1e-6);
+            hven::Vec start(3);
+            start << x0 * 1e3, side * 1e3, side * 1e3;
+            nlp->objective_calls = 0;
+            const hven::IpmResult one = solve(o, nlp, start);
+            if (one.message.find("could not be confirmed") == std::string::npos)
+                continue;
+            ++unconfirmed;
+            const int calls = nlp->objective_calls;
+            nlp->objective_calls = 0;
+            o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+            const hven::IpmResult best = solve(o, nlp, start);
+            EXPECT_TRUE(best.returned_best_iterate);
+            EXPECT_EQ(best.iterations, one.iterations);
+            EXPECT_EQ(nlp->objective_calls, calls);
+            EXPECT_DOUBLE_EQ(best.f, best.x[0] / nlp->unit);
+            best_differs += best.x != one.x;
+            o.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kOptimize};
+            const hven::IpmResult two_best = solve(o, nlp, start);
+            o.common.return_best = hven::ReturnBest::kNever;
+            const hven::IpmResult two = solve(o, nlp, start);
+            ASSERT_EQ(two.phases.size(), 2u);
+            ASSERT_EQ(two_best.phases.size(), 2u);
+            EXPECT_EQ(two_best.phases[1].iterations, two.phases[1].iterations);
+            EXPECT_EQ(two_best.iterations, two.iterations);
+            EXPECT_EQ(two_best.status, two.status) << two_best.message << " / " << two.message;
+        }
+    }
+    EXPECT_GT(unconfirmed, 0) << "vacuous";
+    EXPECT_GT(best_differs, 0) << "vacuous: the best iterate was always restoration's point";
+}
+
+// The test of the violation knows how steep the rows were at the first iterate of the solve. Here
+// the violation of x^2 + v <= 0 is smallest at 0, where the row has no slope, and the restoration
+// is entered so close to 0 that its own first point does not show the slope near by.
+TEST(RestorationVerdict, TheFirstIterateOfTheSolveCounts) {
+    for (const double x0 : {0.1, 0.5, 1.0, 3.0}) {
+        SCOPED_TRACE(x0);
+        const auto nlp = std::make_shared<ShiftedSquare>(0.0, 1e-2);
+        const hven::IpmResult r = solve(quiet(1.0, 1e-6), nlp, hven::Vec::Constant(1, x0));
+        ASSERT_GE(r.counters.restoration_entries, 1) << "PREMISE";
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NEAR(nlp->violation(r.x), 1e-2, 1e-8);
+    }
+}
+
+// The same x^2 + v, from a start at 0: only the first point of the restoration shows how steep the
+// row is near by.
+TEST(RestorationVerdict, TheFirstPointOfARestorationCounts) {
+    for (const double v : {1e-2, 1.0, 1e2}) {
+        SCOPED_TRACE(v);
+        const auto nlp = std::make_shared<ShiftedSquare>(1.0, v, true);
+        const hven::IpmResult r = solve(quiet(1e-6, 1e-6), nlp, Eigen::VectorXd::Zero(1));
+        ASSERT_GE(r.counters.restoration_entries, 1) << "PREMISE";
+        EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+        EXPECT_NEAR(nlp->violation(r.x), v, 1e-6 * v);
+    }
+}
+
+// The KKT hook may write into the matrix; the test of the violation reads the Jacobian as
+// evaluated. Here the hook changes it at the iteration of the verdict, after which no step is
+// taken: the whole solve is the same. Without slopes the unconfirmed points would pass, with large
+// ones the confirmed ones would not.
+TEST(RestorationVerdict, TheKktHookDoesNotChangeTheJacobianOfTheVerdict) {
+    const auto nlp = std::make_shared<ScaledWaechterBiegler>(1e-3, 1e3);
+    const hven::IpmOptions o = quiet(1e-6, 1e-6);
+    int calls = 0, confirmed = 0, unconfirmed = 0;
+    for (const double x0 : {-3.0, -2.0, -1.0, 0.0, 2.0}) {
+        for (const double side : {0.01, 1.0, 10.0}) {
+            SCOPED_TRACE(testing::Message() << x0 << ", " << side);
+            hven::Vec start(3);
+            start << x0 * 1e3, side * 1e3, side * 1e3;
+            const hven::IpmResult r = solve_with_hook(o, nlp, start, calls, -1, 1.0);
+            const bool is_confirmed = r.status == SolveStatus::kInfeasible;
+            if (!is_confirmed && r.message.find("could not be confirmed") == std::string::npos)
+                continue;
+            ++(is_confirmed ? confirmed : unconfirmed);
+            const int last = calls - 1;
+            const hven::IpmResult changed =
+                solve_with_hook(o, nlp, start, calls, last, is_confirmed ? 1e9 : 0.0);
+            EXPECT_EQ(calls - 1, last) << "PREMISE: the change was made at the last iteration";
+            EXPECT_EQ(changed.iterations, r.iterations);
+            EXPECT_EQ(changed.status, r.status) << changed.message;
+            EXPECT_EQ(changed.message, r.message);
+        }
+    }
+    EXPECT_GT(confirmed, 0) << "vacuous";
+    EXPECT_GT(unconfirmed, 0) << "vacuous";
+}
+
+// The test reads the rows g, not g + s, which is near 0 on a satisfied row and hides that the row
+// still carries a multiplier. With a loose optimality tolerance the phase ends with such
+// multipliers and the point is not confirmed; with a tight one it is.
+TEST(RestorationVerdict, AMultiplierOnASatisfiedRowSpeaksAgainstTheVerdict) {
+    for (const auto &[others, v, margin] :
+         {std::tuple{10, 1e-3, 1e-4}, std::tuple{300, 1e-1, 1e-3}}) {
+        SCOPED_TRACE(others);
+        const auto nlp = std::make_shared<WithSatisfiedRows>(
+            std::make_shared<ShiftedSquare>(0.0, v), others, margin);
+        const hven::IpmResult loose = solve(quiet(1.0, 1e-6), nlp, hven::Vec::Zero(1));
+        EXPECT_EQ(loose.status, SolveStatus::kStalled) << loose.message;
+        EXPECT_NE(loose.message.find("could not be confirmed"), std::string::npos) << loose.message;
+        EXPECT_EQ(loose.message.find("relaxed rows were used"), std::string::npos) << loose.message;
+        hven::IpmOptions o = quiet(1.0, 1e-6);
+        o.experimental.set("ipm.relax_inequality_rows", "true");
+        const hven::IpmResult relaxed = solve(o, nlp, hven::Vec::Zero(1));
+        EXPECT_NE(relaxed.message.find("could not be confirmed"), std::string::npos)
+            << relaxed.message;
+        EXPECT_NE(relaxed.message.find("relaxed rows were used"), std::string::npos)
+            << relaxed.message;
+        const hven::IpmResult tight = solve(quiet(1e-6, 1e-6), nlp, hven::Vec::Zero(1));
+        EXPECT_EQ(tight.status, SolveStatus::kInfeasible) << tight.message;
+    }
+}
+
+// A feasible point evaluated earlier is the stronger fact: the message names it, also where the
+// violation would not be confirmed as least. The same solve without such a point shows that it
+// would not be.
+TEST(RestorationVerdict, AFeasiblePointEvaluatedEarlierHasTheWordBeforeTheTest) {
+    for (const double factor : {0.1, 1.0}) {
+        SCOPED_TRACE(factor);
+        const auto with_edge = [factor](double edge) {
+            return solve(pushing_options(),
+                         std::make_shared<WithSatisfiedRows>(
+                             std::make_shared<FeasibleBeforePush>(edge, factor), 30, 1e-4),
+                         kAtTheEdge);
+        };
+        const hven::IpmResult unseen = with_edge(5.0 * kPushTol);
+        ASSERT_NE(unseen.message.find("could not be confirmed"), std::string::npos)
+            << "PREMISE: " << unseen.message;
+        const hven::IpmResult seen = with_edge(0.0);
+        EXPECT_EQ(seen.status, SolveStatus::kStalled) << seen.message;
+        EXPECT_EQ(seen.stop_reason, hven::StopReason::kNone);
+        EXPECT_NE(seen.message.find("had evaluated feasible points"), std::string::npos)
+            << seen.message;
+    }
+}
+
+// The proximal phase has no multipliers for the sum of the violations; the signs of the violated
+// rows take their place. At least one of the solves across both signs must reach a confirmed
+// restoration exit. The multiplier construction itself is tested in test_violation_test.cpp.
+TEST(RestorationVerdict, AProximalPhaseIsConfirmedByTheSignsOfItsRows) {
+    hven::IpmOptions o = hven::test_support::ipm_v020_search(quiet(1e-6, 1e-6));
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    o.advanced.max_restoration_entries = 1;
+    int confirmed = 0;
+    for (const double sign : {1.0, -1.0}) {
+        SCOPED_TRACE(sign);
+        for (const double v : {1e-5, 5e-5}) {
+            for (const double x0 : {0.1, 1.0, 3.0}) {
+                const auto nlp = std::make_shared<RepeatedSquare>(10, v, true, sign);
+                const hven::IpmResult r = solve(o, nlp, hven::Vec::Constant(1, x0));
+                if (r.status != SolveStatus::kInfeasible)
+                    continue;
+                ++confirmed;
+                EXPECT_GE(r.counters.restoration_entries, 1);
+                EXPECT_EQ(r.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+                EXPECT_LT(std::abs(r.x[0]), 1e-6) << "not the least violation";
+            }
+        }
+    }
+    EXPECT_GT(confirmed, 0);
+}
+
+// Under `ipm.slack_reset_rule` 0 (also the classic merit mode's) a row 0 <= 0 completes to
+// max(s, negative_slack_reset), so the completed residual less s is not the row's value. Read so,
+// satisfied rows counted as violated, and a point within the feasibility tolerance passed for one
+// outside it. The problem here is infeasible by half the tolerance only. The test of the violation
+// after such a reset is in test_nested_restoration_solver.cpp.
+TEST(RestorationVerdict, SatisfiedRowsAreNotViolatedAfterTheSlackReset) {
+    constexpr double tol = 1e-6;
+    const auto inner = std::make_shared<RepeatedSquare>(1, 0.5 * tol, true);
+    int within = 0;
+    for (const int others : {10, 300}) {
+        for (const double reset : {5e-5, 1e-3}) {
+            for (const double loose : {1e-4, 1e-2}) {
+                for (const int window : {2, 15}) {
+                    for (const bool forced : {false, true}) {
+                        for (const double x0 : {0.0, 0.5}) {
+                            SCOPED_TRACE(testing::Message()
+                                         << others << ", " << reset << ", " << loose << ", "
+                                         << window << ", " << forced << ", " << x0);
+                            hven::IpmOptions o = converging_within(tol, true);
+                            o.common.max_iterations = 100;
+                            o.advanced.negative_slack_reset = reset;
+                            o.termination.acceptable_stationarity_tol = loose;
+                            o.termination.acceptable_equality_tol = loose;
+                            o.termination.acceptable_inequality_tol = loose;
+                            o.termination.acceptable_complementarity_tol = loose;
+                            o.termination.acceptable_iterations = window;
+                            const auto nlp =
+                                std::make_shared<WithSatisfiedRows>(inner, others, 0.0);
+                            hven::IterationCallback refuse;
+                            if (forced) {
+                                o = entering_restoration(o, tol);
+                                refuse = [nlp](const hven::IterationEvent &e) {
+                                    if (e.iteration == 0)
+                                        nlp->refusals = kRefusedTrials;
+                                    return hven::CallbackAction::kContinue;
+                                };
+                            }
+                            const hven::IpmResult r =
+                                solve(o, nlp, hven::Vec::Constant(1, x0), refuse);
+                            EXPECT_NE(r.status, SolveStatus::kInfeasible)
+                                << "x = " << r.x[0] << ": " << r.message;
+                            within += r.message.find("meets the constraints and the variable") !=
+                                      std::string::npos;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(within, 0) << "vacuous: no verdict at a point within the tolerance";
 }
 
 // The kStalled exit above under `common.return_best`: the best iterate comes back in place of the

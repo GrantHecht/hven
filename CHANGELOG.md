@@ -8,6 +8,15 @@
   makes `solve()` throw `std::bad_function_call`, and asking for a smaller payload (or the top
   level only) from inside the callback now holds from the next event, restoration included.
 - SQP with column scaling: a `SolveBudget` below 1 is now refused before your model is evaluated.
+- Interior-point engine: a solve ends `infeasible` only if the point passes a test of the
+  violation: within the variable bounds and the test's per-variable step lengths, no step reduces
+  the sum of the linearized constraint violations by more than 1%. Before, it was enough that
+  restoration had converged, which can happen on a feasible problem whose constraints are in small
+  units. Where the test fails, the solve ends `stalled` (stop reason `kStageStalled`) and the
+  message says that the point looks locally infeasible but could not be confirmed. Some infeasible
+  problems end so too. The path of the solve is unchanged; with `common.return_best` set to
+  `kOnAnyNonOptimal`, a solve that now ends `stalled` returns its best point, except in the cases
+  given there ([what the test reads](docs/statuses.md#kinfeasible-certified-or-not)).
 - SQP: a solve no longer ends `optimal` or `infeasible` with an infinite `x`, nor `infeasible` with
   an infinite bound multiplier. With column scaling, a point that is infinite in your variables is
   now treated like one where your model cannot be evaluated, and your model is not called there.
@@ -39,7 +48,8 @@
   the constraints ([known limitation 38](docs/known-limitations.md)). The path of the solve is
   unchanged; with `common.return_best` set to `kOnAnyNonOptimal`, a solve that now ends `stalled`
   returns its best point as every other stalled solve does, where an `infeasible` end returned the
-  last one.
+  last one, except in the cases given there
+  ([what the test reads](docs/statuses.md#kinfeasible-certified-or-not)).
 - Interior-point engine: a change through `set_options` of `linear.dense_policy`, or of
   `common.threads` under `linear.conditional_reproducibility` (MKL), now takes effect on the next
   solve of the same program. Before, that solve kept the old factorization setup.

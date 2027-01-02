@@ -121,7 +121,10 @@ enum class QpInexactDisposition {
 ///
 /// Reachability differs per engine: the interior-point engine reports kInfeasible only,
 /// uncertified, when feasibility restoration ends at a locally infeasible point
-/// (StopReason::kRestorationLocallyInfeasible), and kStalled with stop reason kNone instead where
+/// (StopReason::kRestorationLocallyInfeasible) that passes a test of the violation: within the
+/// variable bounds and the test's per-variable step lengths, no step reduces the sum of the
+/// linearized constraint violations by more than 1%. Otherwise it gives kStalled with stop reason
+/// kStageStalled, and kStalled with stop reason kNone where
 /// the solve had evaluated a feasible point, as on the SQP below. The SQP engine never reports
 /// kDiverging. The SQP reaches kAcceptable only by labelling a failure exit -- a
 /// subproblem or restoration exit that would otherwise be kNumericalError or
@@ -328,8 +331,10 @@ enum class StopReason {
     kStageStalled = 7,
     /// Feasibility restoration converged to a point that is still infeasible: the
     /// declared constraints or variable bounds are violated by more than
-    /// feasibility_tol (at a point within it the verdict is kStalled, kStageStalled; where the
-    /// solve had evaluated a feasible point, kStalled, kNone).
+    /// feasibility_tol, and within the variable bounds and the test's per-variable step lengths
+    /// no step reduces the sum of the linearized constraint violations by more than 1%
+    /// (otherwise the verdict is kStalled, kStageStalled; where the solve had evaluated a
+    /// feasible point, kStalled, kNone).
     /// Verdict kInfeasible, uncertified (`infeasibility_certified` false). Interior-point.
     kRestorationLocallyInfeasible = 8,
     /// The QP subproblem failed (`QpStatus::kNumericalError`) and no retry was left,

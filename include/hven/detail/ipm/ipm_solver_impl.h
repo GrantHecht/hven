@@ -30,6 +30,7 @@
 #include <hven/detail/core/eigen_types.h>
 #include <hven/detail/core/stop_poll.h>
 #include <hven/detail/ipm/eval_error_log.h>
+#include <hven/detail/ipm/globalization/violation_test.h>
 #include <hven/detail/ipm/ipm_experimental_resolved.h>
 #include <hven/detail/ipm/ipm_phase_status.h>
 #include <hven/detail/ipm/kkt_vector.h>
@@ -1165,7 +1166,8 @@ class IpmSolverImpl {
     Eigen::VectorXd resto_ec_scratch_;
     Eigen::VectorXd resto_ic_scratch_;
     // The raw inequality values g(x) of the same evaluation (resto_ic_scratch_ is g(x) + s), for
-    // the slack-reset completion nested_completed_residuals applies.
+    // the slack-reset completion nested_completed_residuals applies. A proximal phase keeps them
+    // too, before the completion, for its verdict.
     Eigen::VectorXd resto_ig_scratch_;
     // nested_completed_residuals' outputs: the completed constraint residual and slacks.
     Eigen::VectorXd resto_completed_cons_scratch_;
@@ -1220,6 +1222,9 @@ class IpmSolverImpl {
     Eigen::VectorXd resto_entry_slacks_;
     Eigen::VectorXd resto_entry_iq_mults_;
     Eigen::VectorXd resto_entry_primals_;
+    // The first iterate of the phase of the solve and the first point of each nested restoration,
+    // for confirms_local_infeasibility.
+    ViolationReference violation_reference_;
     Eigen::VectorXd resto_entry_z_lower_;
     Eigen::VectorXd resto_entry_z_upper_;
 
@@ -2401,6 +2406,12 @@ class IpmSolverImpl {
     // restoration exit. NaN if any reading is.
     double declared_violation_in_restoration(const ConstKktVector &v_xsl,
                                              const ConstKktVector &v_rhs) const;
+
+    // Whether the current point of an active restoration phase (either mode) supports kInfeasible:
+    // violation_cannot_be_reduced (violation_test.h) for the rows and the bounds as the solver
+    // holds them. `kkt` is the matrix as evaluated, before the KKT hook.
+    bool confirms_local_infeasibility(const ConstKktVector &v_xsl, const ConstKktVector &v_rhs,
+                                      const SpMatRM &kkt) const;
 
     // Whether this iteration's problem carries a barrier term: an inequality slack, a variable
     // bound, or -- inside a nested l1 restoration phase -- the elastic pairs (p, n), whose log

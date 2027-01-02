@@ -174,6 +174,7 @@ target_sources(hven PRIVATE
     ipm/ipm_solver_globalization.cpp   # detail/ipm/globalization/ + detail/ipm/ bodies
     ipm/ipm_solver_handle.cpp
     ipm/solver_init.cpp
+    ipm/violation_test.cpp
 )
 
 # --- sqp: the SQP solver --------------------------------------------------------------------
@@ -380,10 +381,12 @@ endif()
 # row limit of a kernel QP added sqp/qp_row_limit.cpp, OUT of the PCH on the same footing: one pass
 # over the rows per QP of a scaled solve; the whole reduced Hessian's Cholesky added
 # linear/dense_cholesky.cpp, OUT of the PCH on the same footing: one LAPACK call at a factor that is
-# formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise.
+# formed at once; the low-rank Hessian check and products added qp/low_rank_hessian.cpp, likewise;
+# the test behind the interior point's "infeasible" added ipm/violation_test.cpp, OUT of the PCH on
+# the same footing: one pass over the KKT matrix's entries per recorded point and per would-be end.
 # Every source since the 29th has stayed OUT of the PCH on the unmeasured-default footing; the
 # per-source history is in docs/build.md, "History: the source count".
-set(_hven_expected_source_count 115)
+set(_hven_expected_source_count 116)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
