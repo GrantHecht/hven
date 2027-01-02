@@ -2363,7 +2363,7 @@ class IpmSolverImpl {
     // ratchet exit and the near-feasible stall exit, in strict order: (1) keep the
     // phase's final x/s; (2) slack-multiplier Newton complementarity step under
     // the STASHED outer mu, damped by the dual fraction-to-boundary rule; (3) if
-    // max|z| over ALL inequality multipliers exceeds kBoundMultResetThreshold,
+    // max|z| over ALL inequality multipliers exceeds kBoundMultResetThreshold or is NaN,
     // reset every inequality multiplier to 1; (4) equality multipliers <- 0; (5)
     // restore the stashed mu, reset the governor, exit_restoration, notify the
     // acceptance strategy with true-objective exit measures, reset the recovery

@@ -248,7 +248,7 @@ ExactSign ExactAccumulator::sign() {
     return ExactSign::kZero;
 }
 
-double ExactAccumulator::value() {
+double ExactAccumulator::value(int shift) {
     const ExactSign sg = sign(); // normalizes: every digit below hi_ is in [0, 2^32)
     if (sg == ExactSign::kRefused) {
         return std::numeric_limits<double>::quiet_NaN();
@@ -283,7 +283,8 @@ double ExactAccumulator::value() {
     // 53 bits from msb down, or fewer when that would reach below the subnormal quantum 2^-1074
     // (the quantum is then fixed at 2^-1074). The bit under the kept ones is the round bit, every
     // bit under that is the sticky bit. A carry out of the 53 bits (m = 2^53) is exact in the
-    // ldexp, and a result past the largest double becomes infinity there.
+    // ldexp, and a result past the largest double becomes infinity there. A shift moves the
+    // quantum; a sum below half of it rounds to 0.
     const auto bit_at = [&](int pos) -> std::uint64_t {
         if (pos < 0) {
             return 0;
@@ -308,8 +309,11 @@ double ExactAccumulator::value() {
     const int msb = 32 * top +
                     std::bit_width(static_cast<std::uint64_t>(mag[static_cast<std::size_t>(top)])) -
                     1;
-    constexpr int kQuantumBit = -1074 - kMinExp; // bit position of 2^-1074
-    const int qb = std::max(msb - 52, kQuantumBit);
+    const int quantum_bit = -1074 - kMinExp - shift; // bit position of 2^-1074
+    if (quantum_bit > msb + 1) {
+        return neg ? -0.0 : 0.0;
+    }
+    const int qb = std::max(msb - 52, quantum_bit);
     std::uint64_t m = 0;
     for (int pos = msb; pos >= qb; --pos) {
         m = (m << 1) | bit_at(pos);
@@ -319,7 +323,7 @@ double ExactAccumulator::value() {
     if (round_bit && (sticky || (m & 1u) != 0)) {
         ++m;
     }
-    const double v = std::ldexp(static_cast<double>(m), qb + kMinExp);
+    const double v = std::ldexp(static_cast<double>(m), qb + kMinExp + shift);
     return neg ? -v : v;
 }
 

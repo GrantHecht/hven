@@ -1657,7 +1657,7 @@ the implementation, after each solve the file runs.
 ## A ninth seam, in the restoration second-order check (ainf-fix v2)
 
 `hven/detail/sqp/globalization/second_order_certificate_testing.h` declares
-`hven::detail::testing::SecondOrderCheckSeam`, `#ifdef HVEN_TESTING` only, with three knobs read
+`hven::detail::testing::SecondOrderCheckSeam`, `#ifdef HVEN_TESTING` only, with four knobs read
 at guarded points in `src/sqp/globalization/second_order_certificate.cpp` (an Apache-2.0 file this
 repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived session files):
 
@@ -1674,6 +1674,9 @@ repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived 
 - `dense_fault` -- the small tier's LAPACK calls: 1 the eigen-decomposition reports info 1 (no
   convergence), 2 its first eigenvalue comes back NaN, 3 the SVD reports info 1. The real call is
   skipped (1, 3) or its output overwritten (2).
+- `nan_residual` -- entry `nan_entry` of a residual is NaN, as where its terms overflow with both
+  signs: 1 of the test solve behind fault 3, 2 of what a projector solve leaves over, 3 of the rows
+  that an arc holds. The check must stay `kLimited`, whichever entry it is.
 
 Faults 1, 2 and 4, and fault 6 where the true count of negative pivots is exactly m, must leave the
 check `kLimited` -- never `kPassed`, never `kRefuted`. Fault 3 may be accepted on a

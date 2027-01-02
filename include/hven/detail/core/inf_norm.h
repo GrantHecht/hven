@@ -9,7 +9,7 @@
 // a test written `measure <= tolerance` fails. Without them it can be lost: `std::max(a, b)`
 // returns a where b is NaN, Eigen leaves `maxCoeff()` undefined on input with a NaN, and what
 // `lpNorm<Infinity>()` then returns depends on the Eigen version. On input without a NaN these
-// helpers equal the three bit for bit.
+// helpers equal the plain forms bit for bit.
 //
 // UNDER core/, NOT detail/, so every tier may include it. The namespace is
 // `hven::detail`.
@@ -35,6 +35,14 @@ inline double nan_sticky_max(double a, double b) {
         return b;
     }
     return (a < b) ? b : a;
+}
+
+/// std::min(a, b), except that a NaN in either argument is returned.
+inline double nan_sticky_min(double a, double b) {
+    if (b != b) {
+        return b;
+    }
+    return (b < a) ? b : a;
 }
 
 } // namespace hven::detail

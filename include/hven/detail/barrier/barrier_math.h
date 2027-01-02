@@ -293,6 +293,19 @@ inline void accumulate_bound_dual_terms(const BoundSet &b, const BoundDualState 
     }
 }
 
+/// @brief The least and the largest of the complementarity products `pairs` (not empty); both are
+/// NaN where `sum`, the sum of the products, is NaN. Eigen's reductions alone can lose a NaN.
+template <typename Derived>
+inline void extreme_pairs(const Eigen::DenseBase<Derived> &pairs, double sum, double &least,
+                          double &largest) {
+    if (sum != sum) [[unlikely]] {
+        least = largest = sum;
+        return;
+    }
+    least = pairs.minCoeff();
+    largest = pairs.maxCoeff();
+}
+
 /// @brief Folds the variable-bound complementarity pairs (x_i-l_i)*zL_i and
 /// (u_i-x_i)*zU_i into aggregates already reduced over the inequality
 /// slack/multiplier pairs, in place. base_count is how many pairs were reduced
@@ -300,8 +313,8 @@ inline void accumulate_bound_dual_terms(const BoundSet &b, const BoundDualState 
 /// aggregates are NOT re-reduced, so the exact Eigen reduction that produced
 /// them -- whose ordering feeds mu and is ULP-load-bearing --
 /// survives untouched; union min/max are min-of-mins/max-of-maxes, the union
-/// average count-weighted. A problem with no bounded variables never reaches
-/// this (callers guard on non-empty sets).
+/// average count-weighted. A pair that is NaN makes all three NaN. A problem with
+/// no bounded variables never reaches this (callers guard on non-empty sets).
 inline void augment_bound_complementarity(ConstEigenRef<Eigen::VectorXd> x, const BoundSet &b,
                                           const BoundDualState &z, int base_count, double &avgcomp,
                                           double &mincomp, double &maxcomp) {
@@ -341,6 +354,10 @@ inline void augment_bound_complementarity(ConstEigenRef<Eigen::VectorXd> x, cons
         mincomp = bmin;
         maxcomp = bmax;
         avgcomp = bsum / double(bcount);
+    }
+    // The folds alone can lose a NaN; the average cannot.
+    if (avgcomp != avgcomp) [[unlikely]] {
+        mincomp = maxcomp = avgcomp;
     }
 }
 
