@@ -9,9 +9,12 @@
 // opposite of the build's rule. It factorizes nothing: every factorize() returns the code the
 // session was built with.
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 
 #include <hven/detail/linear/factor_session.h>
 
@@ -60,12 +63,26 @@ inline linear::detail::FailureClass double_failure_class(int code) noexcept {
                                          : linear::detail::FailureClass::kBackendError;
 }
 
+// What its start-up saw.
+inline int double_start_ups = 0;
+inline int double_start_up_threads = 0;
+inline std::once_flag double_start_up_once;
+
+inline void double_start_up(int default_threads) {
+    ++double_start_ups;
+    double_start_up_threads = default_threads;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5)); // a time the caller can see
+}
+
 inline const linear::detail::FactorBackend &double_backend() noexcept {
     static const linear::detail::FactorBackend kDouble{
         /*validate=*/nullptr,
         /*make_session=*/nullptr,
-        /*may_support_partial_solve=*/false, &double_failure_class,
-        !linear::detail::platform_backend().failed_factorization_reads_zero};
+        /*may_support_partial_solve=*/false,
+        &double_failure_class,
+        !linear::detail::platform_backend().failed_factorization_reads_zero,
+        &double_start_up,
+        double_start_up_once};
     return kDouble;
 }
 

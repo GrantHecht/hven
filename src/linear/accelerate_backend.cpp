@@ -24,6 +24,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/linear/accelerate_session.h>
+#include <hven/detail/linear/accelerate_startup.h>
 #include <hven/detail/linear/factor_session.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/linear/non_finite_values.h>
@@ -411,6 +412,8 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
     return std::make_shared<AccelerateFactorSession>(config_from(opts), initial_epoch);
 }
 
+std::once_flag start_up_once;
+
 } // namespace
 
 const FactorBackend &platform_backend() noexcept {
@@ -419,9 +422,13 @@ const FactorBackend &platform_backend() noexcept {
     // perturbed_pivots), so composability of the partial-solve stages is unverifiable by
     // construction, not merely uninvestigated. This is the frozen contract's conservative
     // rung -- never a fabricated true.
-    static constexpr FactorBackend kAccelerate{&validate, &make_session,
-                                               /*may_support_partial_solve=*/false, &failure_class,
-                                               /*failed_factorization_reads_zero=*/true};
+    static constexpr FactorBackend kAccelerate{&validate,
+                                               &make_session,
+                                               /*may_support_partial_solve=*/false,
+                                               &failure_class,
+                                               /*failed_factorization_reads_zero=*/true,
+                                               &ensure_accelerate_initialized,
+                                               start_up_once};
     return kAccelerate;
 }
 

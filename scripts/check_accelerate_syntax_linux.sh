@@ -198,6 +198,8 @@ else
         -D__APPLE__ -isystem "${GTEST_INCLUDE}"
     check_one "${REPO_ROOT}/tests/kkt/test_factor_backend_double.cpp" \
         -D__APPLE__ -isystem "${GTEST_INCLUDE}" -I "${REPO_ROOT}/tests"
+    check_one "${REPO_ROOT}/tests/ipm/test_solver_init.cpp" \
+        -D__APPLE__ -isystem "${GTEST_INCLUDE}" -I "${REPO_ROOT}/tests"
 fi
 
 echo

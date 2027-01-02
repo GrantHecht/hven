@@ -1,6 +1,6 @@
 // Minimal STUB of <Accelerate/Accelerate.h>'s Sparse Solvers surface,
-// declaring ONLY the names hven/detail/linear/accelerate_session.h and
-// src/linear/accelerate_backend.cpp actually reference. Built for
+// declaring ONLY the names hven/detail/linear/accelerate_session.h,
+// accelerate_startup.h and src/linear/accelerate_backend.cpp actually reference. Built for
 // scripts/check_accelerate_syntax_linux.sh -- see that script and
 // docs/testing.md for exactly what compiling against this stub does and
 // does not prove.
@@ -176,9 +176,18 @@ SparseFactor(SparseOpaqueSymbolicFactorization, SparseMatrix_Double, SparseNumer
     return SparseOpaqueFactorization_Double{SparseStatusOK};
 }
 
+// The numeric options left to Accelerate's defaults (the start-up warm-up).
+inline SparseOpaqueFactorization_Double SparseFactor(SparseOpaqueSymbolicFactorization,
+                                                     SparseMatrix_Double) {
+    return SparseOpaqueFactorization_Double{SparseStatusOK};
+}
+
 inline void SparseCleanup(SparseOpaqueSymbolicFactorization) {}
 inline void SparseCleanup(SparseOpaqueFactorization_Double) {}
 inline void SparseCleanup(SparseOpaqueSubfactor_Double) {}
+
+// vDSP, named here for the start-up warm-up's one call.
+inline void vDSP_dotprD(const double *, long, const double *, long, double *, unsigned long) {}
 
 inline int SparseGetInertia(SparseOpaqueFactorization_Double, int *num_positive, int *num_zero,
                             int *num_negative) {

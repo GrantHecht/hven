@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 #include <hven/core/types.h>
@@ -135,6 +136,16 @@ struct FactorBackend {
     // factorization of this solver, or the invalid counts as reported and the metrics of
     // the last success (KktFactorization::record_failed_factorization).
     bool failed_factorization_reads_zero;
+
+    // The solver's one-time work for the process, ahead of the first factorization, so that
+    // no factorization carries its cost. Called once, under start_up_once
+    // (detail::ensure_solver_initialized).
+    // `default_threads` is the interior-point engine's default count, for a solver that
+    // reads a count once for the whole process.
+    void (*start_up)(int default_threads);
+
+    // This solver's own flag for start_up(), so that each solver of a process gets its call.
+    std::once_flag &start_up_once;
 };
 
 // The sparse solver of this build, defined by its backend file.

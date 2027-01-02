@@ -260,7 +260,8 @@ neither sets it nor depends on it, and the gate above is what stands in for it.
 ### 3. Accelerate's thread setting — what it reaches
 
 On Apple only (`USE_ACCELERATE_SPARSE`). By the code
-(`include/hven/detail/ipm/accelerate_threads.h`):
+(`include/hven/detail/linear/accelerate_startup.h` and
+`include/hven/detail/ipm/accelerate_threads.h`):
 
 - The first interior-point solve in the process calls
   `ensure_accelerate_initialized()`, which sets `VECLIB_MAXIMUM_THREADS` to
@@ -316,7 +317,7 @@ recorded so a later reader does not have to re-derive them:
 | --- | --- | --- |
 | `include/hven/detail/linear/session_id.h:42-45` | `next_session_id()`, a function-local `static std::atomic<uint64_t>` | Process-global by design and stated so in its own comment: an identity, unique within one process run, never persisted. Which id a session draws depends on process-wide creation order, so it is **not** stable under concurrency and is not a result column. Nothing keyed on it crosses instances. |
 | `src/ipm/ipm_solver.cpp:2113-2116` | `IpmSolver::next_owner_id()`, the same shape | The same reading, for the analysis owner id. |
-| `src/ipm/solver_init.cpp:18-37` | `ensure_solver_initialized()`, a `std::call_once` over a function-local flag | One-time backend initialization, thread-safe by construction. It has one observable consequence worth naming: it returns a non-zero duration **only to the first caller in the process**, so `IpmResult::solver_init_time` and the `kSolverInitialized` trace message are a once-per-process event, not a per-solve one (the tree already records this at `tests/ipm/test_ipm_trace.cpp:1789-1801`). Both are timings, which CLAUDE.md §7 keeps informational and never asserted; the pin therefore compares no timing column. Its Apple branch is part of exception 3. |
+| `src/ipm/solver_init.cpp` | `ensure_solver_initialized()`, a `std::call_once` over the sparse solver's own flag (`FactorBackend::start_up_once`) | One-time backend initialization, thread-safe by construction. It has one observable consequence worth naming: a non-zero duration is returned **only to the first caller in the process**, so `IpmResult::timing.solver_initialization_seconds` and the `kSolverInitialized` trace message come at most once per process and solver, not once per solve (the tree records this in `tests/ipm/test_ipm_trace.cpp`, at "THE INITIALIZATION NOTICE CANNOT BE PINNED"). They can be missing altogether: the time is cut to whole microseconds, and one that reads 0 sets no field and sends no message. Both are timings, which CLAUDE.md §7 keeps informational and never asserted; the pin therefore compares no timing column. The work itself is the sparse solver's (`FactorBackend::start_up`); Accelerate's is part of exception 3. |
 | `src/util/memory_management.cpp:13-16` | `BumpAllocator`'s two `thread_local` arenas | Per thread, not shared. No library call site: nothing in `src/` or `include/hven/` outside its own header uses `BumpAllocator` today. |
 | `src/linear/accelerate_session.cpp:43` | `thread_local std::string g_last_error` | Per thread. Apple only. |
 | `include/hven/detail/util/thread_pool.h:36`, `:351` | `g_is_pool_worker`, `tl_enqueue_index` | Per thread; part of the pool mechanism (exception 1). |

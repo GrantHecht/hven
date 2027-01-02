@@ -560,6 +560,13 @@ FailureClass failure_class(int code) noexcept {
     return code == -4 || code == -7 ? FailureClass::kNumericalRefusal : FailureClass::kBackendError;
 }
 
+// Brings up MKL's threading layer (the OpenMP runtime), the first-call cost a first
+// factorization would otherwise carry. Not dsecnd(): its first call calibrates the clock by
+// spinning to a wall-second boundary (~1 s, ~4e9 instructions) and warms nothing Pardiso
+// uses.
+void start_up(int) { (void)mkl_get_max_threads(); }
+std::once_flag start_up_once;
+
 std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts,
                                             std::uint64_t initial_epoch) {
     return std::make_shared<PardisoFactorSession>(config_from(opts), initial_epoch);
@@ -568,9 +575,13 @@ std::shared_ptr<FactorSession> make_session(const SymmetricFactor::Options &opts
 } // namespace
 
 const FactorBackend &platform_backend() noexcept {
-    static constexpr FactorBackend kPardiso{&validate, &make_session,
-                                            /*may_support_partial_solve=*/true, &failure_class,
-                                            /*failed_factorization_reads_zero=*/false};
+    static constexpr FactorBackend kPardiso{&validate,
+                                            &make_session,
+                                            /*may_support_partial_solve=*/true,
+                                            &failure_class,
+                                            /*failed_factorization_reads_zero=*/false,
+                                            &start_up,
+                                            start_up_once};
     return kPardiso;
 }
 
