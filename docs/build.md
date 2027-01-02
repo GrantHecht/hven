@@ -3,7 +3,9 @@
 What a developer needs to know about how this library compiles, beyond
 `cmake --preset … && cmake --build …`.
 
-On Linux the library and the tests build with Clang 18.
+On Linux the library and the tests build with Clang 18. On macOS the
+`macos-clang-release` lane builds with Homebrew's LLVM clang 22 (`llvm@22`),
+and the `macos-appleclang-release` lane builds with Apple clang.
 
 ## The precompiled header
 
@@ -190,7 +192,7 @@ them:
   (`ipm/ipm_options.cpp`, `non_linear_program.cpp`,
   `nlp_adapter.cpp`) emit a different object with the PCH than without
   it. Clang is the toolchain `CLAUDE.md` documents, every preset selects
-  and all three CI lanes use, so this was already outside the supported
+  and every CI lane uses, so this was already outside the supported
   configuration — but it is a real boundary on the claim, not a
   rounding error. `scripts/check_pch_neutrality.sh` defaults to clang
   for this reason and prints the compiler it used. The boundary is closed by construction rather than by

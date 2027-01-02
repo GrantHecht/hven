@@ -3,8 +3,11 @@
 `.github/workflows/ci.yml` runs a three-OS matrix on every push to `main`
 and every pull request: `linux-clang-release`, `macos-clang-release`, and
 `windows-clang-release`, with `linux-gcc-install-smoke` beside the Linux one.
-All are expected green, and this project's
-own merge rule treats a red lane as blocking — but that rule is a
+The macOS job is one definition with a matrix: `macos-clang-release` builds
+with Homebrew's LLVM clang 22, and `macos-appleclang-release` runs the same
+build with Apple clang under the condition of `linux-release-checks`. All are
+expected green, and this project's own merge rule treats a red lane as
+blocking — but that rule is a
 convention, not an enforced one: **branch protection is not enabled, so
 GitHub does not require any of them to pass before a merge.** See "Branch
 protection" below for the precondition still outstanding. A `concurrency`
@@ -104,7 +107,8 @@ that asserts or budgets wall-clock time is made `RUN_SERIAL`.
 
 ## The compiler cache
 
-The three gate lanes run their main build through ccache, kept between runs by
+The three gate lanes and the `macos-appleclang-release` matrix entry run their
+main build through ccache, kept between runs by
 `actions/cache` (600 MB compressed at most per cache, saved after the build
 whatever the tests say). The job log's "Compiler cache hit rate" step prints the
 hit line, then every counter, with the uncacheable calls by reason. On Windows
@@ -118,19 +122,40 @@ ccache's manual requires with a precompiled header (`docs/build.md`, "ccache").
 Only the main build is saved: the other builds do not pin the CPU target, and
 `check_pch_neutrality.sh` disables ccache.
 
-## macOS lane (`macos-clang-release` job)
+## macOS matrix (`macos-clang-release` and `macos-appleclang-release`)
 
-Runs on `macos-latest` (Apple Silicon). Steps:
+The macOS job has one definition and a matrix whose entries are named
+`macos-clang-release` and `macos-appleclang-release`; the list of entries is
+computed from the event. `macos-clang-release` runs on `macos-latest` (Apple
+Silicon) on every workflow run except the weekly schedule, and builds with
+Homebrew's LLVM clang, pinned to `llvm@22` (the unversioned `llvm` formula is
+23): `brew --prefix llvm@22` locates it. `macos-appleclang-release` runs the
+same build on the same runner image with Apple clang (Xcode Command Line
+Tools) under the same condition as `linux-release-checks`: weekly, by hand,
+and on a pull request to main that is not a draft.
+
+Both entries use the `macos-clang-release` CMake preset (`CMakePresets.json`;
+`binaryDir` `build-macos/`). The preset leaves `CMAKE_C(XX)_COMPILER` unset
+because Homebrew's prefix differs between machines, and names LLVM clang 22 as
+the compiler it expects. The job's compiler-selection step exports
+`HVEN_CI_CC` and `HVEN_CI_CXX` through `$GITHUB_ENV`: the LLVM entry sets them
+to `$(brew --prefix llvm@22)/bin/clang` and `clang++`; the Apple entry sets
+them to `/usr/bin/clang` and `/usr/bin/clang++`, which hand the SDK to Apple's
+compiler (the compiler behind them, called by its own path, finds no standard
+headers). The version report, compiler cache key, Configure and install
+smoke all use those variables. Accelerate is a system framework, found by
+`cmake/FindAccelerateSparse.cmake` via the SDK's default framework search path
+with no install step at all in either entry.
+
+Steps (both entries; only the LLVM entry installs `llvm@22`):
 
 1. Checkout with `submodules: recursive`.
-2. Install Ninja (`brew install ninja`) — no other package install: the
-   compiler is AppleClang (Xcode Command Line Tools, already on the runner
-   image; `macos-clang-release`'s `CMAKE_CXX_COMPILER` cache variable is
-   left unset so CMake picks up whatever `clang++` `xcode-select` resolves
-   to), and Accelerate is a system framework, found by
-   `cmake/FindAccelerateSparse.cmake` via the SDK's default framework
-   search path with no install step at all.
-3. Derive this runner's machine-class label and export it as
+2. Install `ninja` and `ccache` with Homebrew (`brew install ninja ccache`);
+   the LLVM entry also installs `llvm@22` (`brew install llvm@22`).
+3. Select the two compiler paths for this matrix entry and export them as
+   `HVEN_CI_CC` and `HVEN_CI_CXX`, then report the C++ compiler version
+   (`"$HVEN_CI_CXX" --version`).
+4. Derive this runner's machine-class label and export it as
    `HVEN_RIG_MACHINE` for every later step (see "The machine label names the
    runner CLASS" below for how it is built). One source, two consumers: the
    Test step, where the committed Accelerate float rows are asserted, and the
@@ -138,10 +163,13 @@ Runs on `macos-latest` (Apple Silicon). Steps:
    the host's `uname` instead, every Mac float row reports CONTEXT-MISMATCH,
    and this lane gates counters and states while checking no numbers at all —
    which is how the lane behaved before this step existed.
-4. Configure with the new `macos-clang-release` CMake preset
-   (`CMakePresets.json`; `binaryDir` `build-macos/`).
-5. Build (`cmake --build build-macos`), through the compiler cache.
-6. Test (`ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)"
+5. Configure with the `macos-clang-release` CMake preset (`CMakePresets.json`;
+   `binaryDir` `build-macos/`), passing
+   `-DHVEN_SIMD_ARCH=apple-m1 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3`
+   `-DCMAKE_C_COMPILER="$HVEN_CI_CC"` and
+   `-DCMAKE_CXX_COMPILER="$HVEN_CI_CXX"`.
+6. Build (`cmake --build build-macos`), through the compiler cache.
+7. Test (`ctest --test-dir build-macos --parallel "$(sysctl -n hw.ncpu)"
    --output-on-failure`) — the one lane
    whose run asserts committed float rows rather than reporting them as
    context-mismatched. The step sets `VECLIB_MAXIMUM_THREADS=1` (to make
@@ -156,31 +184,12 @@ GitHub runner, so those rows report CONTEXT-MISMATCH there by design. Naming
 a runner as the derivation machine would make them assert against hardware
 they were never observed on.
 
-**Why AppleClang, not Homebrew LLVM.** Homebrew LLVM (`macos-llvm-release`
-in tycho's own `CMakePresets.json`, the precedent this repo's Windows preset
-was written from) is the more thoroughly precedented choice elsewhere in
-the sibling projects, but it is one more brew formula this job does not
-need to install, cache, or keep in sync with Xcode's own SDK version.
-`cmake/hven_compile_options.cmake` was reviewed for anything that hard-requires
-non-Apple clang before choosing AppleClang: everything it does that is
-gated on `CMAKE_CXX_COMPILER_ID STREQUAL "Clang"` (the exact string,
-which AppleClang's compiler ID does **not** match — AppleClang's ID is
-literally `AppleClang`) is an optional nicety that is silently skipped
-under AppleClang, never a hard failure: the `-mllvm -inline-threshold=...`
-flag pair, the `-Wabsolute-value` warning, and `-ftime-trace` tracing. None
-of them are load-bearing for a green build. `HVEN_LINK_TIME_OPT` (the one thing
-gated on compiler ID that select real behavior, not just a nicety) is
-`FALSE` by default and this job does not turn it on, so that branch never
-runs here either. The one flag applied unconditionally regardless of
-compiler ID — `-march=native` / `-mtune=native` (`hven_compile_options()`'s
-non-wheel SIMD branch) — is the one open question AppleClang specifically
-raises: Homebrew LLVM's AArch64 host-CPU detection is well precedented (it
-is what tycho's own macOS preset already uses successfully), but whether
-AppleClang's clang driver accepts `-march=native`/`-mtune=native` the same
-way on `arm64-apple-darwin` had not been checked against real Apple
-hardware anywhere in this repo's history at the time this job was written.
-If it does not, that is exactly the kind of first-contact finding this job
-exists to surface — see the note below.
+The LLVM clang lane's compiler ID is `Clang`, which takes the flags
+`cmake/hven_compile_options.cmake` gates on that ID: the `-mllvm
+-inline-threshold=225` pair, `-Wabsolute-value`, `-ftime-trace` when
+`COMPILE_TIME_TRACE` is on, and LTO when `HVEN_LINK_TIME_OPT` is on. Apple
+clang's ID is `AppleClang`, which does not match that gate, so those flags are
+absent on the Apple clang lane. `HVEN_LINK_TIME_OPT` is off by default.
 
 **Erratum.** An earlier version of this task's report (and, uncorrectably,
 pushed commit `026b578`'s message) described the first green macOS run as
@@ -437,6 +446,9 @@ to include these job names:
 - `linux-clang-release`
 - `linux-gcc-install-smoke`
 - `macos-clang-release`
+- `macos-appleclang-release` (runs on the same condition as
+  `linux-release-checks`, and is skipped where that condition is false, which
+  GitHub counts as passing)
 - `windows-clang-release`
 - `linux-release-checks` (skipped where its condition is false, which GitHub
   counts as passing)
@@ -449,7 +461,7 @@ trigger itself has never fired. The push path and the `pull_request` path
 share the same job definitions and the same `concurrency` group
 configuration, so risk is low, but the PR-specific behavior — how the
 concurrency group resolves on a `refs/pull/N/merge` ref, and whether GitHub
-records the three required-check names from a PR-triggered run identically
+records the required-check names from a PR-triggered run identically
 to a push-triggered one — is UNOBSERVED. Enabling branch protection is a
 one-line config change on GitHub's side that this repository's files cannot
 force; opening (or re-triggering) a real pull request against `main` is
@@ -597,8 +609,9 @@ reduction order.
 
 ## The gtest XML artifact each lane produces
 
-All three lanes upload a `gtest-xml-<platform>` build artifact
-(`gtest-xml-linux`, `gtest-xml-macos`, `gtest-xml-windows`) containing
+All three platforms upload a `gtest-xml-<platform>` build artifact
+(`gtest-xml-linux`, `gtest-xml-macos`, `gtest-xml-windows`; the Apple clang
+macOS lane adds `gtest-xml-macos-appleclang`) containing
 GoogleTest's XML (JUnit-format) output for the whole run. Each is uploaded
 with `if: always()`, so a failing run produces one too — which is when it is
 most useful.
