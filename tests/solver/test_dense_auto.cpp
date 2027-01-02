@@ -306,16 +306,20 @@ TEST(DenseAuto, IpmSelectionBoundaries) {
     using hven::detail::ipm_auto_factor_arm;
     constexpr auto huge = std::numeric_limits<std::int64_t>::max();
 #ifdef USE_ACCELERATE_SPARSE
-    EXPECT_EQ(ipm_auto_factor_arm(167, 167), FactorArm::kDense);
-    EXPECT_EQ(ipm_auto_factor_arm(168, triangle_entries(168)), FactorArm::kSparse);
-    EXPECT_EQ(ipm_auto_factor_arm(220, triangle_entries(220)), FactorArm::kSparse);
-    EXPECT_EQ(ipm_auto_factor_arm(120, 1319), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(31, 31), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(32, 6), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(32, 7), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1689), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1690), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(2000, 500124), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(2000, 500125), FactorArm::kDense);
+    EXPECT_EQ(ipm_auto_factor_arm(2001, triangle_entries(2001)), FactorArm::kSparse);
 #else
     EXPECT_EQ(ipm_auto_factor_arm(220, triangle_entries(220)), FactorArm::kDense);
-    EXPECT_EQ(ipm_auto_factor_arm(120, 1319), FactorArm::kSparse);
-#endif
     EXPECT_EQ(ipm_auto_factor_arm(221, triangle_entries(221)), FactorArm::kSparse);
+    EXPECT_EQ(ipm_auto_factor_arm(120, 1319), FactorArm::kSparse);
     EXPECT_EQ(ipm_auto_factor_arm(120, 1320), FactorArm::kDense);
+#endif
     EXPECT_EQ(ipm_auto_factor_arm(1, 1), FactorArm::kDense);
     EXPECT_EQ(ipm_auto_factor_arm(huge, huge), FactorArm::kSparse);
     EXPECT_EQ(ipm_auto_factor_arm(120, huge), FactorArm::kDense);
@@ -323,11 +327,7 @@ TEST(DenseAuto, IpmSelectionBoundaries) {
 
 TEST(DenseAuto, IpmChoosesBySparsityAtOrder120) {
     // The upper triangle has 339 entries including the diagonal.
-#ifdef USE_ACCELERATE_SPARSE
-    constexpr auto policy = DensePolicy::kAlways;
-#else
     constexpr auto policy = DensePolicy::kNever;
-#endif
     const auto forced = ipm_solve(policy, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
     const auto automatic =
         ipm_solve(DensePolicy::kAuto, std::make_shared<EqualityQuadratic>(110, 10), zeros(110));
@@ -343,13 +343,16 @@ TEST(DenseAuto, IpmMatchesForcedPoliciesAndReusesAnalysis) {
         Index n;
         Index entries;
         bool dense_on_mkl;
+        bool dense_on_accelerate;
     };
-    const Case cases[] = {{120, 1319, false},
-                          {120, triangle_entries(120), true},
-                          {120, 1320, true},
-                          {220, triangle_entries(220), true},
-                          {221, triangle_entries(221), false},
-                          {120, 1319, false}};
+    const Case cases[] = {{120, 1319, false, false},
+                          {120, triangle_entries(120), true, true},
+                          {120, 1320, true, false},
+                          {220, triangle_entries(220), true, true},
+                          {221, triangle_entries(221), false, true},
+                          {120, 1319, false, false},
+                          {120, 1689, true, false},
+                          {120, 1690, true, true}};
     hven::IpmOptions options;
     options.common.verbosity = hven::Verbosity::kSilent;
     KktAnalysisTrace trace;
@@ -358,7 +361,7 @@ TEST(DenseAuto, IpmMatchesForcedPoliciesAndReusesAnalysis) {
     for (const Case &c : cases) {
         SCOPED_TRACE(::testing::Message() << c.n << " variables, " << c.entries << " entries");
 #ifdef USE_ACCELERATE_SPARSE
-        const bool dense = c.n <= 167;
+        const bool dense = c.dense_on_accelerate;
 #else
         const bool dense = c.dense_on_mkl;
 #endif
@@ -389,29 +392,47 @@ TEST(DenseAuto, IpmMatchesForcedPoliciesAndReusesAnalysis) {
 }
 
 TEST(DenseAuto, IpmReselectsOnRelayout) {
+    // The last variable is fixed. kMakeConstraint keeps it and adds a row, kMakeParameter drops
+    // it; the first KKT pattern is sparse under the rule and the second dense.
+#ifdef USE_ACCELERATE_SPARSE
+    // The stored entries decide: both dimensions, 121 and 119, are far below 2000.
+    constexpr Index n = 120;
+    constexpr Index entries = 1690;
+#else
+    // The dimension decides: 222 is above 220, 220 is not.
     constexpr Index n = 221;
-    const auto model = std::make_shared<PatternQuadratic>(n, triangle_entries(n), true);
+    constexpr Index entries = triangle_entries(n);
+#endif
+    using hven::detail::ipm_auto_factor_arm;
+    const auto model = std::make_shared<PatternQuadratic>(n, entries, true);
     hven::Problem problem(model);
     hven::IpmOptions options;
     options.common.verbosity = hven::Verbosity::kSilent;
     options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeConstraint;
+    KktAnalysisTrace trace;
     hven::IpmSolver solver(options);
+    solver.attach_trace(&trace);
     const auto full = solver.solve(problem, zeros(n));
     ASSERT_TRUE(success(full.status)) << full.message;
     ASSERT_GT(full.work.factorizations, 0);
     EXPECT_EQ(full.counters.dense_factorizations, 0);
+    EXPECT_EQ(trace.last.kkt_dimension, n + 1);
+    EXPECT_EQ(ipm_auto_factor_arm(trace.last.kkt_dimension, trace.last.kkt_nonzeros),
+              FactorArm::kSparse)
+        << trace.last.kkt_nonzeros << " entries";
 
     options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeParameter;
     solver.set_options(options);
+    trace.last = {};
     const auto reduced = solver.solve(problem, zeros(n));
     ASSERT_TRUE(success(reduced.status)) << reduced.message;
     ASSERT_GT(reduced.work.factorizations, 0);
-#ifdef USE_ACCELERATE_SPARSE
-    EXPECT_EQ(reduced.counters.dense_factorizations, 0);
-#else
     EXPECT_EQ(reduced.counters.dense_factorizations, reduced.work.factorizations);
-#endif
     EXPECT_EQ(reduced.kkt_factor_counters.analyze_count, 1);
+    EXPECT_EQ(trace.last.kkt_dimension, n - 1);
+    EXPECT_EQ(ipm_auto_factor_arm(trace.last.kkt_dimension, trace.last.kkt_nonzeros),
+              FactorArm::kDense)
+        << trace.last.kkt_nonzeros << " entries";
 
     // Back again: the entry lays the reduced pattern first, then the full one.
     options.fixed_variable_treatment = hven::IpmFixedVariableTreatment::kMakeConstraint;

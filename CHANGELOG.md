@@ -37,7 +37,15 @@
   of the KKT system as well as at its dimension. Some sparse systems of dimension 167 or less now
   use sparse factorization, and full systems through dimension 220 use dense factorization (before:
   dense through 167, whatever the entries). Such solves can differ in their last digits and
-  sometimes in iteration count. `kAlways` and `kNever` are as before, and so is Accelerate.
+  sometimes in iteration count. `kAlways` and `kNever` are as before.
+- Interior-point engine, Accelerate: the default `linear.dense_policy` (`kAuto`) now looks at the
+  entries of the KKT system as well as at its dimension. It uses dense factorization when the KKT
+  dimension is at most 2000 and `n(n+1)/2 <= 500 + 4*nnz`, with `n` the KKT dimension and `nnz`
+  the stored entries in one triangle including the diagonal. Some sparse systems of small dimension
+  use sparse factorization, and systems with many entries use dense factorization through
+  dimension 2000 (before: dense through 167, whatever the entries). Such solves can differ in their
+  last digits and sometimes in iteration count. `kAlways` and `kNever` are as before. The SQP
+  solver is not affected.
 - Interior-point engine: `common.threads` is now 0 by default (was 8). 0 chooses the smaller of
   `HVEN_DEFAULT_IPM_THREADS` (8) and the physical cores this process may use (CPU affinity
   counted, hyperthreads not), with at least 1. The constructor no longer lowers a count you set.
