@@ -267,6 +267,9 @@ multi-threaded Pardiso must build with `intel`.
 ## LTO installs (2026-09-14)
 
 `HVEN_LINK_TIME_OPT` is **OFF by default** and that default was not moved.
+It alone decides, in a wheel build (`-DBUILD_HVEN_WHEEL=ON`) too: such a build has
+link-time optimization only if you also pass `-DHVEN_LINK_TIME_OPT=ON` (before, the wheel
+switch turned it on itself).
 The reason it is off is older than this section — "thin-LTO was measured to buy
 this library nothing (the M4 bench legs)", `CMakeLists.txt:79-80` — and the
 LTO-install work did **not** re-measure it: it asserted no wall-clock number at all

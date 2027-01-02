@@ -33,10 +33,10 @@
 #                   Only read when WIN32 and HVEN_FP_MODE=SAFER_FAST.
 #   BUILD_HVEN_WHEEL
 #                   TRUE selects the portable wheel SIMD baseline (AVX2 /
-#                   apple-m1) and forces LTO; unset/FALSE selects -march=native.
+#                   apple-m1); unset/FALSE selects -march=native.
 #   HVEN_LINK_TIME_OPT
-#                   TRUE enables IPO/LTO. Ignored when BUILD_HVEN_WHEEL forces
-#                   it on. FALSE/unset does NOT disable IPO -- it leaves
+#                   TRUE enables IPO/LTO, in a wheel build or not.
+#                   FALSE/unset does NOT disable IPO -- it leaves
 #                   CMAKE_INTERPROCEDURAL_OPTIMIZATION exactly as the caller
 #                   left it (see the else() branch below).
 #   CLANG_MAX_INLINE_DEPTH
@@ -115,13 +115,11 @@ if(BUILD_HVEN_WHEEL)
         message(WARNING "Unknown architecture ${CMAKE_SYSTEM_PROCESSOR}, using -march=native")
     endif()
 
-    # Windows runs out of ram with HVEN_LINK_TIME_OPT on gh-actions
     if(NOT WIN32)
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
             list(APPEND SIMD_FLAGS "-mtune=skylake")
         endif()
     endif()
-    set(HVEN_LINK_TIME_OPT TRUE)   ### DO LTO - Recommended for full release
     set(CLANG_MAX_INLINE_DEPTH 400)
 
 else()
@@ -222,9 +220,6 @@ else()
   # hven now respects that answer instead of overwriting it. HVEN_LINK_TIME_OPT
   # therefore turns IPO ON and never turns it OFF; a caller that wants it off
   # says so itself.
-  #
-  # The BUILD_HVEN_WHEEL branch's forcing above is unaffected: it sets
-  # HVEN_LINK_TIME_OPT TRUE, so the wheel path takes the ON branch.
 endif()
 
 
