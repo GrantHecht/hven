@@ -1250,8 +1250,6 @@ struct NormInMax {
 constexpr NormInMax kNormInMax[] = {
     {"include/hven/detail/qp/walk/certificate_seam.h", 1, "the scale of a tolerance"},
     {"include/hven/detail/qp/walk/walk_engine.h", 3, "the scale of a tolerance"},
-    {"src/ipm/ipm_solver.cpp", 7,
-     "open: residuals in restoration, and the multipliers after its return, which can overflow"},
     {"src/ipm/ipm_solver_globalization.cpp", 2, "residuals of a point screened finite"},
     {"src/qp/ipqp/ipqp_engine.cpp", 15,
      "scales of tolerances, sizes of finite steps, and (open) the growth of the multipliers"},

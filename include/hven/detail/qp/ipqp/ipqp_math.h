@@ -232,7 +232,8 @@ inline bool ipqp_barrier_noise_flag(bool informative, Index noise_count,
 
 /// @brief The tier's OWN slack/multiplier complementarity reduction, DELIBERATELY not
 /// shared with the NLP engine (spec section 3.5). Ascending index, one pair at a time,
-/// one accumulator; `avgcomp` = mean pair value, `mincomp`/`maxcomp` = extremes; 0 -> 0.
+/// one accumulator; `avgcomp` = mean pair value, `mincomp`/`maxcomp` = extremes; 0 -> 0. A pair
+/// that is NaN makes all three NaN, here and in the fold of the bounds below.
 inline void ipqp_slack_complementarity(const Eigen::Ref<const Eigen::VectorXd> &s,
                                        const Eigen::Ref<const Eigen::VectorXd> &lam, Index mi,
                                        double &avgcomp, double &mincomp, double &maxcomp) {
@@ -254,6 +255,10 @@ inline void ipqp_slack_complementarity(const Eigen::Ref<const Eigen::VectorXd> &
     avgcomp = sum / static_cast<double>(mi);
     mincomp = lo;
     maxcomp = hi;
+    // The folds alone can lose a NaN; the average cannot.
+    if (avgcomp != avgcomp) [[unlikely]] {
+        mincomp = maxcomp = avgcomp;
+    }
 }
 
 /// @brief MIRRORS `augment_bound_complementarity` (barrier_math.h). Same QP
@@ -309,6 +314,9 @@ inline void ipqp_augment_bound_complementarity(const Eigen::Ref<const Eigen::Vec
         mincomp = bmin;
         maxcomp = bmax;
         avgcomp = bsum / static_cast<double>(bcount);
+    }
+    if (avgcomp != avgcomp) [[unlikely]] {
+        mincomp = maxcomp = avgcomp;
     }
 }
 

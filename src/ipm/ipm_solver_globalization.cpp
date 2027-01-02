@@ -1372,9 +1372,9 @@ void ClassicAdaptiveGovernor::complementarity(Eigen::Ref<Eigen::VectorXd> X,
     if (S.size() > 0) {
         ctx.stli_scratch_.resize(S.size());
         ctx.stli_scratch_ = S.cwiseProduct(LI);
-        mincomp = ctx.stli_scratch_.minCoeff();
-        maxcomp = ctx.stli_scratch_.maxCoeff();
-        avgcomp = ctx.stli_scratch_.sum() / double(ctx.stli_scratch_.size());
+        const double sum = ctx.stli_scratch_.sum();
+        detail::extreme_pairs(ctx.stli_scratch_, sum, mincomp, maxcomp);
+        avgcomp = sum / double(ctx.stli_scratch_.size());
         base_count = static_cast<int>(ctx.stli_scratch_.size());
     }
 
@@ -3413,9 +3413,12 @@ void NestedL1Restoration::nested_complementarity(double &sum, double &min_comp, 
         if (v.size() == 0)
             return;
         const auto prod = v.cwiseProduct(z);
-        sum += prod.sum();
-        min_comp = std::min(min_comp, prod.minCoeff());
-        max_comp = std::max(max_comp, prod.maxCoeff());
+        const double channel = prod.sum();
+        double least = 0.0, largest = 0.0;
+        detail::extreme_pairs(prod, channel, least, largest);
+        sum += channel;
+        min_comp = detail::nan_sticky_min(min_comp, least);
+        max_comp = detail::nan_sticky_max(max_comp, largest);
         count += static_cast<int>(v.size());
     };
     accumulate(n_e_, z_ne_);

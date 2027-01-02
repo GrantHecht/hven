@@ -85,8 +85,10 @@ class ExactAccumulator {
     /// integer digits with a sticky bit, subnormal results included (the quantum is then 2^-1074);
     /// a sum past the largest double reads +-inf; NaN after a refusal. Used where a certificate
     /// needs the SIZE of a residual whose terms cancel past double precision (the terminal
-    /// certificate's exact stationarity reading).
-    [[nodiscard]] double value();
+    /// certificate's exact stationarity reading). With @p shift <= 0 the same of the sum times
+    /// 2^shift: two sums past the largest double are compared at the same shift (-3000 brings any
+    /// sum below it).
+    [[nodiscard]] double value(int shift = 0);
 
   private:
     static constexpr int kMinExp = -3232; ///< weight of digit 0 (a multiple of 32, <= -3222)

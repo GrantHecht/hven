@@ -100,8 +100,12 @@
   could keep the step before. Such a solve can take longer, and one that ended `diverging` can now
   end with another status. SQP with `qp_mode = kSsn`: the engine no longer calls a subproblem
   solved on such a reading. SQP with the active-set walk (`sqp.active_set_kernel` set to `false`):
-  it no longer prefers a point on one. Some other measures, mostly of the QP engines, are not
-  covered yet.
+  it no longer prefers a point on one. The last check of a subproblem's answer, which the default
+  QP engine and the walk share, now takes a sum exactly where it overflows; before, it could pass
+  a violated row there, or refuse a right answer. Interior-point engine: multipliers that are NaN
+  at the return from a feasibility restoration are set to 1, like multipliers that are too large;
+  before, such a solve could end `diverging`. Some measures of the older QP engines are not covered
+  yet.
 - SQP engine: a new experimental key, `sqp.first_violation_limit`, sets the floor of the funnel's
   first width, `max(limit, 1.25 h0)`, h0 the sum of the constraint violations at the start
   (variable bounds not included). Its default is 100, so an unset key leaves the solve unchanged.

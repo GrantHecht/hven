@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -78,14 +79,18 @@ struct ColumnTerms {
               ExactAccumulator &acc) const {
         acc.clear();
         acc.add_product({qp.g(i)});
-        for (SpMatCM::InnerIterator it(h, i); it; ++it) {
-            acc.add_product({it.value(), x(it.row())});
-        }
         for (SpMatCM::InnerIterator it(ae, i); it; ++it) {
             acc.add_product({it.value(), le(it.row())});
         }
         for (SpMatCM::InnerIterator it(ai, i); it; ++it) {
             acc.add_product({it.value(), li(it.row())});
+        }
+        add_hessian_product(x, i, acc);
+    }
+    // Adds (Hx)_i, the low-rank part included.
+    void add_hessian_product(const Vec &x, Index i, ExactAccumulator &acc) const {
+        for (SpMatCM::InnerIterator it(h, i); it; ++it) {
+            acc.add_product({it.value(), x(it.row())});
         }
         if (cert::low_rank_empty(low_rank)) {
             return;
@@ -98,6 +103,103 @@ struct ColumnTerms {
     }
 };
 
+constexpr double kUnit = 0.5 * std::numeric_limits<double>::epsilon();
+
+// WHERE A SUM OVERFLOWS. An infinite size makes 0 of any error divided by it, and a partial sum
+// that is infinite says nothing of the value: a_j x - b_j = -inf is a row that is met or one that
+// is violated, by the order of its terms. These readings take the sums exactly; the order and the
+// size of the terms do not matter, and a term that is not finite makes them NaN.
+
+// |num| / |den|, where both can lie past the largest double.
+double exact_ratio(ExactAccumulator &num, ExactAccumulator &den) {
+    for (int shift = 0;; shift -= 1000) {
+        const double a = std::abs(num.value(shift));
+        const double b = std::abs(den.value(shift));
+        if (!std::isinf(a) && !std::isinf(b)) {
+            return a / b;
+        }
+    }
+}
+
+// Makes |size| at least @p least.
+void raise_to(ExactAccumulator &size, double least) {
+    if (std::abs(size.value()) < least) {
+        size.clear();
+        size.add_product({least});
+    }
+}
+
+struct RowReading {
+    double violation;
+    double relative; ///< the violation over max(1, |b|, ||a_j||_1 xmag)
+    double floor;    ///< (nnz + 1) u (|a_j||x| + |b|)
+};
+
+RowReading read_row_exactly(const SpMatRM &A, Index j, const Vec &x, double b, bool two_sided,
+                            double xmag) {
+    ExactAccumulator sum;
+    ExactAccumulator size;
+    ExactAccumulator floor;
+    double nnz = 0.0;
+    sum.add_product({b}, /*negate=*/true);
+    floor.add_product({std::abs(b), kUnit});
+    for (SpMatRM::InnerIterator it(A, j); it; ++it) {
+        const double a = std::abs(it.value());
+        const double xi = x(it.col());
+        sum.add_product({it.value(), xi});
+        size.add_product({a, xmag});
+        floor.add_product({a, std::abs(xi), kUnit});
+        nnz += 1.0;
+    }
+    raise_to(size, std::max(1.0, std::abs(b)));
+    if (!two_sided && sum.sign() == ExactSign::kNegative) {
+        sum.clear();
+    }
+    return {std::abs(sum.value()), exact_ratio(sum, size), (nnz + 1.0) * floor.value()};
+}
+
+// C of the certificate. @p bound: the finite bound that x_i is measured from, @p price: its |z_i|,
+// 0 where x_i is not inside it or there is none.
+double read_complementarity_exactly(const QpProblem &qp, const Vec &x, const Vec &hx,
+                                    const Vec &lambda_i, const Vec &price, const Vec &bound) {
+    ExactAccumulator gap;
+    ExactAccumulator term;
+    for (Index j = 0; j < lambda_i.size(); ++j) {
+        const double l = lambda_i(j);
+        if (l <= 0.0) {
+            continue;
+        }
+        if (std::isnan(l)) {
+            return l;
+        }
+        term.clear();
+        term.add_product({qp.bi(j)});
+        for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+            term.add_product({it.value(), x(it.col())}, /*negate=*/true);
+        }
+        if (term.sign() == ExactSign::kNegative) {
+            continue;
+        }
+        gap.add_product({l, qp.bi(j)});
+        for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+            gap.add_product({l, it.value(), x(it.col())}, /*negate=*/true);
+        }
+    }
+    ExactAccumulator twice_f;
+    for (Index i = 0; i < x.size(); ++i) {
+        if (price(i) != 0.0) {
+            const bool above = x(i) >= bound(i);
+            gap.add_product({price(i), x(i)}, /*negate=*/!above);
+            gap.add_product({price(i), bound(i)}, /*negate=*/above);
+        }
+        twice_f.add_product({hx(i), x(i)});
+        twice_f.add_product({qp.g(i), x(i)});
+        twice_f.add_product({qp.g(i), x(i)});
+    }
+    raise_to(twice_f, 2.0);
+    return 2.0 * exact_ratio(gap, twice_f);
+}
+
 } // namespace
 
 TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
@@ -105,7 +207,6 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
                                          const QpOptions &opts, double row_accuracy_cap,
                                          Index row_accuracy_eq_rows, bool inertia_trusted,
                                          Vec *z_repriced, const LowRankHessian *low_rank) {
-    constexpr double kUnit = 0.5 * std::numeric_limits<double>::epsilon();
     const auto smax = [](double acc, double v) { return nan_sticky_max(acc, v); };
     const Index n = qp.n();
     const Index me = qp.me();
@@ -140,7 +241,28 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     if (low_rank != nullptr) {
         add_low_rank_product(*low_rank, x, hx);
     }
+    std::optional<ColumnTerms> column_terms; // built where a column is read exactly
+    const auto exact_terms = [&]() -> const ColumnTerms & {
+        if (!column_terms) {
+            column_terms.emplace(qp, low_rank, low_rank != nullptr ? &x : nullptr);
+        }
+        return *column_terms;
+    };
+    ExactAccumulator acc;
+    if (!hx.allFinite()) [[unlikely]] {
+        for (Index i = 0; i < n; ++i) {
+            if (!std::isfinite(hx(i))) {
+                acc.clear();
+                exact_terms().add_hessian_product(x, i, acc);
+                hx(i) = acc.value();
+            }
+        }
+    }
     out.curvature = x.dot(hx);
+    if (!std::isfinite(out.curvature)) [[unlikely]] {
+        set_inner_product(acc, x.data(), hx.data(), n);
+        out.curvature = acc.value();
+    }
     Vec atl = Vec::Zero(n);
     // m: the sum of the term magnitudes (|z| added after the re-price); c: the term count.
     const SpMatRM h_abs = qp.H.cwiseAbs();
@@ -234,9 +356,8 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     Vec r_exact;
     if (!exact_cols.empty()) {
         out.exact_columns = static_cast<Index>(exact_cols.size());
-        const ColumnTerms terms(qp, low_rank, low_rank != nullptr ? &x : nullptr);
+        const ColumnTerms &terms = exact_terms();
         r_exact.resize(static_cast<Index>(exact_cols.size()));
-        ExactAccumulator acc;
         for (std::size_t k = 0; k < exact_cols.size(); ++k) {
             const Index i = exact_cols[k];
             terms.load(qp, x, lambda_e, lambda_i, i, acc);
@@ -273,10 +394,16 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
             nnz += 1.0;
         }
         const double r = dot - b(j);
-        const double viol = std::isnan(r) ? r : (two_sided ? std::abs(r) : std::max(0.0, r));
-        const double floor_j = (nnz + 1.0) * kUnit * (mag + std::abs(b(j)));
+        double viol = std::isnan(r) ? r : (two_sided ? std::abs(r) : std::max(0.0, r));
+        double floor_j = (nnz + 1.0) * kUnit * (mag + std::abs(b(j)));
         const double scale = std::max({1.0, std::abs(b(j)), norm1 * xmag});
-        const double rel = std::isnan(viol) ? viol : std::max(0.0, viol - floor_j) / scale;
+        double rel = std::isnan(viol) ? viol : std::max(0.0, viol - floor_j) / scale;
+        if (!std::isfinite(r) || !std::isfinite(scale) || !std::isfinite(floor_j)) [[unlikely]] {
+            const RowReading exact = read_row_exactly(A, j, x, b(j), two_sided, xmag);
+            viol = exact.violation;
+            rel = exact.relative;
+            floor_j = exact.floor;
+        }
         row_worst = smax(row_worst, rel);
         if (!(rel <= tau_p)) {
             // The walk's own structural margin, footprint allowance included
@@ -308,8 +435,8 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
             std::isfinite(lo) ? lo - x(i) : -std::numeric_limits<double>::infinity();
         const double above =
             std::isfinite(up) ? x(i) - up : -std::numeric_limits<double>::infinity();
-        if (std::isnan(x(i))) {
-            bound_worst = smax(bound_worst, x(i));
+        if (!std::isfinite(x(i))) { // an infinite size would hide the other bounds
+            bound_worst = smax(bound_worst, std::abs(x(i)));
             continue;
         }
         const double v = std::max({0.0, below, above});
@@ -324,14 +451,24 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     out.cap_floor = cap_floor;
 
     // --- D and C: signs and complementarity, against the side x sits on ----------------------
+    const auto on_lower_side = [&](Index i) {
+        const double lo = lo_of(i);
+        const double up = up_of(i);
+        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
+        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
+        // The distance to a finite bound can overflow too.
+        return dlo <= dup && (std::isfinite(lo) || !std::isfinite(up));
+    };
     double wrong = 0.0;
     double gap = 0.0;
+    bool slack_finite = true;
     for (Index j = 0; j < mi; ++j) {
         const double l = lambda_i(j);
         wrong = smax(wrong, std::isnan(l) ? l : std::max(0.0, -l));
     }
     if (mi > 0) {
         const Vec slack = qp.bi - qp.Ai * x;
+        slack_finite = slack.allFinite();
         for (Index j = 0; j < mi; ++j) {
             const double l = lambda_i(j);
             const double s = slack(j);
@@ -342,10 +479,8 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     for (Index i = 0; i < n; ++i) {
         const double lo = lo_of(i);
         const double up = up_of(i);
-        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
-        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
         const bool fixed = std::isfinite(lo) && std::isfinite(up) && lo == up;
-        const bool side_lo = dlo <= dup;
+        const bool side_lo = on_lower_side(i);
         const double zi = zr(i);
         if (std::isnan(zi)) {
             wrong = smax(wrong, zi);
@@ -355,10 +490,8 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         if (!fixed) {
             wrong = smax(wrong, side_lo ? std::max(0.0, -zi) : std::max(0.0, zi));
         }
-        const double dist =
-            side_lo ? (std::isfinite(dlo) ? dlo : 0.0) : (std::isfinite(dup) ? dup : 0.0);
-        if (zi != 0.0) {
-            gap += std::abs(zi) * std::max(dist, 0.0);
+        if (zi != 0.0 && std::isfinite(side_lo ? lo : up)) {
+            gap += std::abs(zi) * std::max(side_lo ? x(i) - lo : up - x(i), 0.0);
         }
     }
     out.sign = wrong / s_data;
@@ -387,15 +520,28 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         if (std::isfinite(lo) && std::isfinite(up) && lo == up) {
             continue; // a fixed column is unsigned
         }
-        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
-        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
         const double zi = zr(i);
-        dual_sign = smax(
-            dual_sign, std::isnan(zi) ? zi : (dlo <= dup ? std::max(0.0, -zi) : std::max(0.0, zi)));
+        dual_sign =
+            smax(dual_sign,
+                 std::isnan(zi) ? zi : (on_lower_side(i) ? std::max(0.0, -zi) : std::max(0.0, zi)));
     }
     out.dual_sign = dual_sign;
     const double f = qp.g.dot(x) + 0.5 * x.dot(hx);
     out.complementarity = gap / std::max(1.0, std::abs(f));
+    if (!slack_finite || !std::isfinite(gap) || !std::isfinite(f)) [[unlikely]] {
+        Vec price = Vec::Zero(n);
+        Vec bound = Vec::Zero(n);
+        for (Index i = 0; i < n; ++i) {
+            const bool side_lo = on_lower_side(i);
+            const double side = side_lo ? lo_of(i) : up_of(i);
+            const bool outside = side_lo ? x(i) <= side : x(i) >= side;
+            if (std::isnan(zr(i)) || (std::isfinite(side) && !outside)) {
+                price(i) = std::abs(zr(i));
+                bound(i) = side;
+            }
+        }
+        out.complementarity = read_complementarity_exactly(qp, x, hx, lambda_i, price, bound);
+    }
 
     // --- S: stationarity on every column, beyond rounding, over the data scale ---------------
     // A column holds iff R_i <= tau_S s + min(fl_i, tau_S s): the rounding excuse is at most the
@@ -406,18 +552,19 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // multipliers' size. (The cap was the data scale s at f31f55844, which still let a residual as
     // large as the gradient through; multipliers of 1e70 on MSS1's rows of norm 1e-35 made the
     // uncapped floor excuse 1.8e19 against s = 7.)
+    // std::max keeps a NaN that is its first argument, also the one of two infinities.
     double stat = 0.0;
     for (Index i = 0; i < n; ++i) {
         if (is_exact[static_cast<std::size_t>(i)] != 0) {
             continue;
         }
         const double res = r0(i) - zr(i);
-        stat = smax(stat, std::isnan(res) ? res : std::max(0.0, std::abs(res) - fl(i)));
+        stat = smax(stat, std::max(std::abs(res) - fl(i), 0.0));
     }
     for (std::size_t k = 0; k < exact_cols.size(); ++k) {
         const double re = r_exact(static_cast<Index>(k));
         const double bound = std::abs(re) * (1.0 + 3.0 * kUnit);
-        stat = smax(stat, std::isnan(re) ? re : std::max(0.0, bound - tol_level));
+        stat = smax(stat, std::max(bound - tol_level, 0.0));
     }
     out.stationarity = stat / s_data;
 
@@ -447,8 +594,11 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     if (!(bound_worst <= tau_p)) {
         mark(R::kBound);
     }
-    if (std::isfinite(row_accuracy_cap) &&
-        !(cap_residual <= std::max(row_accuracy_cap, cap_floor))) {
+    // An infinite residual is not excused by an infinite floor.
+    const bool over_cap =
+        std::isfinite(row_accuracy_cap) &&
+        !(cap_residual <= std::max(row_accuracy_cap, cap_floor) && std::isfinite(cap_residual));
+    if (over_cap) {
         mark(R::kRowAccuracyCap);
     }
     if (!(out.sign <= tau_s)) {
@@ -469,8 +619,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         out.reason = R::kBound;
     } else if (!(row_worst <= tau_p)) {
         out.reason = R::kRowGray;
-    } else if (std::isfinite(row_accuracy_cap) &&
-               !(cap_residual <= std::max(row_accuracy_cap, cap_floor))) {
+    } else if (over_cap) {
         out.reason = R::kRowAccuracyCap;
     } else if (!(out.sign <= tau_s)) {
         out.reason = R::kSign;

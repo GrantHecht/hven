@@ -19,6 +19,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/core/inf_norm.h>
 #include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -829,7 +830,7 @@ bool Checker::least_norm(linear::SymmetricFactor &f, const std::vector<SparseRow
     w = Vec::Zero(n_);
     Vec rest = r, s = Vec::Zero(m);
     double before = 0.0;
-    for (int k = 0; !(rest.lpNorm<Eigen::Infinity>() <= tol); ++k) { // a NaN never arrives
+    for (int k = 0; !(nan_sticky_inf_norm(rest) <= tol); ++k) { // a NaN never arrives
         if (k == kRowsMaxSolves) {
             return false;
         }
@@ -862,6 +863,9 @@ bool Checker::least_norm(linear::SymmetricFactor &f, const std::vector<SparseRow
         for (Index i = 0; i < m; ++i) {
             rest(i) = r(i) - row_dot(rows[static_cast<std::size_t>(i)], w);
         }
+#ifdef HVEN_TESTING
+        testing::SecondOrderCheckSeam::spoil(2, rest);
+#endif
     }
     return true;
 }
@@ -1152,14 +1156,17 @@ bool clean_factor(const linear::SymmetricFactor &f, const linear::FactorizeOutco
     if (!s.allFinite()) {
         return false;
     }
-    const Vec r = K.selfadjointView<Eigen::Upper>() * s - b;
+    Vec r = K.selfadjointView<Eigen::Upper>() * s - b;
+#ifdef HVEN_TESTING
+    testing::SecondOrderCheckSeam::spoil(1, r);
+#endif
     double knorm = 0.0;
     for (Index k = 0; k < K.nonZeros(); ++k) {
         knorm = std::max(knorm, std::abs(K.valuePtr()[k]));
     }
     const double allowed =
         kResidualVerifyTol * (knorm * s.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>());
-    return std::isfinite(allowed) && r.lpNorm<Eigen::Infinity>() <= allowed;
+    return std::isfinite(allowed) && nan_sticky_inf_norm(r) <= allowed;
 }
 
 /// Factorizes K; its negative count when the factorization is clean (clean_factor).
@@ -1431,12 +1438,14 @@ bool Checker::least_displacement(const std::vector<ArcRow> &rows,
     Vec sol = Vec::Zero(n_ + m);
     f.solve(rhs, sol);
     w = sol.head(n_);
-    double missed = 0.0;
+    Vec missed(m);
     for (Index k = 0; k < m; ++k) {
-        missed =
-            std::max(missed, std::abs(row_dot(unit[static_cast<std::size_t>(k)], w) - rhs(n_ + k)));
+        missed(k) = row_dot(unit[static_cast<std::size_t>(k)], w) - rhs(n_ + k);
     }
-    return missed <= kArcRemainderRel * rhs.lpNorm<Eigen::Infinity>();
+#ifdef HVEN_TESTING
+    testing::SecondOrderCheckSeam::spoil(3, missed);
+#endif
+    return nan_sticky_inf_norm(missed) <= kArcRemainderRel * rhs.lpNorm<Eigen::Infinity>();
 }
 
 /// Reads the second derivatives of every row the check does not hold yet, inactive ones included:

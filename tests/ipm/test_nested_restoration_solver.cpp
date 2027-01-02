@@ -275,6 +275,33 @@ struct NestedRestorationProbe {
     static const Eigen::VectorXd &entry_z_lower(const IpmSolverImpl &s) {
         return s.resto_entry_z_lower_;
     }
+    // Lower bound k's multiplier and the distance of its variable (the same index) at the entry.
+    static void set_entry_pair(IpmSolverImpl &s, int k, double z, double distance) {
+        s.resto_entry_z_lower_[k] = z;
+        const int i = s.bounds_->lower_idx_[k];
+        s.resto_entry_primals_[i] = s.bounds_->lower_val_[k] + distance;
+    }
+    static void complementarity(const IpmSolverImpl &s, Eigen::VectorXd slacks, Eigen::VectorXd y,
+                                double &avg, double &lo, double &hi) {
+        Eigen::VectorXd x(0);
+        s.complementarity(x, slacks, y, avg, lo, hi);
+    }
+    // The aggregates after the elastic pairs of a nested phase entered with the residuals `eq`.
+    static void with_elastic_pairs(IpmSolverImpl &s, const Eigen::VectorXd &eq, double &avg,
+                                   double &lo, double &hi, int before) {
+        s.restoration_ = std::make_unique<hven::detail::NestedL1Restoration>();
+        const Eigen::VectorXd none(0);
+        s.restoration_->enter_nested(ProgressMeasures{}, none, eq, none, 1.0);
+        s.augment_complementarity_nested(avg, lo, hi, before);
+    }
+    static double original_infeasibility(IpmSolverImpl &s, const Eigen::VectorXd &eq,
+                                         const Eigen::VectorXd &iq) {
+        s.equal_cons_ = static_cast<int>(eq.size());
+        s.inequal_cons_ = static_cast<int>(iq.size());
+        s.resto_ec_scratch_ = eq;
+        s.resto_ic_scratch_ = iq;
+        return s.original_infeasibility_inf();
+    }
     static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
     static const Eigen::VectorXd &entry_slacks(const IpmSolverImpl &s) {
         return s.resto_entry_slacks_;
@@ -1158,6 +1185,59 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
             }
         }
     EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
+}
+
+// A returned multiplier that is NaN resets the multipliers to 1, as one above the threshold does.
+// Here the entry distance is so small that the step overflows and its length is 0.
+TEST(NestedRestorationSolver, AReturnedMultiplierThatIsNaNResetsTheMultipliers) {
+    for (const int k : {0, 1}) {
+        SCOPED_TRACE(k);
+        const auto spoil = [k](IpmSolverImpl &s, std::size_t) {
+            if (NestedRestorationProbe::nested_active(s))
+                NestedRestorationProbe::set_entry_pair(s, k, 1e10, 1e-305);
+        };
+        const SolveRecord r =
+            run_with(hven::test_support::ipm_v020_keys(hven::ipm_preset("filter_l1")), 0, kStart,
+                     nullptr, spoil);
+        ASSERT_NE(r.wrapper, nullptr);
+        ASSERT_FALSE(r.wrapper->returns_.empty());
+        ASSERT_EQ(r.wrapper->returns_[0].z_entry[k], 1e10) << "PREMISE";
+        EXPECT_EQ(r.wrapper->returns_[0].z_returned, Eigen::Vector2d(1.0, 1.0));
+        EXPECT_EQ(r.result.status, hven::SolveStatus::kOptimal);
+    }
+}
+
+// The complementarity and the original problem's violation read NaN for a NaN at any place.
+TEST(NestedRestorationSolver, AMeasureOfTheIterateKeepsANaN) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const Eigen::VectorXd none(0);
+    for (int n = 1; n <= 9; ++n)
+        for (int k = 0; k < n; ++k) {
+            SCOPED_TRACE(testing::Message() << "n " << n << " k " << k);
+            const Eigen::VectorXd clean = Eigen::VectorXd::LinSpaced(n, 1.0, 2.0);
+            Eigen::VectorXd spoilt = clean;
+            spoilt[k] = nan;
+            IpmSolverImpl s;
+            double avg = 0.0, lo = 0.0, hi = 0.0;
+            NestedRestorationProbe::complementarity(s, clean, spoilt, avg, lo, hi);
+            EXPECT_TRUE(std::isnan(lo));
+            EXPECT_TRUE(std::isnan(hi));
+            // An elastic pair, then one of the pairs before them.
+            avg = lo = hi = 1.5;
+            NestedRestorationProbe::with_elastic_pairs(s, spoilt, avg, lo, hi, 3);
+            EXPECT_TRUE(std::isnan(lo));
+            EXPECT_TRUE(std::isnan(hi));
+            avg = lo = hi = nan;
+            NestedRestorationProbe::with_elastic_pairs(s, clean, avg, lo, hi, 3);
+            EXPECT_TRUE(std::isnan(lo));
+            EXPECT_TRUE(std::isnan(hi));
+
+            EXPECT_EQ(NestedRestorationProbe::original_infeasibility(s, clean, none), 2.0);
+            EXPECT_TRUE(
+                std::isnan(NestedRestorationProbe::original_infeasibility(s, spoilt, clean)));
+            EXPECT_TRUE(
+                std::isnan(NestedRestorationProbe::original_infeasibility(s, clean, spoilt)));
+        }
 }
 
 // The equality multipliers of a nested phase are the restoration subproblem's: the original problem

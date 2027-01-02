@@ -68,6 +68,12 @@
  *     and when there are any that agreement does not imply a local minimizer (the second-order
  *     report, QpSolution::second_order).
  *
+ * Where a sum or a size that one of these readings needs overflows, it is taken in exact
+ * arithmetic (ExactAccumulator): the order of the terms and an infinite size decide nothing. A
+ * point with an infinite entry fails P. Two values are not covered: u'x or v'x of the low-rank
+ * part past the largest double refuses the point, and dual_sign (one product per row) then reads
+ * infinite.
+ *
  * When S fails on a column whose floor exceeds tau_S s, the caller reads the certificate once
  * more on least-squares multipliers fitted at the same point and working set
  * (certificate_multiplier_fit, below) and exports them iff it then holds: multipliers inflated on

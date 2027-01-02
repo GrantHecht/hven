@@ -454,9 +454,9 @@ void hven::detail::IpmSolverImpl::complementarity(Eigen::Ref<Eigen::VectorXd> X,
     if (S.size() > 0) {
         this->stli_scratch_.resize(S.size());
         this->stli_scratch_ = S.cwiseProduct(LI);
-        mincomp = this->stli_scratch_.minCoeff();
-        maxcomp = this->stli_scratch_.maxCoeff();
-        avgcomp = this->stli_scratch_.sum() / double(this->stli_scratch_.size());
+        const double sum = this->stli_scratch_.sum();
+        detail::extreme_pairs(this->stli_scratch_, sum, mincomp, maxcomp);
+        avgcomp = sum / double(this->stli_scratch_.size());
         base_count = static_cast<int>(this->stli_scratch_.size());
     }
 
@@ -503,8 +503,8 @@ void hven::detail::IpmSolverImpl::augment_complementarity_nested(double &avgcomp
         return;
 
     if (base_count > 0) {
-        mincomp = std::min(mincomp, emin);
-        maxcomp = std::max(maxcomp, emax);
+        mincomp = detail::nan_sticky_min(mincomp, emin);
+        maxcomp = detail::nan_sticky_max(maxcomp, emax);
         avgcomp = (avgcomp * double(base_count) + esum) / double(base_count + ecount);
     } else {
         mincomp = emin;
@@ -2085,12 +2085,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         this->resto_ec_scratch_ = v_rhs.eq_cons();
         this->resto_ic_scratch_ = v_rhs.iq_cons();
         this->resto_ig_scratch_ = this->row_values(v_rhs, v_xsl);
-        double theta_orig = 0.0;
-        if (this->equal_cons_ > 0)
-            theta_orig = std::max(theta_orig, v_rhs.eq_cons().template lpNorm<Eigen::Infinity>());
-        if (this->inequal_cons_ > 0)
-            theta_orig = std::max(theta_orig, v_rhs.iq_cons().template lpNorm<Eigen::Infinity>());
-        this->resto_theta_orig_prev_ = theta_orig;
+        this->resto_theta_orig_prev_ = this->original_infeasibility_inf();
 
         // The entry iterate the return's multiplier step starts from, before the init below.
         this->resto_entry_slacks_ = v_xsl.slacks();
@@ -2252,10 +2247,10 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
     // ONE shared dual fraction-to-boundary damping across all families, against the entry
     // multipliers (Ipopt takes a single alpha_dual over all four of its), so the family whose cap
     // binds shortens the step for every family — τ the outer problem's. (3) If the largest
-    // updated multiplier ACROSS ALL FAMILIES exceeds kBoundMultResetThreshold, reset them all to
-    // 1 (Ipopt resets every family, not just the one that tripped it). The reset value survives
-    // the next commit's κ_Σ clip untouched — that bracket is ten orders wide on each side — so it
-    // is faithful and inert rather than immediately undone.
+    // updated multiplier ACROSS ALL FAMILIES exceeds kBoundMultResetThreshold or is NaN, reset
+    // them all to 1 (Ipopt resets every family, not just the one that tripped it). The reset value
+    // survives the next commit's κ_Σ clip untouched — that bracket is ten orders wide on each side
+    // — so it is faithful and inert rather than immediately undone.
     //
     // Every family's step is formed BEFORE any is applied: the shared fraction is a minimum over
     // all of them.
@@ -2312,21 +2307,21 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
     if (this->inequal_cons_ > 0) {
         auto z = v_xsl.iq_lmults();
         z = this->resto_entry_iq_mults_ + alpha_dual * this->resto_dz_scratch_;
-        bound_mult_max = std::max(bound_mult_max, z.cwiseAbs().maxCoeff());
+        bound_mult_max = detail::nan_sticky_max(bound_mult_max, detail::nan_sticky_inf_norm(z));
     }
     if (nl > 0) {
         this->bound_duals_.z_lower_ =
             this->resto_entry_z_lower_ + alpha_dual * this->resto_bound_dz_lower_scratch_;
-        bound_mult_max =
-            std::max(bound_mult_max, this->bound_duals_.z_lower_.cwiseAbs().maxCoeff());
+        bound_mult_max = detail::nan_sticky_max(
+            bound_mult_max, detail::nan_sticky_inf_norm(this->bound_duals_.z_lower_));
     }
     if (nu > 0) {
         this->bound_duals_.z_upper_ =
             this->resto_entry_z_upper_ + alpha_dual * this->resto_bound_dz_upper_scratch_;
-        bound_mult_max =
-            std::max(bound_mult_max, this->bound_duals_.z_upper_.cwiseAbs().maxCoeff());
+        bound_mult_max = detail::nan_sticky_max(
+            bound_mult_max, detail::nan_sticky_inf_norm(this->bound_duals_.z_upper_));
     }
-    if (bound_mult_max > kBoundMultResetThreshold) {
+    if (!(bound_mult_max <= kBoundMultResetThreshold)) { // a NaN resets too
         if (this->inequal_cons_ > 0)
             v_xsl.iq_lmults().setConstant(1.0);
         if (nl > 0)
@@ -2378,14 +2373,8 @@ bool hven::detail::IpmSolverImpl::has_barrier_terms() const {
 }
 
 double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
-    double theta_orig = 0.0;
-    if (this->equal_cons_ > 0)
-        theta_orig =
-            std::max(theta_orig, this->resto_ec_scratch_.template lpNorm<Eigen::Infinity>());
-    if (this->inequal_cons_ > 0)
-        theta_orig =
-            std::max(theta_orig, this->resto_ic_scratch_.template lpNorm<Eigen::Infinity>());
-    return theta_orig;
+    return detail::nan_sticky_max(detail::nan_sticky_inf_norm(this->resto_ec_scratch_),
+                                  detail::nan_sticky_inf_norm(this->resto_ic_scratch_));
 }
 
 double
